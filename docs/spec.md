@@ -343,7 +343,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
 ## Build order
 
-Goal: reach a working agent interface fast and get it right before adding Azure discovery. Each phase ends in something usable. The task-level breakdown (owners, dependencies, done criteria) is in [TASKS.md](../TASKS.md); package boundaries are in [architecture.md](architecture.md).
+Goal: reach a working agent interface fast and get it right before adding Azure discovery. Each phase ends in something usable. Phases 0–2 are built (merged as v1). Remaining work, including phases 3 and 4, is tracked as GitHub issues; package boundaries are in [architecture.md](architecture.md), and how issues are run is in [workflow.md](workflow.md).
 
 | # | Phase | Outcome | Notes |
 |---|---|---|---|
