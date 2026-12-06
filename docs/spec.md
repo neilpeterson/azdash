@@ -54,6 +54,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
    - **Shared contract** (explored with the line chart and the table):
      - A rounded box with a superscript hotkey number and a title inset into the top border, and a dim caption in the bottom border.
+     - Decided (inner padding, #10): text keeps clear of the box. In a line pane: a blank row under the title border, the legend row (swatches and totals from the left, `peak` right-aligned), a blank row, then the chart; the legend, `peak`, axis labels and the chart sit three blank columns in from each side border. A failed-refresh note goes in the blank row under the legend. A short pane (under 12 rows inside) drops the blank rows (the legend on the first row inside, the chart right below) but keeps the three-column sides. In a table pane: a blank row under the title border when the pane is at least 8 rows inside, and columns two blank columns in from each side; the hairline rule and zebra bands still run the full inner width.
      - Its own data fetch, run concurrently with the other panes, using the dashboard's time range (preset or zoom); refetched on range change, zoom, `r` and the 60s auto-refresh; cached per range.
      - The same states: loading, no data, error, and a failed refresh that keeps the last good data.
      - Selection with `[ ]` or a click (the border lights in the theme's mid color), full screen with `enter`/`f` or double-click, `esc` back.
@@ -182,6 +183,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 8. **Layout**
    - Explored: header / panes (the footer was removed when hints moved to the header); graceful truncation at narrow widths (legend priority, axis-label priority over the timezone, clipped titles and captions).
    - Explored: a grid of two columns when the pane area is at least 100 columns wide, otherwise one; a short last row spans the full width. Tried 2×2 and 2×5 grids. Current layout: a 2×2 chart grid (Front Door, APIM, Front Door, APIM) plus a full-width log table as the third row; all three rows share the height equally, or scroll when that would drop below the minimum.
+   - Decided (outer spacing, #10): a blank row between the header and the first pane row; one blank column at the left and right screen edges (the right one holds the scrollbar); a two-column gap between side-by-side panes; a blank row between pane rows. The gaps come out of the space the rows share, so rows still fill the screen. Full screen uses the whole area below the header with no margins.
    - Explored: a minimum pane height (16 rows). Rows fill the screen when they fit; otherwise each row is fixed (two per screen) and the pane area scrolls. Short panes drop their spacer rows.
    - Learned: shrinking 10 panes into one screen makes the charts useless; scrolling keeps them readable.
    - Open: grid layout definition in config, tile sizing rules (spans, fixed heights), responsive behavior.

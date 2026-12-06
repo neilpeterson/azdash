@@ -118,9 +118,11 @@ func TestSampleDashboard(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	// two charts side by side, the table a full-width row below
+	// two charts side by side, the table a full-width row below; a blank row
+	// under the header, one-column screen margins, gaps between panes
 	f := m.frame.screen
-	if f[0].Y != f[1].Y || f[0].X == f[1].X || f[2].W != 160 || f[2].Y <= f[0].Y {
+	if f[0].Y != 2 || f[0].Y != f[1].Y || f[0].X != 1 || f[1].X != f[0].X+f[0].W+2 ||
+		f[1].X+f[1].W != 159 || f[2].X != 1 || f[2].W != 158 || f[2].Y != f[0].Y+f[0].H+1 {
 		t.Errorf("layout %+v", f)
 	}
 	if testing.Verbose() {
