@@ -2,13 +2,18 @@
 
 A terminal (TUI) replacement for Azure Dashboards. Run `azdash <dashboard>` and a dashboard renders in the terminal, fed by Log Analytics KQL queries and Azure Monitor metrics.
 
-Full design and rationale: [docs/design.md](docs/design.md). Read it before making architectural changes.
+Before starting any work, read:
+- [docs/spec.md](docs/spec.md): what azdash does. It is the source of truth; the code is rebuilt from it.
+- [docs/architecture.md](docs/architecture.md): packages, interfaces, testing and the rules for working in parallel.
+- [TASKS.md](TASKS.md): the work list. Claim a task there, stay inside the paths it owns, and mark it done when its checks pass.
+
+Original design and rationale: [docs/design.md](docs/design.md). `prototype/` is throwaway ideation code, kept as a reference until the rebuild reaches parity; never import it.
 
 ## Stack (decided)
 
 - **Go**, single static binary, installed with `go install` / `go build`.
 - **Bubble Tea** (app loop), **Lip Gloss** (styling/layout). Charts are custom widgets, not a chart library.
-- **Official Azure SDK for Go**: `azidentity` (`DefaultAzureCredential`, reuses `az login`), `azquery`/`azlogs` (KQL), `azmetrics` (batch metrics), `armresourcegraph`.
+- **Official Azure SDK for Go**: `azidentity` (`DefaultAzureCredential`, reuses `az login`), `azlogs` (KQL), `azmetrics` (batch metrics), `armresourcegraph`.
 - Dashboards are **YAML files**.
 
 Go was chosen over Rust because the Go Azure SDK is mature and covers Monitor query/metrics; the tool is network-bound, so rendering speed is not a differentiator.
@@ -36,4 +41,5 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
 - Commit or push only when the user asks.
+- When behavior changes or a decision is made, update docs/spec.md in the same change, with enough detail to rebuild from.
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

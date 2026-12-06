@@ -292,12 +292,12 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
 ## Build order
 
-Goal: reach a working agent interface fast and get it right before adding Azure access. Each phase ends in something usable.
+Goal: reach a working agent interface fast and get it right before adding Azure discovery. Each phase ends in something usable. The task-level breakdown (owners, dependencies, done criteria) is in [TASKS.md](../TASKS.md); package boundaries are in [architecture.md](architecture.md).
 
 | # | Phase | Outcome | Notes |
 |---|---|---|---|
-| 1 | **Config-driven dashboard + hot reload** | Editing `dashboard.yaml` by hand updates the panes live. | Prerequisite: the agent needs a config to edit. Moves from `prototype/` to the real codebase. |
+| 0 | **Foundation** | Module, packages, interfaces and CI on all three platforms. | One agent, before the parallel work starts. |
+| 1 | **Config-driven dashboard + hot reload, with the read-only guard** | `azdash <name>` opens a dashboard file; editing it by hand updates the panes live; every Azure request goes through the guard. | Prerequisite: the agent needs a config to edit. The guard lands here (moved from phase 3) because every data call goes through it and adding it later would mean reworking finished code. Ends with a parity check against `prototype/live`. |
 | 2 | **Agent: chat + config edits** | A chat pane edits the dashboard ("show only 4xx and 5xx", "add a pane for this resource ID", "swap the panes"), applied at once, with the diff shown, multi-level undo and history. | **Focus: the interface.** No Azure tools; resource IDs come from the user or the existing config. Build the tools as an MCP server first. Use a real model from the start (streaming and latency shape the UX) through the provider interface, starting with the Copilot SDK provider, plus a fake provider for tests. |
-| 3 | **Read-only guard** | Every non-allowlisted Azure request is refused before it is sent; tests prove PUT/PATCH/DELETE and secret reads are blocked. | Lands before the agent can query Azure; it also protects the app itself. |
-| 4 | **Agent: Azure discovery** | "Add a chart for my prod APIM" finds the resource, checks the metric exists and proposes the tile. | Read-only discovery tools (Resource Graph, metric definitions, Log Analytics schemas, test KQL). |
-| 5 | **Safety hardening** | Audit log, startup warning about write roles, prompt-injection review, opt-in for sending tags or data values to the model. | Completes the read-only guarantee (component 16). |
+| 3 | **Agent: Azure discovery** | "Add a chart for my prod APIM" finds the resource, checks the metric exists and adds the pane. | Read-only discovery tools (Resource Graph, metric definitions, Log Analytics schemas, test KQL), added to the guard's allowlist. |
+| 4 | **Safety hardening** | Startup warning about write roles, prompt-injection review, the data opt-in setting. | Completes the read-only guarantee (component 16). The audit log lands with the guard in phase 1. |
