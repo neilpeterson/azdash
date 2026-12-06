@@ -13,7 +13,7 @@ The maintainer reviews and merges on GitHub. Everything else runs through the di
 | `needs-info` | Can't act yet: can't reproduce, or a question is open. The issue says what's missing. | Anyone, including an implementing agent that's blocked |
 | `bug` / `enhancement` | Kind of work. | At triage |
 
-Each open issue has exactly one of `agent-ready`, `needs-design`, `needs-info`, except one decided hands-on whose PR is open: it has none (its PR shows it's in progress, and `agent-ready` would invite a second agent to build it).
+Each open issue has exactly one of `agent-ready`, `needs-design`, `needs-info`.
 
 ## Capture and triage
 
@@ -37,7 +37,7 @@ A `needs-design` issue is settled one of two ways. **Hands-on** (the usual one, 
 
 1. **Start.** Say "let's work on #n" in a local session. It creates branch `issue-<n>-<slug>` in its own worktree, so `main` and other work stay untouched.
 2. **Iterate.** The session proposes options and changes the real code; you run `go run ./cmd/azdash <dashboard>` from the worktree, look, and react. Repeat. Nothing is committed until you say it's right; a dead end is just a branch that's never merged.
-3. **Ship.** The session writes the decided behavior into docs/spec.md (exact enough to rebuild: sizes, keys, edge cases), updates tests, and opens one PR with code and spec together, `Closes #n`, and removes the issue's `needs-design` label. Review is checking that the spec text says what you chose; you've already seen it run.
+3. **Ship.** The session writes the decided behavior into docs/spec.md (exact enough to rebuild: sizes, keys, edge cases), updates tests, and opens one PR with code and spec together, `Closes #n`. Review is checking that the spec text says what you chose; you've already seen it run.
 
 The spec-first rule below exists because a handed-off agent never talked to you. When you designed it yourself, the working build is the decision, and code and spec land together.
 
