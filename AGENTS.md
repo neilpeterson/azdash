@@ -47,7 +47,7 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/
 - One issue per branch and PR. Branch: `issue-<n>-<slug>`. Never commit to main.
 - The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
 - Before pushing: `gofmt`, `go vet` and `go test ./...` must pass.
-- Don't change docs/spec.md in an implementation PR. If the spec looks wrong or incomplete, stop and comment on the issue.
+- Don't change docs/spec.md in an implementation PR for an `agent-ready` issue. If the spec looks wrong or incomplete, stop and comment on the issue. (A hands-on design session with the maintainer is different: code and spec land together; see docs/workflow.md.)
 - If the issue is ambiguous or you're blocked: comment with a specific question, add `needs-info`, and stop. Don't guess.
 - Never merge PRs, close issues, force-push, or change the `needs-design` / `agent-ready` labels. Those are the maintainer's.
 - New work found along the way becomes an issue (or a note to the maintainer), not part of the current PR.
@@ -56,5 +56,5 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
 - In a chat session with the maintainer, commit or push only when asked. An agent assigned an issue commits and pushes its own `issue-<n>-<slug>` branch and opens the PR.
-- A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. Decisions land as their own small spec PR, before the implementation PR that builds them.
+- A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. A decision handed to an agent lands as its own small spec PR first; one made hands-on with the maintainer lands in the same PR as the code.
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

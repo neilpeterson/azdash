@@ -31,8 +31,20 @@ Don't stop to fix things while testing the app.
 
 ## needs-design, end to end
 
+A `needs-design` issue is settled one of two ways. **Hands-on** (the usual one, for anything you want to see before deciding: layout, look, keys): you and a local session iterate on the real build until you like it, and it ships in one PR. **Handed off** (for decisions you can make on paper, or work you'd rather not drive yourself): the decision goes into the spec first and an agent builds it.
+
+### Hands-on
+
+1. **Start.** Say "let's work on #n" in a local session. It creates branch `issue-<n>-<slug>` in its own worktree, so `main` and other work stay untouched.
+2. **Iterate.** The session proposes options and changes the real code; you run `go run ./cmd/azdash <dashboard>` from the worktree, look, and react. Repeat. Nothing is committed until you say it's right; a dead end is just a branch that's never merged.
+3. **Ship.** The session writes the decided behavior into docs/spec.md (exact enough to rebuild: sizes, keys, edge cases), updates tests, and opens one PR with code and spec together, `Closes #n`. Review is checking that the spec text says what you chose; you've already seen it run.
+
+The spec-first rule below exists because a handed-off agent never talked to you. When you designed it yourself, the working build is the decision, and code and spec land together.
+
+### Handed off
+
 1. **The issue states the problem, not the answer:** what's wrong, what triggered it, known constraints (for example "must work in a narrow terminal"). No "done when" yet.
-2. **Explore interactively.** Open a chat session on the issue. Claude proposes two or three options; try them in `prototype/`, where throwaway attempts cost nothing. For a genuinely unclear call, have two agents each build one option and compare. Don't hold the design conversation in issue comments: it's too slow. The issue is the bookmark.
+2. **Explore interactively.** Open a chat session on the issue. Claude proposes two or three options; try them on a throwaway branch of the real build, where attempts cost nothing. For a genuinely unclear call, have two agents each build one option and compare. Don't hold the design conversation in issue comments: it's too slow. The issue is the bookmark.
 3. **Decide, then write it down** (`/decide`):
    - Update the spec section with the decided behavior and open a small spec-only PR. Merging it is the design sign-off.
    - Rewrite the issue body: link the spec section, add the "done when" checks, and comment one paragraph on what was decided and why.
