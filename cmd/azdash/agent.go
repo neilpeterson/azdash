@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"sync"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/internal/agent"
+	"github.com/neilpeterson/azdash/internal/agent/copilot"
+	"github.com/neilpeterson/azdash/internal/agent/mcp"
+	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/azdash/internal/app"
+	"github.com/neilpeterson/azdash/internal/app/chat"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/history"
+)
+
+// version is set at build time (-ldflags "-X main.version=…").
+var version = "dev"
+
+// newChat builds the agent panel for the dashboard at path. bind gives it
+// the program, so a saved change reaches the app as an ApplyMsg.
+func newChat(path string, hist *history.Store, s config.Settings) (c app.Chat, bind func(*tea.Program)) {
+	var mu sync.Mutex
+	var prog *tea.Program
+	ed := &tools.Editor{Path: path, History: hist, OnChange: func(d *config.Dashboard, ch tools.Change) {
+		mu.Lock()
+		p := prog
+		mu.Unlock()
+		if p != nil {
+			p.Send(app.ApplyMsg{Dashboard: d, Note: "agent: " + ch.Summary})
+		}
+	}}
+	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData}}
+	return chat.New(prov, tools.Config(ed)), func(p *tea.Program) {
+		mu.Lock()
+		prog = p
+		mu.Unlock()
+	}
+}
+
+// serveMCP serves the config tools for one dashboard over stdio, for an
+// agent running outside azdash (bring your own agent).
+func serveMCP(name string, stderr io.Writer) int {
+	path, err := config.Find(name)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if _, err := config.Load(path); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ed := &tools.Editor{Path: path, History: history.Default()}
+	if err := mcp.ServeStdio(context.Background(), version, tools.Config(ed)); err != nil && err != io.EOF {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}

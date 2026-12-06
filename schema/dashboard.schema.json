@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/neilpeterson/azdash/schema/dashboard.schema.json",
+  "title": "azdash dashboard",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "panes"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "Shown in the header breadcrumb." },
+    "range": { "enum": ["1h", "4h", "1d", "7d", "30d"], "description": "Default time range (4h when omitted)." },
+    "theme": { "enum": ["ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"] },
+    "style": { "$ref": "#/$defs/style" },
+    "panes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pane" } }
+  },
+  "$defs": {
+    "style": { "enum": ["pixels", "blocks", "hd", "glow", "braille", "sextant"] },
+    "resource": {
+      "type": "string",
+      "pattern": "^/[sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN][sS]/[^/]+/[rR][eE][sS][oO][uU][rR][cC][eE][gG][rR][oO][uU][pP][sS]/[^/]+/[pP][rR][oO][vV][iI][dD][eE][rR][sS]/.+$",
+      "description": "An Azure resource ID."
+    },
+    "pane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "type"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["line", "table"] },
+        "width": { "enum": ["full"], "description": "full gives the pane its own row." },
+        "height": { "type": "integer", "minimum": 16, "description": "Fixed height in rows; omit to share the screen." },
+        "style": { "$ref": "#/$defs/style" },
+        "theme": { "enum": ["ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"] },
+        "metric": { "$ref": "#/$defs/metric" },
+        "query": { "$ref": "#/$defs/query" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "line" } } }, "then": { "required": ["metric"], "not": { "required": ["query"] } } },
+        { "if": { "properties": { "type": { "const": "table" } } }, "then": { "required": ["query"], "not": { "required": ["metric"] } } }
+      ]
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource", "name"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/resource" },
+        "name": { "type": "string", "minLength": 1, "description": "Azure Monitor metric name, e.g. RequestCount." },
+        "aggregation": { "enum": ["sum", "avg", "min", "max", "count"], "default": "sum" },
+        "split": { "type": "string", "description": "Dimension to split by, e.g. GatewayResponseCodeCategory." },
+        "unit": { "enum": ["count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"], "description": "Overrides the unit Azure reports." }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource", "kql"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/resource" },
+        "kql": { "type": "string", "minLength": 1, "description": "KQL; the dashboard's time range is applied by the API." }
+      }
+    }
+  }
+}

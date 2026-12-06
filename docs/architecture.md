@@ -34,7 +34,7 @@ internal/app/chat/          the agent chat panel (UI only)
 internal/agent/             provider interface, events, the agent loop glue
 internal/agent/tools/       the typed tools (config tools; later discovery tools)
 internal/agent/mcp/         the tools served over MCP on stdio
-internal/agent/copilot/     the Copilot SDK provider
+internal/agent/copilot/     the Copilot provider (Microsoft Copilot SDK v2, github.com/microsoft/copilot-sdk/go/v2)
 internal/agent/fake/        a scripted provider for tests
 schema/dashboard.schema.json
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
@@ -194,7 +194,7 @@ type Tool struct {
 }
 ```
 
-Config tools validate, write through `history` (which saves a version) and return the diff. The Copilot provider registers these tools with the SDK and denies every other tool in the pre-tool-use hook. `agent/mcp` serves the same `[]Tool` on stdio for later providers.
+Config tools validate, write through `history` (which saves a version) and return the diff. The Copilot provider registers these tools with the SDK (v2, locked-down session options, its own Copilot home) and denies every other tool in the pre-tool-use hook. `agent/mcp` serves the same `[]Tool` on stdio for later providers.
 
 ### History (`internal/history`)
 

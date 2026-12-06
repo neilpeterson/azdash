@@ -516,7 +516,7 @@ type model struct {
 
 	// mock agent chat (chat.go)
 	chat     chatState
-	chatRect rect
+	chatRect rect                    // the chat panel on screen this frame
 	flash    map[int]time.Time       // pane -> when the agent changed it
 	ticking  bool                    // chat animation tick running
 	undo     []undoEntry             // applied agent changes
@@ -671,6 +671,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(m.load(), every())
 	case tea.MouseMsg:
+		if handled, cmd := m.chatMouse(msg); handled {
+			return m, cmd
+		}
 		if msg.Action == tea.MouseActionPress && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
 			if !m.chatRect.contains(msg.X, msg.Y) {
 				d := 3
@@ -737,7 +740,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "up", "k", "down", "j", "pgup", "pgdown", " ", "g", "home", "G", "end":
 			m.scrollKey(k)
 		case "/":
-			m.chat.open, m.chat.focus = true, true
+			m.openChat()
+			return m, m.ensureTick()
 		case "y", "n":
 			return m, m.decide(k == "y")
 		case "u":
@@ -779,7 +783,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case len(m.zooms) > 0:
 				m.zooms = m.zooms[:len(m.zooms)-1] // back one zoom level
 			case k == "esc" && m.chat.open:
-				m.chat.open = false
+				m.closeChat()
+				return m, m.ensureTick()
 			case k == "esc":
 				return m, tea.Quit
 			}
@@ -1259,7 +1264,11 @@ func (m *model) View() string {
 	hints := [][2]string{{"?", "commands"}}
 	switch {
 	case m.chat.open && m.chat.focus:
-		hints = [][2]string{{"enter", "send"}, {"tab", "ideas"}, {"esc", "leave chat"}}
+		full := "full screen"
+		if m.chat.full {
+			full = "side panel"
+		}
+		hints = [][2]string{{"enter", "send"}, {"ctrl+f", full}, {"drag", "copy"}, {"ctrl+y", "copy reply"}, {"esc", "leave chat"}}
 	case m.pendingProposal() != nil:
 		hints = append(hints, [2]string{"y/n", "apply/discard"})
 	case m.sel.full:
@@ -1313,11 +1322,9 @@ func (m *model) View() string {
 	viewH := h - top
 	dw := w
 	m.chatRect = rect{}
-	if m.chat.open {
-		cw := max(40, min(60, w*30/100))
+	cw := max(40, min(60, w*30/100))
+	if m.chat.open { // the dashboard narrows at once; the panel flies in over the gap
 		dw = w - cw
-		m.chatRect = rect{dw, top, cw, viewH}
-		m.drawChat(c, m.chatRect)
 	}
 	if m.order == nil {
 		for i := range m.panes {
@@ -1423,6 +1430,11 @@ func (m *model) View() string {
 			}
 			c.set(dw-1, y, ch, col, false)
 		}
+	}
+	m.drawChatPanel(c, top, viewH, cw)
+	if m.chat.copyOSC != "" { // clipboard write (OSC 52) rides on the header row
+		c.inject(0, 0, m.chat.copyOSC)
+		m.chat.copyOSC = ""
 	}
 	m.drawHelp(c, top)
 	if m.kitty {

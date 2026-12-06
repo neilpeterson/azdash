@@ -45,7 +45,7 @@ Press `?` in azdash for the full list.
 | Select pane | click, `[` `]` | Highlight a pane |
 | Full screen | `enter` / `f`, double-click | Drill into the selected pane; `esc` returns |
 | Inspect | hover, `i` | Crosshair, markers and tooltip; `i` turns them off and on |
-| Chart style | `s` | Cycle mixed styles, then each style everywhere |
+| Chart style | `s` | Cycle styles: as set, mixed, then each style everywhere |
 | Themes | `C` | Next named theme: ember, tide, dusk, lagoon, neon, steel, copper, orchid, azure |
 | Disco mode | `d` | New random themes every 0.6 seconds |
 | Agent chat | `/` | Open the agent chat; changes apply at once; `esc` closes |
@@ -54,3 +54,35 @@ Press `?` in azdash for the full list.
 | Refresh | `r` | Refetch now (live ranges also refresh every 60 seconds) |
 | Commands | `?` | Slide-out list of every key |
 | Quit | `q`, `ctrl+c` | Exit |
+
+## Running from source
+
+Sign in to Azure first (azdash reuses `az login`), and for the agent chat sign azdash's Copilot agent in once:
+
+```bash
+az login
+```
+
+```bash
+go run ./cmd/azdash login
+```
+
+**The real build.** From the repo folder, start a dashboard from the sample, fill in its `<placeholders>` with your resource IDs, then open it:
+
+```bash
+go run ./cmd/azdash new mydash
+```
+
+```bash
+go run ./cmd/azdash mydash
+```
+
+Keep files with real resource IDs out of git; for one in the repo folder, add it to `.git/info/exclude`.
+
+**The prototype** (throwaway reference in `prototype/`, its own Go module). Pass a Front Door profile and an APIM service resource ID, as flags or through `AZDASH_AFD` and `AZDASH_APIM`. This reads them from `mydash.yaml`:
+
+```bash
+cd prototype && AZDASH_AFD=$(grep -m1 'Microsoft.Cdn' ../mydash.yaml | awk '{print $2}') AZDASH_APIM=$(grep -m1 'ApiManagement' ../mydash.yaml | awk '{print $2}') go run ./live
+```
+
+Pixel charts need a terminal with Kitty graphics (Ghostty, Kitty, WezTerm); elsewhere both fall back to block characters.

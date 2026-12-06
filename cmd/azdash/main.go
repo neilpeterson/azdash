@@ -1,0 +1,288 @@
+// Command azdash renders Azure dashboards in the terminal.
+//
+//	azdash <name or path>      open a dashboard
+//	azdash list                dashboards in this folder and the config folder
+//	azdash validate <name>     check a file; non-zero exit on errors
+//	azdash new <name>          write a starter dashboard here
+//	azdash edit <name>         open the file in $EDITOR
+//	azdash audit               print the audit log's path
+//	azdash login               sign the Copilot agent in
+//	azdash mcp <name>          serve the config tools over MCP on stdio
+package main
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/examples"
+	"github.com/neilpeterson/azdash/internal/agent/copilot"
+	"github.com/neilpeterson/azdash/internal/app"
+	"github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/guard"
+	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/azdash/internal/render/chart"
+	"github.com/neilpeterson/azdash/internal/render/pixels"
+)
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+const usage = `usage:
+  azdash [flags] <name or path>   open a dashboard
+  azdash list                     show the dashboards azdash can find
+  azdash validate <name or path>  check a dashboard file (non-zero exit on errors)
+  azdash new <name>               write a starter dashboard in this folder
+  azdash edit <name or path>      open a dashboard file in $EDITOR
+  azdash audit                    print the path of the request audit log
+  azdash login                     sign azdash's Copilot agent in (its own Copilot home)
+  azdash mcp <name or path>       serve the dashboard's config tools over MCP on stdio
+
+flags (when opening):
+`
+
+type flags struct {
+	style, pixels, rng, model string
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("azdash", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var f flags
+	fs.StringVar(&f.style, "style", "", "chart style: "+strings.Join(chart.Names, ", ")+" (default pixels where supported, else blocks)")
+	fs.StringVar(&f.pixels, "pixels", "auto", "Kitty graphics for the pixels style: auto, on or off")
+	fs.StringVar(&f.rng, "range", "", "time range: "+strings.Join(config.Ranges, ", ")+" (default: the file's)")
+	fs.StringVar(&f.model, "model", "", "agent model (default: settings file, else Copilot's default)")
+	fs.Usage = func() {
+		fmt.Fprint(stderr, usage)
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rest := fs.Args()
+	if len(rest) == 0 {
+		fs.Usage()
+		return 2
+	}
+	switch rest[0] {
+	case "list":
+		return list(stdout)
+	case "validate":
+		return need(rest, stderr, func(n string) int { return validate(n, stdout, stderr) })
+	case "new":
+		return need(rest, stderr, func(n string) int { return newDashboard(n, stdout, stderr) })
+	case "edit":
+		return need(rest, stderr, func(n string) int { return edit(n, stderr) })
+	case "login":
+		if err := copilot.Login(os.Stdin, stdout, stderr); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	case "mcp":
+		return need(rest, stderr, func(n string) int { return serveMCP(n, stderr) })
+	case "audit":
+		fmt.Fprintln(stdout, guard.AuditPath())
+		return 0
+	}
+	if len(rest) > 1 {
+		fs.Usage()
+		return 2
+	}
+	if f.style != "" && !chart.Valid(f.style) {
+		fmt.Fprintf(stderr, "-style %q: use one of %s\n", f.style, strings.Join(chart.Names, ", "))
+		return 2
+	}
+	if f.rng != "" && indexOf(config.Ranges, f.rng) < 0 {
+		fmt.Fprintf(stderr, "-range %q: use one of %s\n", f.rng, strings.Join(config.Ranges, ", "))
+		return 2
+	}
+	if f.pixels != "auto" && f.pixels != "on" && f.pixels != "off" {
+		fmt.Fprintln(stderr, "-pixels: use auto, on or off")
+		return 2
+	}
+	return open(rest[0], f, stderr)
+}
+
+func indexOf(set []string, v string) int {
+	for i, s := range set {
+		if s == v {
+			return i
+		}
+	}
+	return -1
+}
+
+func need(rest []string, stderr io.Writer, fn func(string) int) int {
+	if len(rest) != 2 {
+		fmt.Fprintf(stderr, "usage: azdash %s <name>\n", rest[0])
+		return 2
+	}
+	return fn(rest[1])
+}
+
+func list(stdout io.Writer) int {
+	es := config.List()
+	if len(es) == 0 {
+		fmt.Fprintf(stdout, "no dashboards in this folder or %s\nstart one with: azdash new <name>\n", config.DashboardDir())
+		return 0
+	}
+	wd, _ := os.Getwd()
+	for _, e := range es {
+		where := e.Path
+		if rel, err := filepath.Rel(wd, e.Path); err == nil && !strings.HasPrefix(rel, "..") {
+			where = rel
+		}
+		fmt.Fprintf(stdout, "%-24s %s\n", e.Name, where)
+	}
+	return 0
+}
+
+func validate(name string, stdout, stderr io.Writer) int {
+	path, err := config.Find(name)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	d, err := config.Load(path)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if ph := config.Placeholders(d); len(ph) > 0 {
+		fmt.Fprintf(stdout, "%s: valid; fill in the resource IDs for: %s\n", filepath.Base(path), strings.Join(ph, ", "))
+		return 0
+	}
+	fmt.Fprintf(stdout, "%s: valid (%d panes)\n", filepath.Base(path), len(d.Panes))
+	return 0
+}
+
+func newDashboard(name string, stdout, stderr io.Writer) int {
+	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(name), ".yaml"), ".yml")
+	path := base + ".yaml"
+	if _, err := os.Stat(path); err == nil {
+		fmt.Fprintf(stderr, "%s already exists\n", path)
+		return 1
+	}
+	src := bytes.Replace(examples.Sample, []byte("name: sample"), []byte("name: "+base), 1)
+	src = bytes.Replace(src, []byte("azdash examples/sample.yaml"), []byte("azdash "+base), 1)
+	if err := os.WriteFile(path, src, 0o644); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote %s: fill in the <placeholders> with your resource IDs, then run: azdash %s\n", path, base)
+	return 0
+}
+
+func edit(name string, stderr io.Writer) int {
+	path, err := config.Find(name)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	ed := os.Getenv("VISUAL")
+	if ed == "" {
+		ed = os.Getenv("EDITOR")
+	}
+	if ed == "" {
+		ed = "vi"
+		if runtime.GOOS == "windows" {
+			ed = "notepad"
+		}
+	}
+	parts := strings.Fields(ed)
+	cmd := exec.Command(parts[0], append(parts[1:], path)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func open(name string, f flags, stderr io.Writer) int {
+	path, err := config.Find(name)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	d, err := config.Parse(raw)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", filepath.Base(path), err)
+		return 1
+	}
+	settings, err := config.LoadSettings()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if f.model != "" {
+		settings.Agent.Model = f.model
+	}
+
+	clients, err := azure.New()
+	if err != nil { // panes show the error; the dashboard still opens
+		clients = &azure.Clients{Metrics: failing{err}, Logs: failing{err}}
+	}
+	hist := history.Default()
+	hist.SaveBytes(path, raw, history.ByStart, "opened")
+
+	on := f.pixels == "on" || (f.pixels == "auto" && pixels.Detect(os.Getenv))
+	cw, ch := pixels.CellSize()
+	comp := pixels.New(on, cw, ch)
+
+	chatPanel, bindChat := newChat(path, hist, settings)
+	m := app.New(app.Options{
+		Path:      path,
+		Dashboard: d,
+		Metrics:   clients.Metrics,
+		Logs:      clients.Logs,
+		Loader:    data.NewLoader(filepath.Join(config.CacheDir(), "data")),
+		Style:     f.style,
+		Range:     f.rng,
+		Pixels:    comp,
+		History:   hist,
+		Chat:      chatPanel,
+	})
+	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	comp.Send = prog.Send
+	bindChat(prog)
+
+	prev := d
+	stop, err := config.Watch(path, func(nd *config.Dashboard, raw []byte, err error) {
+		if err != nil {
+			prog.Send(app.ReloadMsg{Err: err})
+			return
+		}
+		hist.SaveBytes(path, raw, history.ByFile, history.Summarize(prev, nd))
+		prev = nd
+		prog.Send(app.ReloadMsg{Dashboard: nd})
+	})
+	if err == nil {
+		defer stop()
+	}
+	_, err = prog.Run()
+	if comp.Enabled {
+		fmt.Print(pixels.Cleanup)
+	}
+	if err != nil && !errors.Is(err, tea.ErrProgramKilled) {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}

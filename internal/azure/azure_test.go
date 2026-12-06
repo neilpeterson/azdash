@@ -1,0 +1,184 @@
+package azure
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/neilpeterson/azdash/internal/guard"
+)
+
+const res = "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.ApiManagement/service/apim1"
+
+type staticCred struct{}
+
+func (staticCred) GetToken(context.Context, policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	return azcore.AccessToken{Token: "t", ExpiresOn: time.Now().Add(time.Hour)}, nil
+}
+
+// replay serves recorded responses by URL and records what it saw.
+type replay struct {
+	status int
+	header http.Header
+	file   string
+	seen   []*http.Request
+}
+
+func (r *replay) Do(req *http.Request) (*http.Response, error) {
+	r.seen = append(r.seen, req)
+	body, err := os.ReadFile(filepath.Join("..", "..", "testdata", "azure", r.file))
+	if err != nil {
+		return nil, err
+	}
+	st := r.status
+	if st == 0 {
+		st = 200
+	}
+	h := r.header
+	if h == nil {
+		h = http.Header{}
+	}
+	h.Set("Content-Type", "application/json")
+	if st >= 400 {
+		body = []byte(`{"error":{"code":"Err","message":"recorded error"}}`)
+	}
+	return &http.Response{StatusCode: st, Header: h, Body: io.NopCloser(bytes.NewReader(body)), Request: req}, nil
+}
+
+func init() { guard.SetAuditPath("") }
+
+func TestMetricsRecorded(t *testing.T) {
+	tr := &replay{file: "metrics_split.json"}
+	c, err := NewWith(staticCred{}, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	r, err := c.Metrics.List(context.Background(), res, MetricQuery{
+		Name: "Requests", Aggregation: "Total", Split: "GatewayResponseCodeCategory",
+		Start: start, End: start.Add(20 * time.Minute), Grain: 5 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Unit != "Count" || len(r.Series) != 2 || r.Series[0].Dim != "2xx" || len(r.Series[0].Points) != 3 || r.Series[1].Points[2].Value != 7 {
+		t.Fatalf("%+v", r)
+	}
+	u := tr.seen[0].URL
+	if tr.seen[0].Method != "GET" || u.Host != "management.azure.com" || !strings.Contains(u.RawQuery, "interval=PT5M") || !strings.Contains(u.RawQuery, "aggregation=Total") {
+		t.Errorf("request %s %s", tr.seen[0].Method, u)
+	}
+}
+
+func TestLogsRecorded(t *testing.T) {
+	tr := &replay{file: "logs_apim.json"}
+	c, _ := NewWith(staticCred{}, tr)
+	r, err := c.Logs.QueryResource(context.Background(), res, "AzureDiagnostics | take 1", time.Now().Add(-time.Hour), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Cols) != 4 || r.Cols[0].Type != "datetime" || len(r.Rows) != 3 || r.Rows[1][3] != nil {
+		t.Fatalf("%+v", r)
+	}
+	if req := tr.seen[0]; req.Method != "POST" || req.URL.Host != "api.loganalytics.io" || !strings.HasSuffix(req.URL.Path, "/query") {
+		t.Errorf("request %s %s", req.Method, req.URL)
+	}
+}
+
+func TestErrorMapping(t *testing.T) {
+	cases := []struct {
+		status int
+		header http.Header
+		kind   Kind
+		msg    string
+	}{
+		{401, nil, KindAuth, "not signed in to Azure: run az login"},
+		{403, nil, KindForbidden, "no read access to apim1"},
+		{404, nil, KindNotFound, "not found: apim1"},
+		{429, http.Header{"Retry-After": {"30"}}, KindThrottled, "refresh delayed"},
+	}
+	for _, c := range cases {
+		tr := &replay{file: "metrics_split.json", status: c.status, header: c.header}
+		cl, _ := NewWith(staticCred{}, tr)
+		_, err := cl.Metrics.List(context.Background(), res, MetricQuery{Name: "Requests", Start: time.Now().Add(-time.Hour), End: time.Now(), Grain: time.Minute})
+		var e *Error
+		if !errors.As(err, &e) || e.Kind != c.kind || e.Msg != c.msg {
+			t.Errorf("%d: %v", c.status, err)
+			continue
+		}
+		if c.status == 429 && e.RetryAfter != 30*time.Second {
+			t.Errorf("retry after %v", e.RetryAfter)
+		}
+		if c.status == 429 && len(tr.seen) != 1 {
+			t.Errorf("429 was retried inside the SDK (%d tries)", len(tr.seen))
+		}
+	}
+	if e := Explain(context.DeadlineExceeded, res).(*Error); e.Kind != KindNetwork {
+		t.Errorf("timeout: %v", e)
+	}
+}
+
+func TestISOGrain(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Minute: "PT1M", 5 * time.Minute: "PT5M", time.Hour: "PT1H", 6 * time.Hour: "PT6H", 24 * time.Hour: "P1D"} {
+		if got := ISOGrain(d); got != want {
+			t.Errorf("%v: %s", d, got)
+		}
+	}
+}
+
+// TestClientsUseGuard fails if any Azure SDK client is built outside this
+// package, or inside it without ClientOptions (which carries the guard).
+func TestClientsUseGuard(t *testing.T) {
+	ctor := regexp.MustCompile(`\b(azlogs|armmonitor|armresourcegraph|azmetrics|arm[a-z]+)\.New[A-Za-z]*Client\(`)
+	root := filepath.Join("..", "..")
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "prototype" || d.Name() == ".git") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		src, _ := os.ReadFile(p)
+		for i, line := range strings.Split(string(src), "\n") {
+			if !ctor.MatchString(line) {
+				continue
+			}
+			inAzure := filepath.Dir(p) == filepath.Join(root, "internal", "azure")
+			if !inAzure || !strings.Contains(line, "ClientOptions(") {
+				t.Errorf("%s:%d builds an Azure client without the guard: %s", p, i+1, strings.TrimSpace(line))
+			}
+		}
+		return nil
+	})
+	// And the options themselves carry the guard.
+	o := ClientOptions(nil)
+	if len(o.PerCallPolicies) == 0 || len(o.PerRetryPolicies) == 0 {
+		t.Fatal("ClientOptions lost the guard policy")
+	}
+}
+
+// TestBlockedNeverSent drives a client whose request the guard refuses.
+func TestBlockedNeverSent(t *testing.T) {
+	tr := &replay{file: "metrics_split.json"}
+	c, _ := NewWith(staticCred{}, tr)
+	// A resource path that hits a secret-returning operation is refused.
+	_, err := c.Metrics.List(context.Background(), "/subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/a/listKeys", MetricQuery{Name: "x", Start: time.Now().Add(-time.Hour), End: time.Now(), Grain: time.Minute})
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != KindBlocked || len(tr.seen) != 0 {
+		t.Fatalf("err %v, sent %d", err, len(tr.seen))
+	}
+}
