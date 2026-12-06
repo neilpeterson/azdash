@@ -14,7 +14,7 @@ Follow the Capture and triage section of docs/workflow.md. The notes are everyth
    - `needs-info`: it can't be reproduced or acted on yet. Say exactly what's missing.
    Also add `bug` or `enhancement`.
 3. **Show the draft and stop.** For each item show the title, labels, spec section, "done when" checks (agent-ready only), "Blocked by #n" if any, and which package it likely touches. Flag pairs that touch the same files. Create nothing until the maintainer approves; take their edits and drops in one pass.
-4. **Create.** For each approved item, run `gh issue create --title ... --label ... --body-file -` with a body in the shape of .github/ISSUE_TEMPLATE (bug: What happens / What should happen / Done when / Notes; feature: Problem / Behavior / Done when / Notes). Post duplicate comments with `gh issue comment`.
+4. **Create.** For each approved item, run `gh issue create --title ... --label ... --body-file -` with a body in the shape of .github/ISSUE_TEMPLATE (bug: What happens / What should happen / Done when / Notes; feature: Problem / Behavior / Done when / Notes). Leave new issues unassigned: assignment means someone has started. Post duplicate comments with `gh issue comment`.
 5. **Report.** List the new issue URLs grouped by label, and point out any that need a screenshot dragged in on GitHub (`gh` can't attach images).
 
 Never put subscription IDs, resource IDs, tenant names or secrets in an issue: the repo is public. Use placeholders.

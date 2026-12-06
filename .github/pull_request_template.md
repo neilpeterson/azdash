@@ -1,4 +1,5 @@
 Closes #
+<!-- Every PR belongs to an agent-ready issue. Use "Refs #n" instead for a spec PR that lands a decision ahead of the build. -->
 
 ## What changed
 
