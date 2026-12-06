@@ -42,13 +42,14 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 
 ## Working with GitHub
 
-Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/neilpeterson/azdash).
-- Work only on issues labeled `agent-ready`, and not while the issue says "Blocked by" an issue or PR that is still open. Never on `needs-design` or `needs-info`.
+Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/neilpeterson/azdash). The full contract is in docs/workflow.md; for an implementing agent it comes down to:
+- Every PR belongs to an issue. No issue, no PR: ask for one.
+- Take only an issue that is labeled `agent-ready`, has no assignee, and doesn't say "Blocked by" an issue or PR that is still open. Assign it to yourself before starting. Never work on `needs-design` or `needs-info`.
 - One issue per branch and PR. Branch: `issue-<n>-<slug>`. Never commit to main.
 - The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
 - Before pushing: `gofmt`, `go vet` and `go test ./...` must pass.
-- Don't change docs/spec.md in an implementation PR for an `agent-ready` issue. If the spec looks wrong or incomplete, stop and comment on the issue. (A hands-on design session with the maintainer is different: code and spec land together; see docs/workflow.md.)
-- If the issue is ambiguous or you're blocked: comment with a specific question, add `needs-info`, and stop. Don't guess.
+- Don't change docs/spec.md in an implementation PR. If the spec looks wrong or incomplete, stop and comment on the issue. (A hands-on design session with the maintainer is different: code and spec land together; see docs/workflow.md.)
+- If the issue is ambiguous or you're blocked: comment with a specific question, add `needs-info`, unassign yourself, and stop. Don't guess.
 - Never merge PRs, close issues, force-push, or change the `needs-design` / `agent-ready` labels. Those are the maintainer's.
 - New work found along the way becomes an issue (or a note to the maintainer), not part of the current PR.
 
