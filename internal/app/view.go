@@ -1,0 +1,403 @@
+package app
+
+import (
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/panes"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/theme"
+)
+
+// MinW and MinH are the smallest usable terminal.
+const MinW, MinH = 100, 18
+
+// layout flows the panes into rows (two columns when wide enough; `width:
+// full` panes get their own row; a short last row spans the width) and
+// sizes rows: fixed `height:` rows keep it, the rest share the screen, or
+// keep MinHeight and scroll when they'd be shorter.
+func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
+	type row struct {
+		idx   []int
+		fixed int
+	}
+	cols := 1
+	if dw >= 100 {
+		cols = 2
+	}
+	var rows []row
+	var cur []int
+	flush := func() {
+		if len(cur) > 0 {
+			rows = append(rows, row{idx: cur})
+			cur = nil
+		}
+	}
+	for i, p := range m.dash.Panes {
+		if p.Width == "full" || cols == 1 {
+			flush()
+			rows = append(rows, row{idx: []int{i}})
+			continue
+		}
+		cur = append(cur, i)
+		if len(cur) == cols {
+			flush()
+		}
+	}
+	flush()
+	nFlex, sumFixed := 0, 0
+	for ri := range rows {
+		for _, i := range rows[ri].idx {
+			rows[ri].fixed = max(rows[ri].fixed, m.dash.Panes[i].Height)
+		}
+		if rows[ri].fixed > 0 {
+			sumFixed += rows[ri].fixed
+		} else {
+			nFlex++
+		}
+	}
+	flexH, extra := 0, 0
+	if nFlex > 0 {
+		flexH = (vh - sumFixed) / nFlex
+		if flexH < config.MinHeight {
+			flexH = max(config.MinHeight, vh/2)
+		} else {
+			extra = vh - sumFixed - flexH*nFlex
+		}
+	}
+	rects := make([]render.Rect, len(m.dash.Panes))
+	y := 0
+	for _, r := range rows {
+		h := r.fixed
+		if h == 0 {
+			h = flexH
+			if extra > 0 { // spread the remainder so rows fill the screen
+				h++
+				extra--
+			}
+		}
+		n := len(r.idx)
+		for k, i := range r.idx {
+			x0, x1 := dw*k/n, dw*(k+1)/n
+			rects[i] = render.Rect{X: x0, Y: y, W: x1 - x0, H: h}
+		}
+		y += h
+	}
+	return rects, max(y, vh)
+}
+
+// View draws the frame.
+func (m *Model) View() string {
+	if m.w == 0 {
+		return ""
+	}
+	w, h := m.w, m.h
+	c := render.NewCanvas(w, h)
+	m.canvas = c
+	m.o.Pixels.BeginFrame()
+	if w < MinW || h < MinH {
+		c.Text(1, 1, fmt.Sprintf("terminal too small (need %dx%d)", MinW, MinH), render.Accent, true)
+		m.frame = frameInfo{}
+		m.o.Pixels.Place(c, 0, render.Rect{}, nil)
+		return c.String()
+	}
+	const top = 1
+	m.top = top
+	vh := h - top
+	dw := w
+	chatOn := m.o.Chat != nil && m.o.Chat.IsOpen()
+	if chatOn {
+		cw := max(40, min(60, w*30/100))
+		dw = w - cw
+		m.o.Chat.Draw(c, render.Rect{X: dw, Y: top, W: cw, H: vh}, m.baseTheme())
+	}
+	m.dw = dw
+	if len(m.ps) > 0 && m.sel.pos >= len(m.ps) {
+		m.sel.pos = len(m.ps) - 1
+	}
+
+	rects, total := m.layout(dw, vh)
+	if !m.sel.full {
+		m.frame.tall = rects
+	}
+	scroll := 0
+	if m.sel.full {
+		total = vh
+	} else {
+		m.maxScroll = max(0, total-vh)
+		m.scroll = max(0, min(m.scroll, m.maxScroll))
+		scroll = m.scroll
+	}
+	dy := top - scroll
+	view := render.Rect{X: 0, Y: top, W: dw, H: vh}
+	toScreen := func(r render.Rect) render.Rect {
+		y0, y1 := max(top, r.Y+dy), min(h, r.Y+r.H+dy)
+		return render.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}
+	}
+
+	tall := render.NewCanvas(dw, total)
+	var occluders []render.Rect
+	now := m.o.Now()
+	w0 := m.Window()
+	var drag *[2]float64
+	if m.drag.on {
+		drag = &[2]float64{m.drag.a, m.drag.b}
+	}
+	m.frame.screen = make([]render.Rect, len(m.ps))
+	for i, p := range m.ps {
+		if p == nil {
+			continue
+		}
+		r := rects[i]
+		if m.sel.full {
+			if i != m.sel.pos {
+				continue
+			}
+			r = render.Rect{X: 0, Y: 0, W: dw, H: vh}
+		}
+		sr := toScreen(r)
+		m.frame.screen[i] = sr
+		flash := 0.0
+		if t, ok := m.flash[i]; ok {
+			if e := now.Sub(t); e < flashFor {
+				flash = 1 - float64(e)/float64(flashFor)
+			} else {
+				delete(m.flash, i)
+			}
+		}
+		p.Draw(tall, r, panes.DrawContext{
+			Window:   w0,
+			Parent:   m.parent(),
+			Theme:    m.themeFor(i),
+			Style:    m.styleFor(i),
+			Pixels:   m.o.Pixels,
+			OnScreen: sr.H > 0,
+			Occlude: func(o render.Rect) {
+				occluders = append(occluders, render.Rect{X: o.X, Y: o.Y + dy, W: o.W, H: o.H})
+			},
+			Selected: m.sel.on && m.sel.pos == i,
+			Full:     m.sel.full,
+			Hover:    m.hover,
+			Inspect:  !m.noInspect,
+			Drag:     drag,
+			Hotkey:   i + 1,
+			ID:       i,
+			Now:      now,
+			Flash:    flash,
+		})
+	}
+	c.Blit(tall, 0, top, scroll, vh)
+	m.frame.dy, m.frame.view = dy, view
+
+	if m.maxScroll > 0 && !m.sel.full { // scrollbar on the pane area's right edge
+		th := max(1, vh*vh/total)
+		ty := top + (vh-th)*m.scroll/m.maxScroll
+		for y := top; y < h; y++ {
+			ch, col := '│', render.Border
+			if y >= ty && y < ty+th {
+				ch, col = '┃', m.baseTheme().G[0]
+			}
+			c.Set(dw-1, y, ch, col, false)
+		}
+	}
+	m.header(c, dw)
+	if hr := m.drawHelp(c, top); !hr.Empty() {
+		occluders = append(occluders, hr)
+	}
+	if hr := m.drawHistory(c, view); !hr.Empty() {
+		occluders = append(occluders, hr)
+	}
+	m.o.Pixels.Place(c, dy, view, occluders)
+	return c.String()
+}
+
+// ---------- header ----------
+
+func (m *Model) header(c *render.Canvas, dw int) {
+	w := m.w
+	x := c.Text(2, 0, "azdash", render.Title, true)
+	x = c.Text(x, 0, "  ›  ", render.Dim, false)
+	x = c.Text(x, 0, m.dash.Name, render.Text, false)
+	if p := m.selectedPane(); m.sel.full && p != nil {
+		x = c.Text(x, 0, "  ›  ", render.Dim, false)
+		x = c.Text(x, 0, p.Spec().Title+" · "+azure.Name(p.Spec().Resource()), render.Title, true)
+	}
+
+	// range tabs on the right
+	tabsW := 0
+	for _, r := range data.Presets {
+		tabsW += len(r.Label) + 3
+	}
+	tx := w - 1 - tabsW
+	for i, r := range data.Presets {
+		if i == m.rangeIdx && len(m.zooms) == 0 {
+			for k := 0; k < len(r.Label)+2; k++ {
+				c.Paint(tx+k, 0, render.Lerp(render.Bg, render.Accent, 0.85))
+			}
+			c.Text(tx+1, 0, r.Label, render.Title, true)
+		} else {
+			c.Text(tx+1, 0, r.Label, render.Dim, false)
+		}
+		tx += len(r.Label) + 3
+	}
+
+	status := ""
+	switch {
+	case m.note != "" && m.o.Now().Sub(m.noteAt) < 4*time.Second:
+		status = m.note + "   "
+	case m.anyLoading():
+		status = "● loading   "
+	case !m.cachedAt.IsZero():
+		status = "cached " + m.cachedAt.Local().Format("3:04 PM") + "   "
+	case !m.updated.IsZero():
+		status = "updated " + m.updated.Local().Format("3:04:05 PM") + "   "
+	}
+	limit := w - 1 - tabsW - 2 - render.Width(status)
+	if len(m.zooms) > 0 {
+		z := " ⌕ " + render.Window(m.Window().Start, m.Window().End) + " "
+		zx := limit - render.Width(z)
+		for i := range []rune(z) {
+			c.Paint(zx+i, 0, render.Lerp(render.Bg, m.baseTheme().G[0], 0.55))
+		}
+		c.Text(zx, 0, z, render.Title, true)
+		limit = zx - 2
+	}
+	c.RightText(w-1-tabsW-1, 0, status, render.Dim, false)
+
+	kx := x + 5
+	if m.fileErr != nil {
+		kx = c.Text(kx, 0, "?", render.Accent, true)
+		kx = c.Text(kx+1, 0, "commands", render.Dim, false) + 3
+		c.Text(kx, 0, render.Clip("file error, showing the last good version: "+m.fileErr.Error(), max(0, limit-kx)), render.Accent, true)
+		return
+	}
+	for _, k := range m.hints() {
+		if kx+render.Width(k.Key)+render.Width(k.Desc)+1 > limit {
+			break
+		}
+		kx = c.Text(kx, 0, k.Key, render.Accent, true)
+		kx = c.Text(kx+1, 0, k.Desc, render.Dim, false) + 3
+	}
+	if m.disco && kx+9 <= limit { // rainbow badge, the hue shifts each beat
+		for i, r := range []rune("✦ DISCO ✦") {
+			c.Set(kx+i, 0, r, render.HSL(float64(m.discoBeat*67+i*40), 1, 0.65), true)
+		}
+	}
+}
+
+func (m *Model) anyLoading() bool {
+	wk := "\x00" + m.Window().Key
+	for k, l := range m.loading {
+		if l && len(k) >= len(wk) && k[len(k)-len(wk):] == wk {
+			return true
+		}
+	}
+	return false
+}
+
+// hints are the keys that apply right now; ? lists the rest.
+func (m *Model) hints() []panes.Hint {
+	hs := []panes.Hint{{Key: "?", Desc: "commands"}}
+	if m.o.Chat != nil && m.o.Chat.IsOpen() && m.o.Chat.Focused() {
+		return append(hs, panes.Hint{Key: "enter", Desc: "send"}, panes.Hint{Key: "tab", Desc: "ideas"}, panes.Hint{Key: "esc", Desc: "leave chat"})
+	}
+	if m.hist.open {
+		return append(hs, panes.Hint{Key: "enter", Desc: "go back to it"}, panes.Hint{Key: "esc", Desc: "close"})
+	}
+	switch {
+	case m.sel.full:
+		hs = append(hs, panes.Hint{Key: "esc", Desc: "back to dashboard"}, panes.Hint{Key: "[ ]", Desc: "next pane"})
+	case len(m.zooms) > 0:
+		hs = append(hs, panes.Hint{Key: "esc", Desc: "zoom out"})
+	}
+	if m.note != "" && m.o.History != nil {
+		hs = append(hs, panes.Hint{Key: "u", Desc: "undo"})
+	}
+	p := m.selectedPane()
+	if p != nil && !m.sel.full {
+		hs = append(hs, panes.Hint{Key: "enter", Desc: "full screen"})
+	}
+	if p != nil {
+		hs = append(hs, p.Hints()...)
+	}
+	scrollsItself := false
+	if p != nil {
+		for _, h := range p.Hints() {
+			scrollsItself = scrollsItself || h.Key == "↑↓"
+		}
+	}
+	if m.maxScroll > 0 && !m.sel.full && !scrollsItself {
+		hs = append(hs, panes.Hint{Key: "↑↓", Desc: "scroll"})
+	}
+	hs = append(hs, panes.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
+	if !m.disco {
+		t := m.baseTheme()
+		hs = append(hs, panes.Hint{Key: "C", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
+	} else {
+		hs = append(hs, panes.Hint{Key: "d", Desc: "stop disco"})
+	}
+	if m.noInspect {
+		hs = append(hs, panes.Hint{Key: "i", Desc: "inspect off"})
+	}
+	return hs
+}
+
+// ---------- help fly-out ----------
+
+var helpSections = []struct {
+	title string
+	keys  [][2]string
+}{
+	{"time", [][2]string{{"1-5", "1h 4h 1d 7d 30d"}, {"← → h l", "previous / next range"}, {"drag", "zoom all panes"}, {"esc z", "back out one zoom"}, {"r", "refresh now"}}},
+	{"move", [][2]string{{"↑ ↓ j k", "scroll"}, {"wheel", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
+	{"panes", [][2]string{{"click [ ]", "select a pane"}, {"enter f", "full screen"}, {"2× click", "full screen"}, {"esc", "back to dashboard"}}},
+	{"table", [][2]string{{"↑ ↓ wheel", "rows (selected)"}, {"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},
+	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
+	{"agent", [][2]string{{"/", "open chat"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
+	{"colors", [][2]string{{"s", "style: as set, mixed, each"}, {"C", "next theme"}, {"d", "disco"}}},
+	{"app", [][2]string{{"?", "this panel"}, {"q ctrl+c", "quit"}}},
+}
+
+// drawHelp renders the fly-out at its slide position.
+func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
+	if m.help.t <= 0 {
+		m.help.rect = render.Rect{}
+		return m.help.rect
+	}
+	hw := 44
+	e := 1 - math.Pow(1-m.help.t, 3)
+	x0 := m.w - int(math.Round(e*float64(hw)))
+	r := render.Rect{X: x0, Y: top, W: hw, H: m.h - top}
+	m.help.rect = r
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			c.Set(x, y, ' ', render.Text, false)
+			c.Paint(x, y, render.TipBg)
+		}
+	}
+	g := m.baseTheme().G
+	c.Frame(r, render.Lerp(render.Border, g[1], 0.7))
+	tx := c.Text(r.X+2, r.Y, " ", render.Title, false)
+	tx = c.Text(tx, r.Y, "?", render.Accent, true)
+	c.Text(tx, r.Y, " commands ", render.Title, true)
+	y := r.Y + 2
+	for _, s := range helpSections {
+		if y >= r.Y+r.H-3 {
+			break
+		}
+		c.Text(r.X+3, y, s.title, g[1], true)
+		y++
+		for _, k := range s.keys {
+			c.Text(r.X+5, y, k[0], render.Accent, true)
+			c.Text(r.X+19, y, k[1], render.Text, false)
+			y++
+		}
+		y++
+	}
+	c.Text(r.X+3, r.Y+r.H-2, "? or esc to close", render.Dim, false)
+	return r
+}

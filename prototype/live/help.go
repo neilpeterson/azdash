@@ -34,7 +34,7 @@ var helpSections = []struct {
 	{"table", [][2]string{{"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},
 	{"panes", [][2]string{{"click [ ]", "select a pane"}, {"enter f", "full screen"}, {"2× click", "full screen"}, {"esc", "back to dashboard"}}},
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}, {"r", "refresh now"}}},
-	{"agent", [][2]string{{"/", "open chat"}, {"y n", "apply / discard change"}, {"u", "undo last change"}, {"esc", "stop agent, leave chat"}}},
+	{"agent", [][2]string{{"/", "open chat"}, {"ctrl+f", "chat full screen"}, {"drag", "select and copy"}, {"ctrl+y", "copy last reply"}, {"y n", "apply / discard change"}, {"u", "undo last change"}, {"esc", "stop agent, leave chat"}}},
 	{"style", [][2]string{{"s", "cycle: mixed, then each"}}},
 	{"colors", [][2]string{{"c", "random themes"}, {"C", "next theme candidate"}, {"d", "disco: new colors every 0.6s"}}},
 	{"app", [][2]string{{"?", "this panel"}, {"q ctrl+c", "quit"}}},

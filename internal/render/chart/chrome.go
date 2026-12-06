@@ -1,0 +1,246 @@
+package chart
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/neilpeterson/azdash/internal/render"
+)
+
+// Time places a series in time: N points, Grain apart, from Start.
+type Time struct {
+	Start time.Time
+	Grain time.Duration
+	N     int
+}
+
+// Span is the time from the first to the last point.
+func (t Time) Span() time.Duration {
+	if t.N < 2 {
+		return t.Grain
+	}
+	return time.Duration(t.N-1) * t.Grain
+}
+
+// At returns the time at f (0..1) across the series.
+func (t Time) At(f float64) time.Time {
+	return t.Start.Add(time.Duration(f * float64(t.Span())))
+}
+
+// Axis draws the hairline grid and the y-axis labels (right-aligned to lblX).
+func Axis(c *render.Canvas, gr render.Rect, lblX int, sc Scale, unit string) {
+	step := (sc.Top - sc.Lo) / 4
+	for k := 0; k <= 4; k++ {
+		y := gr.Y + gr.H - 1 - int(math.Round(float64(k)/4*float64(gr.H-1)))
+		c.RightText(lblX, y, render.AxisValue(sc.Lo+float64(k)*step, unit), render.Dim, false)
+		ch := '─'
+		if k == 0 {
+			ch = '━'
+		}
+		for x := gr.X; x < gr.X+gr.W; x++ {
+			c.Set(x, y, ch, render.Grid, false)
+		}
+	}
+}
+
+// TimeAxis draws clock-aligned time labels on row y under gr, and the
+// timezone at the right edge (xEnd) when it fits.
+func TimeAxis(c *render.Canvas, gr render.Rect, y, xEnd int, t Time) {
+	span := t.Span()
+	if span <= 0 {
+		return
+	}
+	_, off := time.Now().Zone()
+	tz := fmt.Sprintf("UTC%+03d:%02d", off/3600, abs(off%3600)/60)
+	steps := []time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute,
+		15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 4 * time.Hour, 6 * time.Hour,
+		12 * time.Hour, 24 * time.Hour, 48 * time.Hour, 7 * 24 * time.Hour}
+	maxTicks := max(2, gr.W/10)
+	step := steps[len(steps)-1]
+	for _, st := range steps {
+		if int(span/st) <= maxTicks {
+			step = st
+			break
+		}
+	}
+	layout := "3:04 PM"
+	switch {
+	case step >= 7*24*time.Hour:
+		layout = "Jan 2"
+	case step >= 24*time.Hour:
+		layout = "Mon 2"
+	case step >= time.Hour:
+		layout = "3 PM"
+	}
+	start := t.Start.Local()
+	base := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.Local)
+	tick := base.Add(time.Duration(math.Ceil(float64(start.Sub(base))/float64(step))) * step)
+	last := gr.X - 2
+	for ; !tick.After(t.Start.Add(span)); tick = tick.Add(step) {
+		x := gr.X + int(float64(tick.Sub(t.Start))/float64(span)*float64(gr.W-1))
+		l := tick.Format(layout)
+		lx := x - len(l)/2
+		if lx <= last+1 || lx < gr.X || lx+len(l) > gr.X+gr.W {
+			continue
+		}
+		c.Text(lx, y, l, render.Dim, false)
+		last = lx + len(l)
+	}
+	if tzx := xEnd - len(tz); tzx > last+2 {
+		c.Text(tzx, y, tz, render.Dim, false)
+	}
+}
+
+// Tag prints a value at x, level with dot row dotY; used keeps tags apart.
+func Tag(c *render.Canvas, x int, gr render.Rect, dotY int, label string, col render.RGB, used map[int]bool) {
+	y := gr.Y + gr.H - 1 - dotY/4
+	for used[y] && y > gr.Y {
+		y--
+	}
+	used[y] = true
+	c.Set(x, y, '◂', col, false)
+	c.Text(x+1, y, label, col, true)
+}
+
+func crossable(ch rune) bool { return ch == ' ' || ch == '─' || ch == '━' || ch == '▀' }
+
+// Overlay draws the hover crosshair at frac (0..1), point markers and a
+// tooltip with the time, each line's value and the grain. It returns the
+// tooltip's rectangle.
+func Overlay(c *render.Canvas, gr render.Rect, frac float64, t Time, lines []Line, tops [][]int, unit string) render.Rect {
+	if t.N == 0 || gr.W <= 0 {
+		return render.Rect{}
+	}
+	cx := gr.X + min(gr.W-1, int(frac*float64(gr.W)))
+	for y := gr.Y; y < gr.Y+gr.H; y++ {
+		if p := c.At(cx, y); p != nil && crossable(p.Ch) {
+			p.Ch, p.FG = '│', render.Cross
+		}
+	}
+	idx := min(t.N-1, int(math.Round(frac*float64(t.N-1))))
+	dotX := min(gr.W*2-1, int(frac*float64(gr.W*2)))
+	for li, l := range lines {
+		if li >= len(tops) || len(tops[li]) == 0 {
+			continue
+		}
+		dotY := tops[li][dotX]
+		c.Set(cx, gr.Y+gr.H-1-dotY/4, '●', l.G.At(float64(dotY)/float64(gr.H*4)), true)
+	}
+
+	when := t.Start.Add(time.Duration(idx) * t.Grain).Local().Format("Mon Jan 2  3:04 PM")
+	var rows [][2]string
+	for _, l := range lines {
+		v := ""
+		if idx < len(l.Vals) {
+			v = render.Value(l.Vals[idx], unit)
+		}
+		rows = append(rows, [2]string{l.Label, v})
+	}
+	w := render.Width(when) + 4
+	for _, r := range rows {
+		w = max(w, render.Width(r[0])+render.Width(r[1])+8)
+	}
+	h := len(rows) + 4
+	tx := cx + 3
+	if tx+w > gr.X+gr.W {
+		tx = cx - 3 - w
+	}
+	box := render.Rect{X: tx, Y: gr.Y + 1, W: w, H: h}
+	c.Fill(box, render.TipBg)
+	c.Frame(box, render.Border)
+	c.Text(tx+2, box.Y+1, when, render.Title, true)
+	for i, r := range rows {
+		y := box.Y + 2 + i
+		c.Set(tx+2, y, '■', lines[i].G.At(0.15), false)
+		c.Text(tx+4, y, r[0], render.Dim, false)
+		c.RightText(tx+w-2, y, r[1], render.Title, true)
+	}
+	c.RightText(tx+w-2, box.Y+h-2, "per "+render.Grain(t.Grain), render.Dim, false)
+	return box
+}
+
+// Selection shades the dragged range [a, b] (0..1) and labels its span on
+// the row above the graph.
+func Selection(c *render.Canvas, gr render.Rect, a, b float64, t Time, accent render.RGB) {
+	if a > b {
+		a, b = b, a
+	}
+	x0 := gr.X + int(a*float64(gr.W))
+	x1 := gr.X + min(gr.W-1, int(b*float64(gr.W)))
+	hl := render.Lerp(render.Bg, accent, 0.22)
+	for x := x0; x <= x1; x++ {
+		for y := gr.Y; y < gr.Y+gr.H; y++ {
+			c.Paint(x, y, hl)
+		}
+	}
+	for _, x := range []int{x0, x1} {
+		for y := gr.Y; y < gr.Y+gr.H; y++ {
+			if p := c.At(x, y); p != nil && crossable(p.Ch) {
+				p.Ch, p.FG = '│', accent
+			}
+		}
+	}
+	if t.N < 2 {
+		return
+	}
+	lbl := " " + render.Window(t.At(a), t.At(b)) + " "
+	n := render.Width(lbl)
+	lx := max(gr.X, min(gr.X+gr.W-n, (x0+x1)/2-n/2))
+	for i := 0; i < n; i++ {
+		c.Paint(lx+i, gr.Y-1, render.Lerp(render.Bg, accent, 0.55))
+	}
+	c.Text(lx, gr.Y-1, lbl, render.Title, true)
+}
+
+// AnimDur is how long the draw-in animation takes.
+const AnimDur = 650 * time.Millisecond
+
+// Grow scales values up from the axis base for the draw-in animation,
+// elapsed after the data arrived (ease-out cubic).
+func Grow(vals []float64, base float64, elapsed time.Duration) []float64 {
+	f := float64(elapsed) / float64(AnimDur)
+	if f >= 1 || f < 0 {
+		return vals
+	}
+	e := 1 - math.Pow(1-f, 3)
+	out := make([]float64, len(vals))
+	for i, v := range vals {
+		out[i] = base + (v-base)*e
+	}
+	return out
+}
+
+// Legend writes swatch, label and total entries along row y from x, up to
+// xEnd; it returns the x after the last entry drawn.
+func Legend(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) int {
+	for _, e := range entries {
+		if x+render.Width(e.Label)+render.Width(e.Value)+4 > xEnd {
+			break
+		}
+		c.Set(x, y, '━', e.Color, true)
+		c.Set(x+1, y, '━', e.Color, true)
+		x = c.Text(x+3, y, e.Label+" ", render.Dim, false)
+		x = c.Text(x, y, e.Value, render.Title, true) + 3
+	}
+	return x
+}
+
+// LegendEntry is one legend item.
+type LegendEntry struct {
+	Label, Value string
+	Color        render.RGB
+}
+
+// Sum adds up v.
+func Sum(v []float64) float64 {
+	t := 0.0
+	for _, x := range v {
+		t += x
+	}
+	return t
+}
+
+// Labels joins hidden series names for a caption.
+func Labels(keys []string) string { return strings.Join(keys, ", ") }

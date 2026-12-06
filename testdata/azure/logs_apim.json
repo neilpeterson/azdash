@@ -1,0 +1,18 @@
+{
+  "tables": [
+    {
+      "name": "PrimaryResult",
+      "columns": [
+        {"name": "TimeGenerated", "type": "datetime"},
+        {"name": "url_s", "type": "string"},
+        {"name": "responseCode_d", "type": "real"},
+        {"name": "DurationMs", "type": "long"}
+      ],
+      "rows": [
+        ["2026-12-05T10:14:58.123Z", "https://<apim>.azure-api.net/orders/42?x=1", 200, 85],
+        ["2026-12-05T10:14:57.004Z", "https://<apim>.azure-api.net/orders", 503, null],
+        ["2026-12-05T10:14:55.500Z", "https://<apim>.azure-api.net/health", 200, 3]
+      ]
+    }
+  ]
+}

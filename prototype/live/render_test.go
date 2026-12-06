@@ -357,3 +357,96 @@ func TestKittyHoles(t *testing.T) {
 		t.Fatalf("a hole in the middle should leave 4 pieces, got %v", got)
 	}
 }
+
+// TestChatPanel: the chat flies in, ctrl+f toggles full screen, and a drag
+// over the transcript selects text and copies it.
+func TestChatPanel(t *testing.T) {
+	copied := make(chan string, 1)
+	nativeCopy = func(s string) { copied <- s }
+	m := &model{w: 160, h: 40, rangeIdx: 1, hover: -1,
+		panes:   []pane{{title: "front door", name: "afd", metric: "RequestCount"}},
+		cache:   map[key]series{},
+		loading: map[key]bool{}, flash: map[int]time.Time{}, hidden: map[int]map[string]bool{}, order: []int{0}}
+	strip := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	settle := func() {
+		for i := 0; i < 10; i++ {
+			m.stepChat()
+		}
+		m.View()
+	}
+
+	m.Update(keyRunes("/"))
+	m.View()
+	if m.chatRect.w != 0 {
+		t.Fatal("panel should start off screen and fly in")
+	}
+	m.stepChat()
+	m.View()
+	mid := m.chatRect
+	settle()
+	if mid.w == 0 || mid.x <= m.chatRect.x || m.chatRect.x+m.chatRect.w != 160 || m.chatRect.w != 48 {
+		t.Fatalf("fly-in: mid %+v settled %+v", mid, m.chatRect)
+	}
+
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
+	settle()
+	if m.chatRect.x != 0 || m.chatRect.w != 160 {
+		t.Fatalf("full screen: %+v", m.chatRect)
+	}
+	if !strings.Contains(strip.ReplaceAllString(m.View(), ""), "ctrl+f side panel") {
+		t.Fatal("no full-screen note")
+	}
+
+	m.add(&chatMsg{role: roleUser, text: "why is apim slow"})
+	reply := "The APIM pane plots every status category, and 2xx sets the scale, so the errors sit flat on the axis. " +
+		"Hiding 2xx gives 4xx and 5xx the full height, and the y-axis rescales to the error volume so a spike of a few hundred " +
+		"failed calls stands out instead of disappearing under millions of successful ones. Undo brings 2xx back."
+	m.add(&chatMsg{role: roleAgent, text: reply, shown: len([]rune(reply))})
+	m.View()
+	v := m.chat.view
+	first, last := -1, -1
+	for i, l := range v.lines {
+		if strings.HasPrefix(l.text, "The APIM") {
+			first = i
+		}
+		if strings.Contains(l.text, "brings 2xx back.") {
+			last = i
+		}
+	}
+	if first < 0 || last <= first {
+		t.Fatalf("reply not wrapped over several lines: %d %d", first, last)
+	}
+	sx := func(line int) int { return m.chatRect.y + v.hist.y + line - v.start }
+	// drag from the start of the reply's first line to the end of its last
+	m.Update(tea.MouseMsg{X: m.chat.x + v.hist.x, Y: sx(first), Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m.Update(tea.MouseMsg{X: m.chat.x + v.hist.x + v.hist.w - 1, Y: sx(last), Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	m.View()
+	m.Update(tea.MouseMsg{X: m.chat.x + v.hist.x + v.hist.w - 1, Y: sx(last), Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	if got := <-copied; got != reply {
+		t.Fatalf("copied %q\nwant   %q", got, reply)
+	}
+	if out := m.View(); !strings.Contains(out, "\x1b]52;c;") {
+		t.Fatal("no OSC 52 clipboard write")
+	}
+	if !strings.Contains(strip.ReplaceAllString(m.View(), ""), "copied") {
+		t.Fatal("no copied note")
+	}
+
+	// ctrl+y copies the last reply whole
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	if got := <-copied; got != reply {
+		t.Fatalf("ctrl+y copied %q", got)
+	}
+
+	// esc drops the selection, then closes; the next open is a side panel again
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.chat.sel.on || !m.chat.open {
+		t.Fatal("first esc should only drop the selection")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	settle()
+	if m.chat.open || m.chat.full || m.chatRect.w != 0 {
+		t.Fatalf("esc should close: %+v", m.chatRect)
+	}
+	t.Log("\n" + strip.ReplaceAllString(m.View(), ""))
+}

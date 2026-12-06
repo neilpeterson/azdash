@@ -32,3 +32,10 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# azdash binary
+/azdash
+
+# editor and OS
+.DS_Store
+*.swp

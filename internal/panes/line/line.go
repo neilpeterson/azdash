@@ -1,0 +1,282 @@
+// Package line is the line chart pane: one metric, optionally split by a
+// dimension, drawn in any chart style.
+package line
+
+import (
+	"math"
+	"sort"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/panes"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/render/chart"
+	"github.com/neilpeterson/azdash/internal/theme"
+)
+
+const (
+	yw     = 6 // y-axis label width
+	gutter = 8 // right-side room for last-value tags
+)
+
+// Pane is a line chart.
+type Pane struct {
+	spec    config.Pane
+	src     *data.MetricSource
+	results panes.Results
+	arrived map[string]time.Time // first data per window, for the draw-in
+
+	graph render.Rect
+	tm    chart.Time
+}
+
+// New builds a line pane reading through api.
+func New(spec config.Pane, api azure.MetricsAPI) *Pane {
+	return &Pane{
+		spec:    spec,
+		src:     &data.MetricSource{Spec: *spec.Metric, API: api},
+		results: panes.Results{},
+		arrived: map[string]time.Time{},
+	}
+}
+
+func (p *Pane) Spec() config.Pane { return p.spec }
+func (p *Pane) Sources() []data.Source {
+	if config.HasPlaceholder(p.spec.Resource()) {
+		return nil // nothing to fetch until the ID is filled in
+	}
+	return []data.Source{p.src}
+}
+func (p *Pane) Key(string) bool         { return false }
+func (p *Pane) Mouse(tea.MouseMsg) bool { return false }
+func (p *Pane) Hints() []panes.Hint     { return nil }
+func (p *Pane) Graph() render.Rect      { return p.graph }
+func (p *Pane) TimeAt(f float64) (time.Time, bool) {
+	if p.tm.N == 0 {
+		return time.Time{}, false
+	}
+	return p.tm.At(f), true
+}
+
+// SetResult stores a fetch outcome.
+func (p *Pane) SetResult(w data.Window, r data.Result, err error) {
+	if _, ok := p.arrived[w.Key]; !ok && r != nil {
+		p.arrived[w.Key] = time.Now()
+	}
+	p.results.Set(w.Key, r, err)
+}
+
+// Arrived returns when the window's first data landed (for the app's
+// animation ticks).
+func (p *Pane) Arrived(w data.Window) time.Time { return p.arrived[w.Key] }
+
+// order and colors of split series, back to front.
+var order = []string{"2xx", "3xx", "1xx", "other", "4xx", "5xx"}
+
+var labels = map[string]string{"other": "None"}
+
+func (p *Pane) unit(s data.Series) string {
+	if p.spec.Metric.Unit != "" {
+		return render.NormalizeUnit(p.spec.Metric.Unit)
+	}
+	return render.NormalizeUnit(s.Unit)
+}
+
+// Caption is the bottom border text: metric (aggregation) and split.
+func (p *Pane) Caption() string {
+	m := p.spec.Metric
+	c := m.Name + " (" + m.Agg() + ")"
+	if m.Split != "" {
+		c += " by " + m.Split
+	}
+	return c
+}
+
+func (p *Pane) lines(s data.Series, t theme.Theme) []chart.Line {
+	if p.spec.Metric.Split == "" {
+		v := s.Dims["total"]
+		if v == nil {
+			return nil
+		}
+		return []chart.Line{{Key: "total", Label: p.spec.Metric.Name, Vals: v, G: t.G, Fill: true}}
+	}
+	col := map[string]render.Gradient{
+		"2xx": t.G, "3xx": render.Flat(render.C3xx), "1xx": render.Flat(render.Other),
+		"other": render.Flat(render.Other), "4xx": render.Flat(t.C4), "5xx": render.Flat(t.C5),
+	}
+	var out []chart.Line
+	for _, k := range order {
+		if v, ok := s.Dims[k]; ok {
+			l := labels[k]
+			if l == "" {
+				l = k
+			}
+			out = append(out, chart.Line{Key: k, Label: l, Vals: v, G: col[k], Fill: k == "2xx"})
+		}
+	}
+	// The first line fills: if there is no 2xx, the back-most line does.
+	if len(out) > 0 && out[0].Key != "2xx" {
+		out[0].Fill = true
+	}
+	return out
+}
+
+// series picks the data for the window: its own, else the parent's sliced
+// (instant zoom preview).
+func (p *Pane) series(ctx panes.DrawContext) (data.Series, panes.Entry, bool) {
+	e, ok := p.results[ctx.Window.Key]
+	if ok && e.Result != nil {
+		return e.Result.(data.Series), e, true
+	}
+	if ctx.Parent != nil {
+		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Result != nil {
+			return pe.Result.(data.Series).Slice(ctx.Window.Start, ctx.Window.End), panes.Entry{}, true
+		}
+	}
+	return data.Series{}, e, false
+}
+
+// Draw renders the legend, chart, tags, axes and hover overlay.
+func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
+	style := ctx.Style
+	pixels := style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled
+	title := style
+	if style == "pixels" && !pixels {
+		title = "pixels (no kitty graphics → blocks)"
+	}
+	in := c.Box(r, ctx.Hotkey, title+" · "+p.spec.Title+" · "+azure.Name(p.spec.Metric.Resource), p.Caption())
+	panes.Border(c, r, ctx)
+	p.graph, p.tm = render.Rect{}, chart.Time{}
+
+	gr := render.Rect{X: in.X + yw + 2, Y: in.Y + 2, W: in.W - yw - 3 - gutter, H: in.H - 4}
+	axisY := gr.Y + gr.H + 1
+	if in.H < 12 { // compact: no spacer rows
+		gr.Y, gr.H = in.Y+1, in.H-2
+		axisY = gr.Y + gr.H
+	}
+	if gr.W < 4 || gr.H < 2 {
+		return
+	}
+
+	s, e, ok := p.series(ctx)
+	switch {
+	case config.HasPlaceholder(p.spec.Resource()):
+		panes.Center(c, in, "fill in this pane's resource ID in the dashboard file", render.Dim)
+		return
+	case !ok && e.Err != nil:
+		panes.Center(c, in, "error: "+e.Err.Error(), render.Accent)
+		return
+	case !ok:
+		panes.Center(c, in, "loading "+ctx.Window.Label()+" from Azure Monitor…", render.Dim)
+		return
+	}
+	lines := p.lines(s, ctx.Theme)
+	if len(lines) == 0 || s.N() == 0 {
+		panes.Center(c, in, "no data for this range", render.Dim)
+		return
+	}
+	if e.Err != nil {
+		c.Text(in.X+2, in.Y+1, render.Clip(staleText(e.Err), in.W-4), render.Accent, false)
+	}
+	p.graph = gr
+	p.tm = chart.Time{Start: s.Start, Grain: s.Grain, N: s.N()}
+	unit := p.unit(s)
+
+	// legend: swatch, name, total (sum) or peak
+	mn, mx := math.Inf(1), math.Inf(-1)
+	for _, l := range lines {
+		for _, v := range l.Vals {
+			mn, mx = math.Min(mn, v), math.Max(mx, v)
+		}
+	}
+	peak := "peak " + render.Value(mx, unit)
+	if unit == render.UnitCount && p.spec.Metric.Agg() == "sum" {
+		peak += "/" + render.Grain(s.Grain)
+	}
+	rank := map[string]int{"total": 0, "2xx": 0, "4xx": 1, "5xx": 2, "3xx": 3, "other": 4, "1xx": 5}
+	legend := append([]chart.Line(nil), lines...)
+	sort.SliceStable(legend, func(i, j int) bool { return rank[legend[i].Key] < rank[legend[j].Key] })
+	var entries []chart.LegendEntry
+	for _, l := range legend {
+		v := render.Value(chart.Sum(l.Vals), unit)
+		if p.spec.Metric.Agg() != "sum" && p.spec.Metric.Agg() != "count" {
+			v = render.Value(last(l.Vals), unit)
+		}
+		entries = append(entries, chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)})
+	}
+	chart.Legend(c, in.X+2, in.Y, in.X+in.W-render.Width(peak)-4, entries)
+	c.RightText(in.X+in.W-2, in.Y, peak, render.Dim, false)
+
+	sc := scale(p.spec.Metric.Agg(), unit, mn, mx)
+	chart.Axis(c, gr, gr.X-2, sc, unit)
+
+	var tops [][]int
+	drawn := false
+	if pixels { // no draw-in: each frame would be a new image
+		tops, drawn = ctx.Pixels.Draw(c, ctx.ID, gr, lines, sc, ctx.OnScreen)
+	}
+	if !drawn {
+		st := chart.ByName(style)
+		grown := make([]chart.Line, len(lines))
+		copy(grown, lines)
+		if at, ok := p.arrived[ctx.Window.Key]; ok && !pixels {
+			for i := range grown {
+				grown[i].Vals = chart.Grow(grown[i].Vals, sc.Lo, ctx.Now.Sub(at))
+			}
+		}
+		tops = st.Draw(c, gr, grown, sc)
+	}
+	chart.TimeAxis(c, gr, axisY, in.X+in.W-1, p.tm)
+
+	// last-value tags: the main series and 4xx only, to stay uncluttered
+	used := map[int]bool{}
+	for li := len(lines) - 1; li >= 0; li-- {
+		l := lines[li]
+		if li >= len(tops) || len(tops[li]) == 0 || chart.Sum(l.Vals) == 0 || (li != 0 && l.Key != "4xx") {
+			continue
+		}
+		top := tops[li][len(tops[li])-1]
+		chart.Tag(c, gr.X+gr.W+1, gr, top, render.Value(last(l.Vals), unit), l.G.At(float64(top)/float64(gr.H*4)), used)
+	}
+	if ctx.Drag != nil {
+		chart.Selection(c, gr, ctx.Drag[0], ctx.Drag[1], p.tm, ctx.Theme.G[0])
+	} else if ctx.Hover >= 0 && ctx.Inspect {
+		box := chart.Overlay(c, gr, ctx.Hover, p.tm, lines, tops, unit)
+		if pixels && ctx.Occlude != nil && !box.Empty() {
+			ctx.Occlude(box)
+		}
+	}
+}
+
+// scale picks the y-axis: 0-based for counts, sums and bytes; fitted to the
+// data for avg/min/max of time and percent metrics.
+func scale(agg, unit string, mn, mx float64) chart.Scale {
+	fit := (agg == "avg" || agg == "min" || agg == "max") &&
+		(unit == render.UnitMs || unit == render.UnitSeconds || unit == render.UnitPercent)
+	if fit {
+		lo, step := render.NiceRange(mn, mx, unit == render.UnitPercent)
+		return chart.Scale{Lo: lo, Top: lo + 4*step}
+	}
+	top, _ := render.NiceZero(mx)
+	return chart.Scale{Lo: 0, Top: top}
+}
+
+func last(v []float64) float64 {
+	if len(v) == 0 {
+		return 0
+	}
+	return v[len(v)-1]
+}
+
+func staleText(err error) string {
+	if e, ok := err.(*azure.Error); ok && e.Kind == azure.KindThrottled {
+		return "refresh delayed"
+	}
+	return "refresh failed: " + err.Error()
+}
+
+// Has reports whether the pane has data for window key k.
+func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Result != nil }

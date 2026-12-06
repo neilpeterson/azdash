@@ -5,7 +5,8 @@ A terminal (TUI) replacement for Azure Dashboards. Run `azdash <dashboard>` and 
 Before starting any work, read:
 - [docs/spec.md](docs/spec.md): what azdash does. It is the source of truth; the code is rebuilt from it.
 - [docs/architecture.md](docs/architecture.md): packages, interfaces, testing and the rules for working in parallel.
-- [TASKS.md](TASKS.md): the work list. Claim a task there, stay inside the paths it owns, and mark it done when its checks pass.
+- [TASKS.md](TASKS.md): the rebuild plan (phases 0–2). Claim a task there, stay inside the paths it owns, and mark it done when its checks pass.
+- [GitHub issues](https://github.com/neilpeterson/azdash/issues): every feature, bug and next step beyond the rebuild plan. See Tracking work below.
 
 Original design and rationale: [docs/design.md](docs/design.md). `prototype/` is throwaway ideation code, kept as a reference until the rebuild reaches parity; never import it.
 
@@ -13,6 +14,7 @@ Original design and rationale: [docs/design.md](docs/design.md). `prototype/` is
 
 - **Go**, single static binary, installed with `go install` / `go build`.
 - **Bubble Tea** (app loop), **Lip Gloss** (styling/layout). Charts are custom widgets, not a chart library.
+- **Microsoft Copilot SDK v2 for Go** (`github.com/microsoft/copilot-sdk/go/v2`) for the chat agent; not the old 1.x `github.com/github/copilot-sdk/go`, which can't talk to current Copilot CLIs.
 - **Official Azure SDK for Go**: `azidentity` (`DefaultAzureCredential`, reuses `az login`), `azlogs` (KQL), `azmetrics` (batch metrics), `armresourcegraph`.
 - Dashboards are **YAML files**.
 
@@ -36,6 +38,14 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 - Disk cache with stale-while-revalidate; show cached data instantly on launch.
 - Batch metrics via `metrics:getBatch` (up to 50 resources/call).
 - Redraw only on data, resize, or input events.
+
+## Tracking work
+
+Features, bugs and next steps live as issues in [neilpeterson/azdash](https://github.com/neilpeterson/azdash/issues); use the `gh` CLI to read and write them.
+- New work found along the way, or asked for in chat, becomes an issue; don't leave it only in a conversation, a TODO comment or TASKS.md.
+- An issue says what and why, with enough detail for an agent to pick it up cold: the behavior wanted, the spec section it touches, and how to tell it's done.
+- One issue, one branch (`issue/<number>-<short-name>`), one PR that says `Fixes #<number>`. Keep PRs small.
+- Decisions made while working an issue go into docs/spec.md in the same PR; the issue is the conversation, the spec is the record.
 
 ## Conventions
 

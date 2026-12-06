@@ -134,7 +134,7 @@ func (m *model) onPixReady(msg pixReadyMsg) {
 // the scroll-space blit, and deletes placements that are no longer shown.
 func (m *model) placePixels(c *canvas, top, scroll int) {
 	view := rect{0, top, c.w, c.h - top}
-	occ := []rect{m.helpRect}
+	occ := []rect{m.helpRect, m.chatRect}
 	for _, o := range m.occTall {
 		occ = append(occ, rect{o.x, o.y + top - scroll, o.w, o.h})
 	}

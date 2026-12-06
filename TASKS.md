@@ -7,7 +7,7 @@ The work list for building azdash from [docs/spec.md](docs/spec.md), split along
 - Set its status to `in progress (<branch>)` in your branch's first commit; work on branch `task/<id>-<short-name>`.
 - Edit only the paths in **Owns** (see the working rules in the architecture doc for exceptions).
 - When every check in **Done when** passes and CI is green, set the status to `done` in the same PR.
-- New work found along the way goes at the end of the right phase as a new task, not into a running one.
+- New work outside the rebuild plan goes into a GitHub issue (see Tracking work in AGENTS.md), not into this file.
 
 Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 
@@ -24,7 +24,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 ## Phase 0: foundation (one agent, before anything else)
 
 ### T0 Repo skeleton, interfaces and CI
-- **Status:** todo
+- **Status:** done
 - **Needs:** nothing
 - **Owns:** `go.mod`, `go.sum`, `cmd/azdash/main.go` (stub), every package's interface file (`internal/*/doc.go` and the interface types listed in the architecture doc), `.github/workflows/`, `testdata/README.md`, `.gitignore`
 - **Spec:** architecture doc (Packages, Interfaces, Testing)
@@ -37,7 +37,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 ## Phase 1: config-driven dashboard (parallel after T0)
 
 ### T1 Dashboard schema, loading and validation
-- **Status:** todo
+- **Status:** done
 - **Needs:** T0
 - **Owns:** `internal/config/` (except `watch.go`), `schema/`, `testdata/dashboards/`, `examples/`
 - **Spec:** 9 Configuration, 3 Pane types, 8 Layout
@@ -49,7 +49,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Example dashboards in `testdata/` and `examples/` use placeholder resource IDs only.
 
 ### T2 Read-only guard and Azure clients
-- **Status:** todo
+- **Status:** done
 - **Needs:** T0
 - **Owns:** `internal/guard/`, `internal/azure/`, `testdata/azure/`
 - **Spec:** 16 Security (items 1–3, 6), 12 Data sources, 13 Authentication
@@ -61,7 +61,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Errors map to the spec's error messages (not signed in, 403, 404, 429 with `Retry-After`, timeout).
 
 ### T3 Render core and themes
-- **Status:** todo
+- **Status:** done
 - **Needs:** T0
 - **Owns:** `internal/render/` (top-level files), `internal/theme/`
 - **Spec:** 7 Theme & visual language, Visual target in AGENTS.md
@@ -71,7 +71,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Golden-frame tests for boxes, meters and formatting.
 
 ### T4 Text chart styles
-- **Status:** todo
+- **Status:** done
 - **Needs:** T3
 - **Owns:** `internal/render/chart/`
 - **Spec:** 4 Chart styles
@@ -81,7 +81,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Golden frames for each style at a few sizes, including the compact layout under 12 rows.
 
 ### T5 Pixels (Kitty graphics)
-- **Status:** todo
+- **Status:** done
 - **Needs:** T3
 - **Owns:** `internal/render/pixels/`
 - **Spec:** 4 Chart styles (pixels, Terminal support), 11 Platforms
@@ -91,7 +91,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Tests port the prototype's placement, replace and hole tests; a manual check in Ghostty or Rex is noted in the PR.
 
 ### T6 Data layer and cache
-- **Status:** todo
+- **Status:** done
 - **Needs:** T0 (uses T2's interfaces; fakes until T2 is done)
 - **Owns:** `internal/data/`
 - **Spec:** 4 Chart styles (data rules), 14 Data loading & refresh, 2 Time & zoom
@@ -101,7 +101,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Disk cache with stale-while-revalidate in the user cache folder (data only, never tokens).
 
 ### T7 Line pane
-- **Status:** todo
+- **Status:** done
 - **Needs:** T4, T6 (T5 optional)
 - **Owns:** `internal/panes/line/`, `internal/panes/` (shared helpers)
 - **Spec:** 3 Pane types, 4 Chart styles, 6 Interaction & inspection
@@ -111,14 +111,14 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Aggregations (`sum`, `avg`, `min`, `max`, `count`), units from Azure with the `unit:` override, and the axis rules in the spec.
 
 ### T8 Table pane
-- **Status:** todo
+- **Status:** done
 - **Needs:** T3, T6
 - **Owns:** `internal/panes/table/`
 - **Spec:** 5 Table pane
 - **Done when:** everything in spec component 5: column kinds, widths, zebra rows, row scrolling (keys and wheel with pass-through), position on the border, sorting (`o`, `O`, header click), states. Port the prototype's table tests.
 
 ### T9 App shell
-- **Status:** todo
+- **Status:** done
 - **Needs:** T1, T3, T6 (works with fake panes until T7 and T8 land)
 - **Owns:** `internal/app/` (except `chat/` and `history.go`)
 - **Spec:** 1 Navigation, 2 Time & zoom, 6 Interaction, 8 Layout, 7 Theme (disco), 4 Chart styles (`s` cycling)
@@ -130,7 +130,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - App tests drive it with messages, as the prototype's tests do.
 
 ### T10 CLI and hot reload
-- **Status:** todo
+- **Status:** done
 - **Needs:** T1, T9
 - **Owns:** `cmd/azdash/`, `internal/config/watch.go`
 - **Spec:** 10 Command line, 9 Configuration (hot reload, invalid files)
@@ -139,7 +139,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Saving the file updates the running dashboard; an invalid save keeps the last good dashboard and shows the error in the header.
 
 ### T11 Phase 1 integration and parity check
-- **Status:** todo
+- **Status:** done
 - **Needs:** T1–T10
 - **Owns:** `testdata/` additions, small wiring fixes anywhere (each called out in the PR)
 - **Done when:**
@@ -149,21 +149,21 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 ## Phase 2: agent with config edits (parallel after T11)
 
 ### T12 Dashboard history
-- **Status:** todo
+- **Status:** done
 - **Needs:** T1, T9
 - **Owns:** `internal/history/`, `internal/app/history.go`
 - **Spec:** 15 Agent (apply at once, undo, history), 9 Configuration
 - **Done when:** every save (by hand or by the agent) is a version in the state folder; `u` steps back repeatedly, `U` redoes, `H` lists versions (when, who, summary) and restoring one saves it as a new version.
 
 ### T13 Agent tools and MCP server
-- **Status:** todo
+- **Status:** done
 - **Needs:** T1, T12
 - **Owns:** `internal/agent/tools/`, `internal/agent/mcp/`
 - **Spec:** 15 Agent (tool set), 16 Security (items 1, 4, 5, 7)
 - **Done when:** `get_dashboard`, `add_pane`, `update_pane`, `remove_pane`, `move_pane`, `set_range`, `set_theme` validate, save through history and return a diff; the MCP server serves them on stdio only; tests cover invalid edits and prompt-injection-shaped inputs (no tool can run commands or reach URLs).
 
 ### T14 Provider interface and Copilot provider
-- **Status:** todo
+- **Status:** done
 - **Needs:** T13
 - **Owns:** `internal/agent/` (top-level), `internal/agent/copilot/`, `internal/agent/fake/`
 - **Spec:** 15 Agent (model providers)
@@ -174,7 +174,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
   - Only the dashboard file and tool results are sent unless the data opt-in setting is on.
 
 ### T15 Chat panel
-- **Status:** todo
+- **Status:** done
 - **Needs:** T9, T14 (fake provider is enough to start)
 - **Owns:** `internal/app/chat/`
 - **Spec:** 15 Agent (explored chat UX, apply at once)

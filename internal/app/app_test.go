@@ -1,0 +1,433 @@
+package app
+
+import (
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/examples"
+	"github.com/neilpeterson/azdash/internal/agent/fake"
+	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/azdash/internal/app/chat"
+	"github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/azdash/internal/panes"
+	"github.com/neilpeterson/azdash/internal/panes/table"
+)
+
+const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
+
+func metrics() *azure.FakeMetrics {
+	return &azure.FakeMetrics{Fn: func(resource string, q azure.MetricQuery) (azure.MetricResponse, error) {
+		var two, four []azure.Point
+		for t, i := q.Start, 0; t.Before(q.End); t, i = t.Add(q.Grain), i+1 {
+			two = append(two, azure.Point{Time: t, Value: 1000 + 300*math.Sin(float64(i)/4)})
+			four = append(four, azure.Point{Time: t, Value: 90 + 60*math.Sin(float64(i)/2)})
+		}
+		if q.Split == "" {
+			return azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{{Points: two}}}, nil
+		}
+		return azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{{Dim: "2xx", Points: two}, {Dim: "4xx", Points: four}}}, nil
+	}}
+}
+
+func logs(n int) *azure.FakeLogs {
+	r := azure.LogResponse{Cols: []azure.Column{{Name: "TimeGenerated", Type: "datetime"}, {Name: "url_s", Type: "string"}, {Name: "responseCode_d", Type: "real"}, {Name: "DurationMs", Type: "long"}}}
+	now := time.Now().UTC()
+	for i := range n {
+		r.Rows = append(r.Rows, []any{now.Add(-time.Duration(i) * time.Second).Format(time.RFC3339Nano), "https://x.azure-api.net/orders/" + string(rune('a'+i%26)), float64([]int{200, 404, 500}[i%3]), float64(10 + i)})
+	}
+	return &azure.FakeLogs{Resp: r}
+}
+
+func sample(t *testing.T) *config.Dashboard {
+	d, err := config.Load(filepath.Join("..", "..", "examples", "sample.yaml"))
+	if err != nil && d == nil {
+		t.Fatal(err)
+	}
+	for i := range d.Panes { // fill the placeholders
+		if d.Panes[i].Metric != nil {
+			d.Panes[i].Metric.Resource = res
+		}
+		if d.Panes[i].Query != nil {
+			d.Panes[i].Query.Resource = res
+		}
+	}
+	return d
+}
+
+// run executes a command tree synchronously, feeding results back in (ticks
+// are skipped).
+func run(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	msg := cmd()
+	switch msg := msg.(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			run(m, c)
+		}
+	case data.Msg, ReloadMsg, ApplyMsg:
+		_, next := m.Update(msg)
+		run(m, next)
+	}
+}
+
+func newModel(t *testing.T, w, h, rows int) *Model {
+	m := New(Options{Dashboard: sample(t), Metrics: metrics(), Logs: logs(rows)})
+	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	run(m, m.load())
+	return m
+}
+
+func key(m *Model, k string) {
+	var msg tea.KeyMsg
+	switch k {
+	case "esc":
+		msg = tea.KeyMsg{Type: tea.KeyEsc}
+	case "enter":
+		msg = tea.KeyMsg{Type: tea.KeyEnter}
+	case "down":
+		msg = tea.KeyMsg{Type: tea.KeyDown}
+	default:
+		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+	}
+	_, cmd := m.Update(msg)
+	run(m, cmd)
+}
+
+func plain(m *Model) string {
+	m.View()
+	return m.canvas.Plain()
+}
+
+func TestSampleDashboard(t *testing.T) {
+	m := newModel(t, 160, 50, 40)
+	out := plain(m)
+	for _, want := range []string{"azdash  ›  sample", "front door", "apim requests", "RequestCount (sum)", "Requests (sum) by GatewayResponseCodeCategory",
+		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated", "blocks · front door"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	// two charts side by side, the table a full-width row below
+	f := m.frame.screen
+	if f[0].Y != f[1].Y || f[0].X == f[1].X || f[2].W != 160 || f[2].Y <= f[0].Y {
+		t.Errorf("layout %+v", f)
+	}
+	if testing.Verbose() {
+		t.Log("\n" + out)
+	}
+}
+
+func TestTooSmall(t *testing.T) {
+	m := newModel(t, 80, 20, 5)
+	if !strings.Contains(plain(m), "terminal too small") {
+		t.Error("expected too-small message")
+	}
+}
+
+func TestSelectionAndFullScreen(t *testing.T) {
+	m := newModel(t, 160, 50, 120)
+	plain(m)
+	key(m, "]")
+	if !m.sel.on || m.sel.pos != 0 {
+		t.Fatal("first ] selects pane 1")
+	}
+	key(m, "]")
+	key(m, "]")
+	if m.sel.pos != 2 {
+		t.Fatalf("table should be third, pos %d", m.sel.pos)
+	}
+	plain(m)
+	key(m, "down") // the table takes the scroll keys
+	tp := m.ps[2].(*table.Pane)
+	if tp.Scroll() != 1 {
+		t.Errorf("table rows: %d", tp.Scroll())
+	}
+	key(m, "o")
+	if c, _ := tp.SortCol(); c != 1 {
+		t.Error("o should sort the selected table")
+	}
+	key(m, "enter")
+	out := plain(m)
+	if !m.sel.full || !strings.Contains(out, "›  apim requests · apim") || strings.Contains(out, "RequestCount (sum)") {
+		t.Errorf("full screen should show only the table with a breadcrumb\n%s", out)
+	}
+	key(m, "]") // flips panes while full screen
+	if out = plain(m); !strings.Contains(out, "RequestCount (sum)") {
+		t.Error("] in full screen should wrap to the first chart")
+	}
+	key(m, "esc")
+	if m.sel.full {
+		t.Error("esc leaves full screen")
+	}
+}
+
+func TestRangesStylesThemes(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	f := m.o.Metrics.(*azure.FakeMetrics)
+	n := f.Count()
+	key(m, "1")
+	if m.Window().Key != "1h" || f.Count() <= n {
+		t.Error("1 should switch to 1h and fetch")
+	}
+	key(m, "l")
+	if m.Window().Key != "4h" {
+		t.Error("l = next range")
+	}
+	key(m, "h")
+	key(m, "h")
+	if m.Window().Key != "30d" {
+		t.Errorf("h wraps: %s", m.Window().Key)
+	}
+	if got := m.styleFor(0); got != "blocks" {
+		t.Errorf("default style without pixels: %s", got)
+	}
+	key(m, "s")
+	if m.styleLabel() != "mixed" || m.styleFor(1) != "blocks" || m.styleFor(0) != "pixels" {
+		t.Errorf("mixed: %s %s", m.styleFor(0), m.styleFor(1))
+	}
+	key(m, "s")
+	if m.styleFor(2) != "pixels" {
+		t.Error("then each style everywhere")
+	}
+	key(m, "C")
+	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "theme: tide 2/9") {
+		t.Errorf("C: %s", m.baseTheme().Name)
+	}
+	key(m, "d")
+	if !m.disco || !strings.Contains(plain(m), "DISCO") {
+		t.Error("disco badge")
+	}
+	key(m, "d")
+	key(m, "i")
+	if !strings.Contains(plain(m), "inspect off") {
+		t.Error("inspect hint")
+	}
+}
+
+func TestDragZoom(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	plain(m)
+	gr := m.ps[0].(panes.Chart).Graph()
+	y := gr.Y + m.frame.dy + gr.H/2
+	m.Update(tea.MouseMsg{X: gr.X + gr.W/2, Y: y, Action: tea.MouseActionMotion})
+	if m.hover < 0.4 || m.hover > 0.6 {
+		t.Errorf("hover %v", m.hover)
+	}
+	if out := plain(m); !strings.Contains(out, "per 5m") {
+		t.Error("tooltip")
+	}
+	m.Update(tea.MouseMsg{X: gr.X + gr.W/4, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m.Update(tea.MouseMsg{X: gr.X + gr.W*3/4, Y: y, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	plain(m)
+	_, cmd := m.Update(tea.MouseMsg{X: gr.X + gr.W*3/4, Y: y, Action: tea.MouseActionRelease})
+	if len(m.zooms) != 1 || m.Window().Live || m.Window().Grain != time.Minute {
+		t.Fatalf("zoom: %+v", m.zooms)
+	}
+	out := plain(m) // instant preview from the parent's data
+	if strings.Contains(out, "loading") && !strings.Contains(out, "Log Analytics") {
+		t.Errorf("chart should preview the zoom\n%s", out)
+	}
+	run(m, cmd)
+	if !strings.Contains(plain(m), "⌕") {
+		t.Error("zoom badge")
+	}
+	key(m, "esc")
+	if len(m.zooms) != 0 {
+		t.Error("esc pops the zoom")
+	}
+}
+
+func TestScrollAndWheel(t *testing.T) {
+	m := newModel(t, 160, 30, 120) // 3 rows of 16 > 29: scrolls
+	plain(m)
+	if m.maxScroll == 0 {
+		t.Fatal("expected scrolling")
+	}
+	key(m, "G")
+	plain(m)
+	if m.scroll != m.maxScroll {
+		t.Error("G")
+	}
+	// wheel over the table scrolls its rows, not the page
+	tr := m.frame.screen[2]
+	before := m.scroll
+	m.Update(tea.MouseMsg{X: tr.X + 5, Y: tr.Y + tr.H - 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	if m.ps[2].(*table.Pane).Scroll() != 3 || m.scroll != before {
+		t.Errorf("wheel: table %d page %d→%d", m.ps[2].(*table.Pane).Scroll(), before, m.scroll)
+	}
+	// wheel elsewhere scrolls the page
+	m.Update(tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
+	if m.scroll != before-3 {
+		t.Errorf("page wheel %d", m.scroll)
+	}
+}
+
+func TestEscQuits(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd == nil {
+		t.Fatal("esc on the plain dashboard quits")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("expected quit")
+	}
+	m.help.open = true
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.help.open {
+		t.Error("esc closes help first")
+	}
+}
+
+func TestReloadAndErrors(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	plain(m)
+	d := m.dash.Clone()
+	d.Panes[0].Title = "edge"
+	_, cmd := m.Update(ReloadMsg{Dashboard: d})
+	run(m, cmd)
+	out := plain(m)
+	if !strings.Contains(out, "edge") || m.flash[0].IsZero() {
+		t.Error("reload should show and flash the changed pane")
+	}
+	if m.ps[1] == nil || m.ps[2].(*table.Pane).Has(m.Window().Key) == false {
+		t.Error("unchanged panes keep their data")
+	}
+	m.Update(ReloadMsg{Err: errors.New("line 4: bad key")})
+	if out = plain(m); !strings.Contains(out, "file error") || !strings.Contains(out, "edge") {
+		t.Errorf("an invalid file keeps the last good dashboard\n%s", out)
+	}
+	// a failed refresh keeps data
+	f := m.o.Metrics.(*azure.FakeMetrics)
+	f.Fn = func(string, azure.MetricQuery) (azure.MetricResponse, error) {
+		return azure.MetricResponse{}, &azure.Error{Kind: azure.KindForbidden, Msg: "no read access to apim"}
+	}
+	key(m, "r")
+	if out = plain(m); !strings.Contains(out, "refresh failed: no read access") {
+		t.Error("refresh failure should show above kept data")
+	}
+}
+
+func TestUndoHistory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "d.yaml")
+	d := sample(t)
+	raw, _ := config.Marshal(d)
+	os.WriteFile(path, raw, 0o644)
+	st := &history.Store{Dir: filepath.Join(dir, "state")}
+	st.SaveBytes(path, raw, history.ByStart, "opened")
+	m := New(Options{Path: path, Dashboard: d, Metrics: metrics(), Logs: logs(5), History: st})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	d2 := d.Clone()
+	d2.Range = "1d"
+	st.Save(path, d2, history.ByAgent, "range 1d")
+	_, cmd := m.Update(ApplyMsg{Dashboard: d2, Note: "agent: range 1d"})
+	run(m, cmd)
+	if m.Window().Key != "1d" {
+		t.Error("a range change in the file switches the view")
+	}
+	key(m, "u")
+	if m.dash.Range != "4h" || m.Window().Key != "4h" || !strings.Contains(plain(m), "undid: range 1d") {
+		t.Errorf("undo: %s", m.dash.Range)
+	}
+	key(m, "U")
+	if m.dash.Range != "1d" {
+		t.Error("redo")
+	}
+	key(m, "H")
+	out := plain(m)
+	if !m.hist.open || !strings.Contains(out, "history") || !strings.Contains(out, "range 1d") || !strings.Contains(out, "agent") {
+		t.Errorf("history list\n%s", out)
+	}
+	key(m, "j") // the older version
+	key(m, "enter")
+	if m.dash.Range != "4h" || m.hist.open {
+		t.Error("restoring goes back")
+	}
+	if vs, _, _ := st.List(path); len(vs) != 3 {
+		t.Errorf("restore saves a new version: %d", len(vs))
+	}
+}
+
+// runAll feeds every message back in except animation ticks.
+func runAll(t *testing.T, m *Model, cmd tea.Cmd) {
+	for i := 0; cmd != nil && i < 500; i++ {
+		msg := cmd()
+		switch msg := msg.(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				runAll(t, m, c)
+			}
+			return
+		case animMsg, nil:
+			return
+		default:
+			_, cmd = m.Update(msg)
+		}
+	}
+}
+
+func TestChatAppliesAgentChange(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "d.yaml")
+	os.WriteFile(path, examples.Sample, 0o644)
+	var applied []ApplyMsg
+	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")},
+		OnChange: func(d *config.Dashboard, c tools.Change) {
+			applied = append(applied, ApplyMsg{Dashboard: d, Note: c.Summary})
+		}}
+	prov := &fake.Provider{Turns: [][]fake.Step{{
+		{Tool: "set_theme", Args: `{"theme":"lagoon","pane":"apim requests"}`},
+		{Text: "Done."},
+	}}}
+	panel := chat.New(prov, tools.Config(ed))
+	d, _ := config.Load(path)
+	m := New(Options{Path: path, Dashboard: d, Metrics: metrics(), Logs: logs(5), Chat: panel})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	run(m, m.load())
+
+	key(m, "/")
+	if !panel.IsOpen() || !panel.Focused() {
+		t.Fatal("/ did not open the chat")
+	}
+	out := plain(m)
+	if !strings.Contains(out, "Describe a change") || m.frame.screen[0].X+m.frame.screen[0].W > 120 {
+		t.Fatalf("chat not drawn beside a narrowed dashboard: %+v", m.frame.screen)
+	}
+	for _, r := range "theme the apim pane" {
+		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	runAll(t, m, cmd)
+	if len(applied) != 1 {
+		t.Fatalf("applied %d", len(applied))
+	}
+	_, cmd = m.Update(applied[0])
+	runAll(t, m, cmd)
+	if m.dash.Panes[2].Theme != "lagoon" {
+		t.Fatal("change not on screen")
+	}
+	if _, ok := m.flash[2]; !ok {
+		t.Fatal("changed pane not flashed")
+	}
+	if _, ok := m.flash[0]; ok || len(m.flash) != 1 {
+		t.Fatal("unchanged pane flashed")
+	}
+	if out := plain(m); !strings.Contains(out, "Done.") || !strings.Contains(out, "lagoon") {
+		t.Fatal("reply or diff missing")
+	}
+	key(m, "esc")
+	if panel.IsOpen() {
+		t.Fatal("esc did not close the chat")
+	}
+}

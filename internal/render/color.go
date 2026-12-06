@@ -1,0 +1,87 @@
+// Package render draws azdash's UI into a cell canvas that serializes to
+// truecolor ANSI. It knows nothing about Azure or Bubble Tea.
+package render
+
+import (
+	"math"
+	"strconv"
+	"strings"
+)
+
+// RGB is a truecolor value.
+type RGB struct{ R, G, B uint8 }
+
+// Hex parses "#rrggbb".
+func Hex(s string) RGB {
+	v, _ := strconv.ParseUint(strings.TrimPrefix(s, "#"), 16, 32)
+	return RGB{uint8(v >> 16), uint8(v >> 8), uint8(v)}
+}
+
+// String formats the color as "#rrggbb".
+func (c RGB) String() string {
+	const d = "0123456789abcdef"
+	b := []byte{'#', d[c.R>>4], d[c.R&15], d[c.G>>4], d[c.G&15], d[c.B>>4], d[c.B&15]}
+	return string(b)
+}
+
+// Lerp blends a toward b by t (0..1).
+func Lerp(a, b RGB, t float64) RGB {
+	t = math.Max(0, math.Min(1, t))
+	f := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*t) }
+	return RGB{f(a.R, b.R), f(a.G, b.G), f(a.B, b.B)}
+}
+
+// Gradient is a 3-stop color ramp: bottom, middle, top.
+type Gradient [3]RGB
+
+// At returns the color at t (0 = bottom, 1 = top).
+func (g Gradient) At(t float64) RGB {
+	t = math.Max(0, math.Min(1, t))
+	if t < 0.5 {
+		return Lerp(g[0], g[1], t*2)
+	}
+	return Lerp(g[1], g[2], (t-0.5)*2)
+}
+
+// Flat is a single-color gradient.
+func Flat(c RGB) Gradient { return Gradient{c, c, c} }
+
+// The UI palette. azdash owns the background so fills fade predictably.
+var (
+	Bg     = Hex("#0c1019")
+	TipBg  = Hex("#161d2e")
+	Border = Hex("#243049")
+	Grid   = Hex("#182033")
+	Cross  = Hex("#3a4a70")
+	Title  = Hex("#f2f5ff")
+	Text   = Hex("#c9d1e6")
+	Dim    = Hex("#6c7894")
+	Accent = Hex("#ff2a4d")
+	C3xx   = Hex("#22c3ee")
+	Other  = Hex("#7a86a3")
+)
+
+// HSL converts hue (degrees), saturation and lightness (0..1) to RGB.
+func HSL(h, s, l float64) RGB {
+	h = math.Mod(h+360, 360)
+	c := (1 - math.Abs(2*l-1)) * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	m := l - c/2
+	var r, g, b float64
+	switch {
+	case h < 60:
+		r, g = c, x
+	case h < 120:
+		r, g = x, c
+	case h < 180:
+		g, b = c, x
+	case h < 240:
+		g, b = x, c
+	case h < 300:
+		r, b = x, c
+	default:
+		r, b = c, x
+	}
+	f := func(v float64) uint8 { return uint8(math.Round((v + m) * 255)) }
+	return RGB{f(r), f(g), f(b)}
+}
