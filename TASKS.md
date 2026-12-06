@@ -39,13 +39,14 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 ### T1 Dashboard schema, loading and validation
 - **Status:** todo
 - **Needs:** T0
-- **Owns:** `internal/config/` (except `watch.go`), `schema/`, `testdata/dashboards/`
+- **Owns:** `internal/config/` (except `watch.go`), `schema/`, `testdata/dashboards/`, `examples/`
 - **Spec:** 9 Configuration, 3 Pane types, 8 Layout
 - **Done when:**
   - The draft YAML in the spec loads into the Go types; unknown keys and bad values give clear errors with line numbers.
   - `Find` looks in `./` then the config folder (Windows `%APPDATA%`), and accepts a path.
   - The JSON Schema matches the Go types (a test proves it).
-  - Example dashboards in `testdata/` use placeholder resource IDs only.
+  - `examples/sample.yaml` (already written: two charts plus the APIM table) loads and validates in a test.
+  - Example dashboards in `testdata/` and `examples/` use placeholder resource IDs only.
 
 ### T2 Read-only guard and Azure clients
 - **Status:** todo
@@ -134,7 +135,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 - **Owns:** `cmd/azdash/`, `internal/config/watch.go`
 - **Spec:** 10 Command line, 9 Configuration (hot reload, invalid files)
 - **Done when:**
-  - `azdash <name or path>`, `list`, `validate` (non-zero exit on errors), `new`, `edit`; flags `-style`, `-pixels`, `-range`, `-model`; the user settings file.
+  - `azdash <name or path>`, `list`, `validate` (non-zero exit on errors), `new` (writes `examples/sample.yaml` as the starter, embedded in the binary), `edit`; flags `-style`, `-pixels`, `-range`, `-model`; the user settings file.
   - Saving the file updates the running dashboard; an invalid save keeps the last good dashboard and shows the error in the header.
 
 ### T11 Phase 1 integration and parity check
@@ -142,7 +143,7 @@ Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 - **Needs:** T1–T10
 - **Owns:** `testdata/` additions, small wiring fixes anywhere (each called out in the PR)
 - **Done when:**
-  - A dashboard file equivalent to the prototype (2×2 charts plus the APIM table) runs against real Azure in a live smoke test.
+  - `examples/sample.yaml`, with its placeholders filled from `AZDASH_AFD` and `AZDASH_APIM`, runs against real Azure in a live smoke test (both charts and the table show data).
   - A side-by-side check against `prototype/live` finds no missing behavior that the spec keeps; gaps become new tasks.
 
 ## Phase 2: agent with config edits (parallel after T11)

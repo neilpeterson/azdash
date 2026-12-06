@@ -227,6 +227,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
    - Decided: `azdash <name>` looks for `<name>.yaml` in the current folder first, then in `~/.config/azdash/dashboards/` (on Windows, `%APPDATA%\azdash\dashboards\`). A path to a file also works. Teams can keep dashboards in a repo; personal ones live in the config folder.
    - Decided: per-pane `style` and `theme` keys (see Chart styles and Theme), plus a dashboard-level `style`.
    - Decided: the draft keys above are the file format for the first release (`name`, `range`, `theme`, `style`, `panes` with `title`, `type`, `width`, `height`, `style`, `theme`, `metric` {`resource`, `name`, `aggregation`, `split`, `unit`} or `query` {`resource`, `kql`}). Unknown keys are errors.
+   - Decided: a sample dashboard ships in the repo at `examples/sample.yaml`: the prototype's top two charts (Front Door `RequestCount` (sum) and APIM `Requests` (sum) split by `GatewayResponseCodeCategory`, side by side) and the APIM log table as a full-width row below them. Resource IDs are placeholders. `azdash new <name>` writes this sample as the starter file, and the phase 1 parity check runs it against real resources.
    - Decided: user settings (not per dashboard) live in `~/.config/azdash/settings.yaml` (Windows `%APPDATA%\azdash\settings.yaml`): the agent's `model` and the `sendData` opt-in.
    - Open: multi-dashboard features.
 
