@@ -502,6 +502,7 @@ type model struct {
 	discoGen     int
 	discoBeat    int
 	hover        float64           // 0..1 across the graph width; <0 = none
+	cand         int               // theme candidate shown (index into candidates)
 	logs         *logSource        // the table pane's query; nil = no table
 	tables       map[int]tableData // table results per view key
 	tableRect    rect              // the table pane in scroll space, this frame
@@ -745,8 +746,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.disco = false
 			m.themes = randomThemes(len(m.panes))
 		case "C":
-			m.disco = false
-			m.themes = curated
+			m.cycleCandidate()
 		case "d":
 			return m, m.toggleDisco()
 		case "i":
@@ -1282,6 +1282,9 @@ func (m *model) View() string {
 		hints = append(hints, [2]string{"↑↓", "scroll"})
 	}
 	hints = append(hints, [2]string{"s", "style: " + m.styleLabel()})
+	if len(m.themes) == 1 && !m.disco {
+		hints = append(hints, [2]string{"C", fmt.Sprintf("theme: %s %d/%d", m.themes[0].name, m.cand+1, len(candidates))})
+	}
 	if m.disco {
 		hints = append(hints, [2]string{"d", "stop disco"})
 	}

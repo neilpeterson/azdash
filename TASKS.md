@@ -11,17 +11,15 @@ The work list for building azdash from [docs/spec.md](docs/spec.md), split along
 
 Status values: `todo`, `in progress (<branch>)`, `blocked (<reason>)`, `done`.
 
-## Decisions needed
+## Decisions
 
-These are open in the spec. A task that depends on one can start with the spec's current draft but can't be marked `done` until the decision is made.
-
-| ID | Decision | Blocks |
-|---|---|---|
-| D1 | Which named themes ship (the 10 prototype themes were rejected) | T3 |
-| D2 | Which chart styles stay besides `pixels` and `blocks` (`hd`, `glow`, `sextant`, `braille`) | T4 |
-| D3 | The exact dashboard file keys (spec has a draft) | T1 |
-| D4 | Aggregations and units for metrics beyond request counts (average, max, percentiles; ms, %, bytes) | T7 |
-| D5 | Model choice within Copilot, and where the chat panel sits | T14, T15 |
+| ID | Decision | Status | Blocks |
+|---|---|---|---|
+| D1 | Named themes | Decided: nine ship (ember default, tide, dusk, lagoon, neon, steel, copper, orchid, azure); `C` cycles them live | — |
+| D2 | Chart styles | Decided: all six ship (`pixels`, `blocks`, `hd`, `glow`, `braille`, `sextant`) | — |
+| D3 | Dashboard file keys | Decided: the spec's draft keys, short aggregation names, flow layout with `width: full` and optional `height:`, user settings file | — |
+| D4 | Aggregations and units | Decided: `sum`, `avg`, `min`, `max`, `count`; units from Azure with a `unit:` override; non-zero axes for latency and percent averages | — |
+| D5 | Agent model and chat placement | Decided: Copilot's default model, overridable with `-model` or the settings file; chat on the right | — |
 
 ## Phase 0: foundation (one agent, before anything else)
 
@@ -63,21 +61,21 @@ These are open in the spec. A task that depends on one can start with the spec's
 
 ### T3 Render core and themes
 - **Status:** todo
-- **Needs:** T0 (D1 to finish)
+- **Needs:** T0
 - **Owns:** `internal/render/` (top-level files), `internal/theme/`
 - **Spec:** 7 Theme & visual language, Visual target in AGENTS.md
 - **Done when:**
   - Canvas with truecolor fg/bg, text, right-aligned text, boxes with superscript hotkeys and inset titles and captions, gradient meters, number/axis/time formatting as in the spec.
-  - Named themes (D1) and the disco generator (random vivid themes).
+  - The nine named themes from the spec, `C` cycling, and the disco generator (random vivid themes).
   - Golden-frame tests for boxes, meters and formatting.
 
 ### T4 Text chart styles
 - **Status:** todo
-- **Needs:** T3 (D2 to finish)
+- **Needs:** T3
 - **Owns:** `internal/render/chart/`
 - **Spec:** 4 Chart styles
 - **Done when:**
-  - `blocks` (the non-pixel default) plus every style kept by D2, with monotone curves, min/max envelope, gradient fill, errors in front, last-value tags, 0-based nice axis, clock-aligned time axis, hover crosshair, markers and tooltip.
+  - `blocks` (the non-pixel default), `hd`, `glow`, `braille` and `sextant`, with monotone curves, min/max envelope, gradient fill, errors in front, last-value tags, 0-based nice axis, clock-aligned time axis, hover crosshair, markers and tooltip.
   - The draw-in animation.
   - Golden frames for each style at a few sizes, including the compact layout under 12 rows.
 
@@ -103,13 +101,13 @@ These are open in the spec. A task that depends on one can start with the spec's
 
 ### T7 Line pane
 - **Status:** todo
-- **Needs:** T4, T6 (T5 optional; D4 to finish)
+- **Needs:** T4, T6 (T5 optional)
 - **Owns:** `internal/panes/line/`, `internal/panes/` (shared helpers)
 - **Spec:** 3 Pane types, 4 Chart styles, 6 Interaction & inspection
 - **Done when:**
   - Implements `Pane`: title, caption, legend, hidden-series caption, loading/empty/error states, style per pane with fallback note.
   - Hover crosshair synced across panes; `i` hides it.
-  - Aggregations and units from D4.
+  - Aggregations (`sum`, `avg`, `min`, `max`, `count`), units from Azure with the `unit:` override, and the axis rules in the spec.
 
 ### T8 Table pane
 - **Status:** todo
@@ -136,7 +134,7 @@ These are open in the spec. A task that depends on one can start with the spec's
 - **Owns:** `cmd/azdash/`, `internal/config/watch.go`
 - **Spec:** 10 Command line, 9 Configuration (hot reload, invalid files)
 - **Done when:**
-  - `azdash <name or path>`, `list`, `validate` (non-zero exit on errors), `new`, `edit`; flags `-style`, `-pixels`, `-range`.
+  - `azdash <name or path>`, `list`, `validate` (non-zero exit on errors), `new`, `edit`; flags `-style`, `-pixels`, `-range`, `-model`; the user settings file.
   - Saving the file updates the running dashboard; an invalid save keeps the last good dashboard and shows the error in the header.
 
 ### T11 Phase 1 integration and parity check
@@ -165,7 +163,7 @@ These are open in the spec. A task that depends on one can start with the spec's
 
 ### T14 Provider interface and Copilot provider
 - **Status:** todo
-- **Needs:** T13 (D5 to finish)
+- **Needs:** T13
 - **Owns:** `internal/agent/` (top-level), `internal/agent/copilot/`, `internal/agent/fake/`
 - **Spec:** 15 Agent (model providers)
 - **Done when:**

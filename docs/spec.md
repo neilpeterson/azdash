@@ -32,6 +32,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
      | `i` | Inspection UI on/off | Always |
      | `o` / `O`, header click | Sort by next column / reverse | Table selected |
      | `s` | Cycle chart styles (mixed, then each style everywhere) | Always |
+     | `C` | Next named theme (whole dashboard; doesn't change the file) | Always |
      | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
      | `/` | Open the agent chat | Dashboard |
      | `enter` / `tab` / `esc` | Send / cycle example requests / stop the agent or close the chat | Chat focused |
@@ -83,7 +84,10 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
      - Numbers: `1.23B`, `4.56M`, `7.8k`, else whole numbers.
      - Tooltip: the hovered time, each visible series' value, and the grain (`5m`, `1h`, `1d`).
      - Auto-refresh every 60s for preset ranges only; a zoomed window is fixed and doesn't refresh.
-   - Open (needed for real dashboards): aggregations other than Sum (average, max, percentiles), units and formatting (ms, %, bytes), axes that don't start at 0 (latency), several metrics or resources in one chart, line charts from KQL (`bin(TimeGenerated, …)`), a legend for non-status splits.
+   - Decided: aggregations `sum`, `avg`, `min`, `max` and `count` (mapped to Azure's Total, Average, Minimum, Maximum and Count). The caption shows the aggregation (`RequestCount (sum)`).
+   - Decided: units come from Azure (the unit the metric reports: count, milliseconds, percent, bytes, bytes per second, seconds); a pane can override with `unit:`. Values and axis labels are formatted for the unit (`182 ms`, `1.2 s`, `99.5%`, `3.4 MB`, `12k`).
+   - Decided: the y-axis starts at 0 for counts, sums and bytes. For `avg`, `min` and `max` of time and percent metrics (latency, CPU), the axis fits the data's range with round steps instead of starting at 0; percent axes never go below 0 or above 100.
+   - Open: percentiles (p95) where Azure offers them, several metrics or resources in one chart, line charts from KQL (`bin(TimeGenerated, …)`), a legend for non-status splits.
    - Research: terminal chart libraries all build on the same few techniques. Braille 2×4 is the default nearly everywhere (ntcharts, Pulse, ploot, termplot-rs, pi-sysmon). Pulse smooths with Catmull-Rom splines. UnicodePlots.jl offers octant canvases (Unicode 16, 2×4 solid). ntcharts and superlighttui fall back to half-blocks. ntcharts and TuiMon render real pixels through the Kitty graphics protocol, which Ghostty, Kitty and WezTerm support (Ghostty 1.4 covers the full spec).
    - Explored: `pixels`, a Kitty graphics image at the terminal's real cell size. It has an anti-aliased stroke built from a distance field, a Gaussian glow and a gradient fill with a soft top edge. It sits under the text layer (z=-1), so axes, tags, the crosshair and the tooltip stay as text. The escapes ride inside Bubble Tea's frame: each image is transmitted when its content changes (not on hover) and re-placed per frame, cropped when partly scrolled away; off-screen images are deleted. Images render in the background (only panes on screen), so keys never wait on rasterizing. All transmits, placements and deletes ride on the header row with absolute cursor moves, because Bubble Tea skips unchanged lines and re-sending an image drops its placements (this made lines vanish in disco mode until a pane was selected). Text panels drawn over a chart (the `?` fly-out and the hover tooltip) cut holes in the image placement, so they read as solid instead of showing the chart through their background. It's detected from the environment (`-pixels auto|on|off`) and falls back to `blocks` elsewhere (see Terminal support below; the prototype falls back to `hd`). Cost is about 200 KB per pane image at retina size, resent only on change.
    - Terminal support (decided for the prototype):
@@ -95,7 +99,8 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
      - `sextant` needs fonts with Unicode 13 legacy-computing glyphs.
    - Decided: `pixels` is the default where the terminal supports Kitty graphics; everywhere else the default is `blocks`.
    - Decided: the style can be set three ways, most specific first: a pane's `style` key in the dashboard file, the dashboard's `style` key, then the `-style` flag; with none set, the default above applies. The `s` key stays and cycles styles live (mixed, then each style everywhere) without changing the file. A pane set to `pixels` in a terminal without Kitty graphics falls back to `blocks`, and its title says so.
-   - Open: which of the other styles (`hd`, `glow`, `sextant`, `braille`) stay in the product; octants (2×4 solid, Unicode 16) as another text style.
+   - Decided: all six styles ship (`pixels`, `blocks`, `hd`, `glow`, `braille`, `sextant`); `s` cycles through them.
+   - Open: octants (2×4 solid, Unicode 16) as another text style.
    - Open: other chart types (see Pane types).
 
 5. **Table pane**
@@ -155,9 +160,24 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
    - Rejected: all 10 curated themes. The current ember theme stays the default for now.
    - Decided: ship a few named themes. A dashboard picks one with `theme:`, and a pane can override it with its own `theme:`. Ember is the default.
    - Decided: disco mode (`d`) ships: it rerolls random vivid themes on every pane every 625ms until pressed again; it never changes the file.
-   - Decided: random colors on `c` and curated cycling on `C` are dropped (prototype-only).
+   - Decided: random colors on `c` are dropped (prototype-only).
    - Decided: truecolor only (see Platforms & requirements).
-   - Open: which named themes ship (the 10 prototype themes were rejected, so new ones are needed), a key to cycle named themes live, light mode.
+   - Decided: nine named themes ship: ember (the default), tide, dusk, lagoon, neon, steel, copper, orchid and azure. They were picked from candidates shown on real charts in the prototype; all nine were kept.
+   - The named themes (gradient bottom → mid → top, then the 4xx and 5xx colors):
+
+     | Name | Gradient | 4xx | 5xx |
+     |---|---|---|---|
+     | ember (default) | `#3d7eff` → `#b04dff` → `#ff2a4d` | `#e063ff` | `#ff2a4d` |
+     | tide | `#0fb5a6` → `#3fd9e0` → `#d6fbff` | `#ffb347` | `#ff4d6d` |
+     | dusk | `#5b6cff` → `#e05aa8` → `#ffb38a` | `#ffd166` | `#ff3b3b` |
+     | lagoon | `#2563eb` → `#14b8a6` → `#a3e635` | `#f59e0b` | `#ef4444` |
+     | neon | `#22ff88` → `#00d4ff` → `#a855f7` | `#ffcc00` | `#ff2e63` |
+     | steel | `#4a6fa5` → `#7fa7d9` → `#e6eefa` | `#f2b134` | `#ff5c5c` |
+     | copper | `#b4532a` → `#e08d3c` → `#ffd6a0` | `#c084fc` | `#ff4d4d` |
+     | orchid | `#7c3aed` → `#d946ef` → `#f9a8d4` | `#fbbf24` | `#f43f5e` |
+     | azure | `#0078d4` → `#50e6ff` → `#e3f6ff` | `#ffb900` | `#e81123` |
+   - Decided: `C` cycles the named themes live across the whole dashboard, in the order above, and the header shows `theme: <name> n/9`. It doesn't change the file; the dashboard's `theme:` sets the starting theme. (`C` was "curated themes" in the prototype; random colors on `c` stay dropped.)
+   - Open: light mode.
 
 8. **Layout**
    - Explored: header / panes (the footer was removed when hints moved to the header); graceful truncation at narrow widths (legend priority, axis-label priority over the timezone, clipped titles and captions).
@@ -180,13 +200,13 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
          metric:
            resource: /subscriptions/<sub-id>/resourceGroups/<rg>/providers/Microsoft.Cdn/profiles/<profile>
            name: RequestCount
-           aggregation: total
+           aggregation: sum
        - title: apim
          type: line
          metric:
            resource: /subscriptions/<sub-id>/resourceGroups/<rg>/providers/Microsoft.ApiManagement/service/<name>
            name: Requests
-           aggregation: total
+           aggregation: sum
            split: GatewayResponseCodeCategory
        - title: apim requests
          type: table
@@ -198,14 +218,17 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
              | project TimeGenerated, url_s, responseCode_d, DurationMs
              | sort by TimeGenerated desc
      ```
-     - Panes flow in order into the grid (two columns when wide enough); `width: full` gives a pane its own row, which is what the table does now.
+     - Decided (layout): panes flow in order into the grid (two columns when wide enough); `width: full` gives a pane its own row, which is what the table does now; an optional `height:` (rows, at least the 16-row minimum) fixes a pane's height, otherwise rows share the screen.
+     - Decided (aggregations): written short in the file: `sum`, `avg`, `min`, `max`, `count`; an optional `unit:` overrides the unit Azure reports.
      - A JSON Schema for the file is the contract for validation, the agent's edits and editor completion.
      - Validation runs on load and on every hot reload; an invalid file keeps the last good dashboard on screen and shows the error in the header.
      - Every saved change (by hand or by the agent) is kept in a local history, which is what `u` undoes.
      - No secrets live in the file; resource IDs are not secrets but example files use placeholders.
    - Decided: `azdash <name>` looks for `<name>.yaml` in the current folder first, then in `~/.config/azdash/dashboards/` (on Windows, `%APPDATA%\azdash\dashboards\`). A path to a file also works. Teams can keep dashboards in a repo; personal ones live in the config folder.
    - Decided: per-pane `style` and `theme` keys (see Chart styles and Theme), plus a dashboard-level `style`.
-   - Open: the exact keys (this draft is a starting point), per-pane height, and multi-dashboard features.
+   - Decided: the draft keys above are the file format for the first release (`name`, `range`, `theme`, `style`, `panes` with `title`, `type`, `width`, `height`, `style`, `theme`, `metric` {`resource`, `name`, `aggregation`, `split`, `unit`} or `query` {`resource`, `kql`}). Unknown keys are errors.
+   - Decided: user settings (not per dashboard) live in `~/.config/azdash/settings.yaml` (Windows `%APPDATA%\azdash\settings.yaml`): the agent's `model` and the `sendData` opt-in.
+   - Open: multi-dashboard features.
 
 10. **Command line**
     - Decided commands:
@@ -271,7 +294,9 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
     - Draft tool set (all typed; config tools only change the dashboard file):
       - Config: `get_dashboard`, `add_pane`, `update_pane`, `remove_pane`, `move_pane`, `set_range`, `set_theme`. Each change is validated against the schema, saved as a new version and returns its diff.
       - Discovery (phase 4, read-only): `find_resources` (Resource Graph by name, type, tag), `list_metrics` (metric definitions and dimensions for a resource), `list_tables` (Log Analytics tables and columns for a resource), `test_query` (run KQL with a small row cap and return the shape).
-    - Open: model choice within Copilot, panel placement (sidebar, overlay, bottom strip), raw-config vs plain-language diffs, whether it can also answer questions about the data.
+    - Decided: the agent uses Copilot's default model for the user's account; `-model <name>` or `agent.model` in the user settings file picks another.
+    - Decided: the chat panel sits on the right, about 30% of the width (40–60 columns), and the dashboard narrows beside it.
+    - Open: panel placement alternatives later (bottom strip, overlay) (sidebar, overlay, bottom strip), raw-config vs plain-language diffs, whether it can also answer questions about the data.
     - Phasing: see [Build order](#build-order). Interface first, then Azure access, with the read-only guard in place before the agent can query Azure.
 
 16. **Security: read-only guarantee**

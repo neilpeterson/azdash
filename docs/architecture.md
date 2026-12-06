@@ -68,13 +68,14 @@ type Pane struct {
     Title  string
     Type   string // "line" | "table"
     Width  string // "" | "full"
+    Height int    // 0 = share the screen; else rows (≥ 16)
     Style  string // overrides the dashboard
     Theme  string // overrides the dashboard
     Metric *MetricSpec
     Query  *QuerySpec
 }
 
-type MetricSpec struct{ Resource, Name, Aggregation, Split string }
+type MetricSpec struct{ Resource, Name, Aggregation, Split, Unit string } // Aggregation: sum|avg|min|max|count
 type QuerySpec  struct{ Resource, KQL string }
 
 func Find(name string) (path string, err error)       // ./<name>.yaml, then the config folder

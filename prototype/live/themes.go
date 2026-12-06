@@ -35,6 +35,28 @@ var curated = []theme{
 	th("gold", "#b8860b", "#ffc933", "#fff3c4", "#6ec8ff", "#ff4d4d"),
 }
 
+// candidates are the new named-theme candidates (decision D1): C cycles
+// them across the whole dashboard, starting with ember, so they can be
+// judged on real data. The ones kept become the shipped themes.
+var candidates = []theme{
+	th("ember", "#3d7eff", "#b04dff", "#ff2a4d", "#e063ff", "#ff2a4d"), // current default
+	th("tide", "#0fb5a6", "#3fd9e0", "#d6fbff", "#ffb347", "#ff4d6d"),
+	th("dusk", "#5b6cff", "#e05aa8", "#ffb38a", "#ffd166", "#ff3b3b"),
+	th("lagoon", "#2563eb", "#14b8a6", "#a3e635", "#f59e0b", "#ef4444"),
+	th("neon", "#22ff88", "#00d4ff", "#a855f7", "#ffcc00", "#ff2e63"),
+	th("steel", "#4a6fa5", "#7fa7d9", "#e6eefa", "#f2b134", "#ff5c5c"),
+	th("copper", "#b4532a", "#e08d3c", "#ffd6a0", "#c084fc", "#ff4d4d"),
+	th("orchid", "#7c3aed", "#d946ef", "#f9a8d4", "#fbbf24", "#f43f5e"),
+	th("azure", "#0078d4", "#50e6ff", "#e3f6ff", "#ffb900", "#e81123"),
+}
+
+// cycleCandidate shows the next candidate on every pane.
+func (m *model) cycleCandidate() {
+	m.disco = false
+	m.cand = (m.cand + 1) % len(candidates)
+	m.themes = []theme{candidates[m.cand]}
+}
+
 func hsl(h, s, l float64) rgb {
 	h = math.Mod(h+360, 360)
 	c := (1 - math.Abs(2*l-1)) * s

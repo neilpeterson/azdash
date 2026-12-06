@@ -36,7 +36,7 @@ var helpSections = []struct {
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}, {"r", "refresh now"}}},
 	{"agent", [][2]string{{"/", "open chat"}, {"y n", "apply / discard change"}, {"u", "undo last change"}, {"esc", "stop agent, leave chat"}}},
 	{"style", [][2]string{{"s", "cycle: mixed, then each"}}},
-	{"colors", [][2]string{{"c", "random themes"}, {"C", "curated themes"}, {"d", "disco: new colors every 0.6s"}}},
+	{"colors", [][2]string{{"c", "random themes"}, {"C", "next theme candidate"}, {"d", "disco: new colors every 0.6s"}}},
 	{"app", [][2]string{{"?", "this panel"}, {"q ctrl+c", "quit"}}},
 }
 

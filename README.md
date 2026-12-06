@@ -46,6 +46,7 @@ Press `?` in azdash for the full list.
 | Full screen | `enter` / `f`, double-click | Drill into the selected pane; `esc` returns |
 | Inspect | hover, `i` | Crosshair, markers and tooltip; `i` turns them off and on |
 | Chart style | `s` | Cycle mixed styles, then each style everywhere |
+| Themes | `C` | Next named theme: ember, tide, dusk, lagoon, neon, steel, copper, orchid, azure |
 | Disco mode | `d` | New random themes every 0.6 seconds |
 | Agent chat | `/` | Open the agent chat; changes apply at once; `esc` closes |
 | Undo / redo | `u` / `U` | Step back or forward through dashboard changes, as many times as you like |
