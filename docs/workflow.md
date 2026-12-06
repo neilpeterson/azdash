@@ -1,0 +1,66 @@
+# Workflow
+
+How work moves through azdash: from a rough note to an issue, a PR and a merge. The dispatcher's repeated steps are project skills in `.claude/skills/` (`/triage`, `/decide`). This file is for the maintainer and the dispatcher session (the one Claude session that files issues, starts work and checks status). Agents that implement an issue need only [AGENTS.md](../AGENTS.md).
+
+The maintainer reviews and merges on GitHub. Everything else runs through the dispatcher using `gh`.
+
+## Labels
+
+| Label | Meaning | Who sets it |
+|---|---|---|
+| `agent-ready` | The issue has a spec section and "done when" checks; any agent can pick it up. | Maintainer (or the dispatcher on the maintainer's say-so) |
+| `needs-design` | A problem without a decided answer. No agent works on it, however small it looks. | Maintainer or dispatcher at triage |
+| `needs-info` | Can't act yet: can't reproduce, or a question is open. The issue says what's missing. | Anyone, including an implementing agent that's blocked |
+| `bug` / `enhancement` | Kind of work. | At triage |
+
+Each open issue has exactly one of `agent-ready`, `needs-design`, `needs-info`.
+
+## Capture and triage
+
+Don't stop to fix things while testing the app.
+
+1. **Capture.** Dump notes into the dispatcher session as you go, one rough line each ("filter resets when I switch subscription", "table shows `&amp;`"). Add steps or a screenshot when it helps.
+2. **Triage.** Ask the dispatcher to triage the batch (`/triage`). It merges duplicates, checks each note against [spec.md](spec.md) and the open issues, and sorts it:
+   - clear expected vs actual behavior → `agent-ready`
+   - "what should this do?" → `needs-design`
+   - can't reproduce or missing detail → `needs-info`
+3. **Review the draft.** The dispatcher shows titles, labels, the spec section and "done when" checks for each item before creating anything. Fix or drop items in one pass.
+4. **Create.** The dispatcher files them with `gh`, using the shape of the issue templates.
+
+`gh` can't attach images: for an issue that needs a screenshot, drag it into the issue on GitHub.
+
+## needs-design, end to end
+
+1. **The issue states the problem, not the answer:** what's wrong, what triggered it, known constraints (for example "must work in a narrow terminal"). No "done when" yet.
+2. **Explore interactively.** Open a chat session on the issue. Claude proposes two or three options; try them in `prototype/`, where throwaway attempts cost nothing. For a genuinely unclear call, have two agents each build one option and compare. Don't hold the design conversation in issue comments: it's too slow. The issue is the bookmark.
+3. **Decide, then write it down** (`/decide`):
+   - Update the spec section with the decided behavior and open a small spec-only PR. Merging it is the design sign-off.
+   - Rewrite the issue body: link the spec section, add the "done when" checks, and comment one paragraph on what was decided and why.
+   - Relabel `needs-design` → `agent-ready`.
+4. **Hand it off.** From here it's a normal issue. Review the PR against the spec section: "does it match what we decided?", not deciding again.
+5. **If the built version feels wrong,** don't patch it through review comments. Close or park the PR, flip the issue back to `needs-design` with a note on what felt off, and go back to step 2. The spec is corrected along with the decision.
+
+Two rules: nothing in `needs-design` goes to an agent; a decision made in chat isn't real until it's in the spec.
+
+## Running work in parallel
+
+- Pick issues that touch different packages (see [architecture.md](architecture.md)). Three issues in three packages run cleanly in parallel; three that all edit the table pane conflict.
+- **Cloud agents:** assign or @mention the GitHub agent on each issue; each opens its own PR. Nothing runs locally.
+- **Local sessions:** one Claude session per issue, each in its own git worktree and branch. Never one session juggling several issues.
+- The dispatcher starts the work and reports status (open PRs, CI state); it doesn't implement.
+- Review and merge one PR at a time, smallest first. After each merge, the others rebase and CI reruns. If two PRs conflict, the agent on the later one rebases and fixes it; don't hand-resolve it.
+- Watch shared files: `docs/spec.md`, `go.mod`, `go.sum`. Sequence issues that both change them, or land the spec change first in its own PR.
+
+Review is the bottleneck, not coding: keep issues small.
+
+## Guarantees
+
+Rules in AGENTS.md are requests; repository settings are guarantees.
+
+- `main` is protected: changes arrive by PR, the three CI jobs must pass, and a PR needs an approving review. No force pushes or deletion. The maintainer, as admin, can merge their own PRs without a second reviewer (GitHub doesn't allow approving your own PR); a GitHub agent's PR waits for the maintainer's approval.
+- CI enforces `gofmt`, `go vet`, `go test ./...` and the build on Linux, macOS and Windows, so those rules don't need repeating in prose.
+- A GitHub agent app gets only contents, pull requests and issues permissions, never admin.
+
+## Improving the process
+
+When an agent does something wrong, add one line to AGENTS.md about that specific mistake. Don't write rules for cases that haven't happened.

@@ -1,6 +1,6 @@
 # azdash architecture
 
-How the product is split into packages, the interfaces between them, and the rules that let several agents build in parallel without colliding. [spec.md](spec.md) says *what* azdash does; this says *where* each piece lives. [TASKS.md](../TASKS.md) is the work list built on these boundaries.
+How the product is split into packages, the interfaces between them, and the rules that let several agents build in parallel without colliding. [spec.md](spec.md) says *what* azdash does; this says *where* each piece lives. Work is tracked as GitHub issues; [workflow.md](workflow.md) says how they're run in parallel along these boundaries.
 
 Status: **draft**, written before the rebuild. Change it when a boundary turns out wrong, in the same change that moves the code.
 
@@ -219,9 +219,8 @@ Versions live in the user state folder, keyed by the dashboard file's absolute p
 
 ## Working rules for parallel agents
 
-- Read the spec, this file and [TASKS.md](../TASKS.md) before starting.
-- Claim a task by setting its status in TASKS.md on your branch; one task per branch (`task/T7-line-pane`).
-- Edit only the paths your task owns. If you need a change elsewhere (usually an interface), make the smallest edit, say so in the task's notes and in the PR, and keep it in its own commit.
-- Build against interfaces and fakes, not against another task's unfinished code.
-- Done means: the task's checks pass, `gofmt`/`go vet`/`go test ./...` are clean on all three platforms in CI, and the spec is updated if behavior differs from it.
+- Read the spec, this file and your issue before starting. One issue per branch (`issue-<n>-<slug>`); the GitHub rules are in [AGENTS.md](../AGENTS.md).
+- Stay inside the packages your issue is about. If you need a change elsewhere (usually an interface), make the smallest edit, say so in the PR, and keep it in its own commit.
+- Build against interfaces and fakes, not against another issue's unfinished code.
+- Done means: the issue's "done when" checks pass and `gofmt`/`go vet`/`go test ./...` are clean on all three platforms in CI. If behavior has to differ from the spec, stop and ask on the issue instead.
 - The prototype is a reference for tricky parts (pixel placement, table scrolling, grains). Port ideas, not code wholesale, and keep to these package boundaries.

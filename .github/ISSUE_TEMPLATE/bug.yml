@@ -1,0 +1,30 @@
+name: Bug
+description: azdash does something other than what the spec says
+labels: [bug]
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+      description: Steps to reproduce, and what you see. Drag a screenshot in if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: The expected behavior, with the spec section that says so (docs/spec.md).
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Checks a reviewer can tick. Leave empty if it isn't clear yet; triage adds needs-info or needs-design.
+      value: |
+        - [ ] 
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Packages it likely touches, related issues, "Blocked by #n".

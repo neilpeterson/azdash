@@ -5,8 +5,9 @@ A terminal (TUI) replacement for Azure Dashboards. Run `azdash <dashboard>` and 
 Before starting any work, read:
 - [docs/spec.md](docs/spec.md): what azdash does. It is the source of truth; the code is rebuilt from it.
 - [docs/architecture.md](docs/architecture.md): packages, interfaces, testing and the rules for working in parallel.
-- [TASKS.md](TASKS.md): the rebuild plan (phases 0–2). Claim a task there, stay inside the paths it owns, and mark it done when its checks pass.
-- [GitHub issues](https://github.com/neilpeterson/azdash/issues): every feature, bug and next step beyond the rebuild plan. See Tracking work below.
+- The [GitHub issue](https://github.com/neilpeterson/azdash/issues) you're working on. All work is tracked as issues; see Working with GitHub below.
+
+How issues are triaged, designed and run in parallel: [docs/workflow.md](docs/workflow.md) (for the maintainer and the dispatcher session; not needed to implement an issue).
 
 Original design and rationale: [docs/design.md](docs/design.md). `prototype/` is throwaway ideation code, kept as a reference until the rebuild reaches parity; never import it.
 
@@ -39,17 +40,21 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 - Batch metrics via `metrics:getBatch` (up to 50 resources/call).
 - Redraw only on data, resize, or input events.
 
-## Tracking work
+## Working with GitHub
 
-Features, bugs and next steps live as issues in [neilpeterson/azdash](https://github.com/neilpeterson/azdash/issues); use the `gh` CLI to read and write them.
-- New work found along the way, or asked for in chat, becomes an issue; don't leave it only in a conversation, a TODO comment or TASKS.md.
-- An issue says what and why, with enough detail for an agent to pick it up cold: the behavior wanted, the spec section it touches, and how to tell it's done.
-- One issue, one branch (`issue/<number>-<short-name>`), one PR that says `Fixes #<number>`. Keep PRs small.
-- Decisions made while working an issue go into docs/spec.md in the same PR; the issue is the conversation, the spec is the record.
+Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/neilpeterson/azdash).
+- Work only on issues labeled `agent-ready`, and not while the issue says "Blocked by" an issue or PR that is still open. Never on `needs-design` or `needs-info`.
+- One issue per branch and PR. Branch: `issue-<n>-<slug>`. Never commit to main.
+- The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
+- Before pushing: `gofmt`, `go vet` and `go test ./...` must pass.
+- Don't change docs/spec.md in an implementation PR. If the spec looks wrong or incomplete, stop and comment on the issue.
+- If the issue is ambiguous or you're blocked: comment with a specific question, add `needs-info`, and stop. Don't guess.
+- Never merge PRs, close issues, force-push, or change the `needs-design` / `agent-ready` labels. Those are the maintainer's.
+- New work found along the way becomes an issue (or a note to the maintainer), not part of the current PR.
 
 ## Conventions
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
-- Commit or push only when the user asks.
-- When behavior changes or a decision is made, update docs/spec.md in the same change, with enough detail to rebuild from.
+- In a chat session with the maintainer, commit or push only when asked. An agent assigned an issue commits and pushes its own `issue-<n>-<slug>` branch and opens the PR.
+- A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. Decisions land as their own small spec PR, before the implementation PR that builds them.
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

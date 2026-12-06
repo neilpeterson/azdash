@@ -1,0 +1,28 @@
+name: Feature
+description: New behavior, or a change to existing behavior
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What's missing or awkward, and what triggered it. State the problem, not only a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Behavior
+      description: The decided behavior, linking the spec section that holds it. If it isn't decided yet, say so; the issue gets needs-design and no agent works on it.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Checks a reviewer can tick. Required before the issue is agent-ready.
+      value: |
+        - [ ] 
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Constraints, packages it likely touches, related issues, "Blocked by #n".
