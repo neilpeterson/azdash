@@ -11,6 +11,7 @@ import (
 func TestCommands(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("APPDATA", filepath.Join(dir, "cfg")) // Windows reads %APPDATA%
 	wd, _ := os.Getwd()
 	defer os.Chdir(wd)
 	os.Chdir(dir)

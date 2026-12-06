@@ -141,6 +141,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 func TestFind(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("APPDATA", filepath.Join(dir, "cfg")) // Windows reads %APPDATA%
 	os.MkdirAll(config.DashboardDir(), 0o755)
 	os.WriteFile(filepath.Join(config.DashboardDir(), "personal.yaml"), []byte("name: p\npanes: []\n"), 0o644)
 	wd, _ := os.Getwd()
