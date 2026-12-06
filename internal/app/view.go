@@ -13,6 +13,11 @@ import (
 	"github.com/neilpeterson/azdash/internal/theme"
 )
 
+// Spacing around panes: a blank column at each screen edge (the right one
+// holds the scrollbar), a gap between side-by-side panes and a blank row
+// between pane rows.
+const edgeMargin, colGap, rowGap = 1, 2, 1
+
 // MinW and MinH are the smallest usable terminal.
 const MinW, MinH = 100, 18
 
@@ -60,6 +65,7 @@ func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
 			nFlex++
 		}
 	}
+	vh -= rowGap * max(0, len(rows)-1)
 	flexH, extra := 0, 0
 	if nFlex > 0 {
 		flexH = (vh - sumFixed) / nFlex
@@ -81,13 +87,15 @@ func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
 			}
 		}
 		n := len(r.idx)
+		avail := dw - 2*edgeMargin - colGap*(n-1)
 		for k, i := range r.idx {
-			x0, x1 := dw*k/n, dw*(k+1)/n
+			x0, x1 := edgeMargin+avail*k/n+colGap*k, edgeMargin+avail*(k+1)/n+colGap*k
 			rects[i] = render.Rect{X: x0, Y: y, W: x1 - x0, H: h}
 		}
-		y += h
+		y += h + rowGap
 	}
-	return rects, max(y, vh)
+	y -= rowGap
+	return rects, max(y, vh+rowGap*max(0, len(rows)-1))
 }
 
 // View draws the frame.
@@ -105,7 +113,7 @@ func (m *Model) View() string {
 		m.o.Pixels.Place(c, 0, render.Rect{}, nil)
 		return c.String()
 	}
-	const top = 1
+	const top = 2 // the header row, then a blank row
 	m.top = top
 	vh := h - top
 	dw := w

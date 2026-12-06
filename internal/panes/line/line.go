@@ -151,9 +151,13 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	panes.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 
-	gr := render.Rect{X: in.X + yw + 2, Y: in.Y + 2, W: in.W - yw - 3 - gutter, H: in.H - 4}
+	// three blank columns inside each side; in a full-height pane a blank row
+	// under the title, then the legend, then a blank row before the chart
+	side, legendY := 3, in.Y+1
+	gr := render.Rect{X: in.X + yw + 3, Y: in.Y + 3, W: in.W - yw - 5 - gutter, H: in.H - 5}
 	axisY := gr.Y + gr.H + 1
 	if in.H < 12 { // compact: no spacer rows
+		legendY = in.Y
 		gr.Y, gr.H = in.Y+1, in.H-2
 		axisY = gr.Y + gr.H
 	}
@@ -179,7 +183,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 		return
 	}
 	if e.Err != nil {
-		c.Text(in.X+2, in.Y+1, render.Clip(staleText(e.Err), in.W-4), render.Accent, false)
+		c.Text(in.X+side, legendY+1, render.Clip(staleText(e.Err), in.W-2*side), render.Accent, false)
 	}
 	p.graph = gr
 	p.tm = chart.Time{Start: s.Start, Grain: s.Grain, N: s.N()}
@@ -207,8 +211,8 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 		}
 		entries = append(entries, chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)})
 	}
-	chart.Legend(c, in.X+2, in.Y, in.X+in.W-render.Width(peak)-4, entries)
-	c.RightText(in.X+in.W-2, in.Y, peak, render.Dim, false)
+	chart.Legend(c, in.X+side, legendY, in.X+in.W-render.Width(peak)-side-2, entries)
+	c.RightText(in.X+in.W-side, legendY, peak, render.Dim, false)
 
 	sc := scale(p.spec.Metric.Agg(), unit, mn, mx)
 	chart.Axis(c, gr, gr.X-2, sc, unit)

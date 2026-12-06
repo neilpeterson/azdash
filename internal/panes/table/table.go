@@ -330,7 +330,11 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 			}
 		}
 	}
-	inner := render.Rect{X: in.X + 1, Y: in.Y, W: in.W - 2, H: in.H}
+	// two blank columns inside each side; a blank row under the title when there's room
+	inner := render.Rect{X: in.X + 2, Y: in.Y, W: in.W - 4, H: in.H}
+	if in.H >= 8 {
+		inner.Y, inner.H = in.Y+1, in.H-1
+	}
 	fixed, nText := 0, 0
 	for i, k := range kinds {
 		if k == Text {
