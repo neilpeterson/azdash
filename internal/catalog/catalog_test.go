@@ -118,3 +118,57 @@ func TestKinds(t *testing.T) {
 		t.Error("line takes time series only")
 	}
 }
+
+// TestKindSizes: every widget declares its size, and line and table have
+// the spec's; a pane's height is checked against its widget's minimum.
+func TestKindSizes(t *testing.T) {
+	for _, k := range catalog.Kinds() {
+		if k.MinHeight < 3 || k.MinWidth < 16 {
+			t.Errorf("%s: MinHeight %d, MinWidth %d", k.Type, k.MinHeight, k.MinWidth)
+		}
+	}
+	for _, typ := range []string{"line", "table"} {
+		k, _ := catalog.Kind(typ)
+		if k.MinHeight != 16 || k.MinWidth != 48 || !k.Data || k.Fit != nil {
+			t.Errorf("%s: %+v", typ, k)
+		}
+		if got := (catalog.Catalog{}).MinHeight(typ); got != 16 {
+			t.Errorf("%s: catalog MinHeight %d", typ, got)
+		}
+	}
+	if (catalog.Catalog{}).MinHeight("nope") != 0 {
+		t.Error("unknown types have no minimum")
+	}
+}
+
+// TestFieldSchema: the schema's field-setting keys are FieldConfig's, and
+// thresholds' are Thresholds'.
+func TestFieldSchema(t *testing.T) {
+	var s map[string]any
+	json.Unmarshal(catalog.PaneSchema(), &s)
+	props := func(v any) []string {
+		var out []string
+		for k := range v.(map[string]any)["properties"].(map[string]any) {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	yamlKeys := func(typ reflect.Type) []string {
+		var out []string
+		for i := 0; i < typ.NumField(); i++ {
+			out = append(out, strings.Split(typ.Field(i).Tag.Get("yaml"), ",")[0])
+		}
+		sort.Strings(out)
+		return out
+	}
+	fields := s["properties"].(map[string]any)["fields"].(map[string]any)["properties"].(map[string]any)
+	def := fields["defaults"].(map[string]any)
+	if got, want := props(def), yamlKeys(reflect.TypeOf(config.FieldConfig{})); !reflect.DeepEqual(got, want) {
+		t.Errorf("fields.defaults: schema %v, Go %v", got, want)
+	}
+	th := def["properties"].(map[string]any)["thresholds"]
+	if got, want := props(th), yamlKeys(reflect.TypeOf(config.Thresholds{})); !reflect.DeepEqual(got, want) {
+		t.Errorf("thresholds: schema %v, Go %v", got, want)
+	}
+}

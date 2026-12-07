@@ -100,7 +100,12 @@ type Fields struct {
     Defaults  FieldConfig
     Overrides []FieldOverride // {Match: <field name>, FieldConfig}
 }
-type FieldConfig struct{ Unit, Display, Mapping string } // display: auto|text|number|time|status|meter; mapping: http-status
+type FieldConfig struct {
+    Unit, Display, Mapping string // display: auto|text|number|time|status|meter; mapping: http-status
+    Decimals   *int               // 0–6; nil = automatic (0 is a real value)
+    Min, Max   *float64           // a fixed scale; nil = automatic
+    Thresholds *Thresholds        // {Good: low|high, Warn, Critical *float64}; an override replaces it whole
+}
 
 func Find(name string) (path string, err error)       // ./<name>.yaml, then the config folder
 func Load(path string) (*Dashboard, error)            // parse, upgrade the old format in memory, validate
@@ -304,6 +309,9 @@ type Kind struct {
     Schema  json.RawMessage          // options schema; a test checks it against Options
     Accepts func([]frame.Frame) error
     New     func(spec config.Pane) (Widget, error)
+    MinHeight, MinWidth int                     // fewest rows and columns, borders included
+    Data    bool                                // reads a query (text doesn't)
+    Fit     func(spec config.Pane, width int) int // optional: the height its content needs
 }
 ```
 
@@ -311,7 +319,7 @@ Rules:
 - **Explicit lists, no self-registration.** `catalog.Kinds()` and `catalog.Connectors()` are plain lists in one file. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
 - **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, checks `Kind.Accepts` on the frames in query order and hands them to `Widget.SetData`. Frames a widget can't take show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
 - **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Kind.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Kind.Options`). Tests keep the schema file and each options schema in step.
-- **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors), so every widget formats and colors the same way. Thresholds and decimals come with #36 and #38.
+- **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors; `Format` by unit and decimals, `LevelOf` and `LevelColor` for thresholds in the theme's `Warn`/`Crit`, `Scale` for min and max; `Categorical` and `Other`, the palette for categories), so every widget formats and colors the same way.
 - **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard. When its clients can't be built (no Azure CLI), the azure connection still opens and every query fails with that error, so the dashboard opens and panes show it.
 
 ## Testing

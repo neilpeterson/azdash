@@ -75,15 +75,25 @@ func (Catalog) ConnectionTypes() []string {
 	return out
 }
 
-// CheckPane checks a pane has a query and that its options decode, strictly,
-// into its kind's options.
+// MinHeight is a widget kind's fewest rows (0 when there's no such kind).
+func (Catalog) MinHeight(typ string) int {
+	k, _ := Kind(typ)
+	return k.MinHeight
+}
+
+// CheckPane checks a pane has a query when its widget reads one (and none
+// when it doesn't), and that its options decode, strictly, into its kind's
+// options.
 func (Catalog) CheckPane(p config.Pane) error {
 	k, ok := Kind(p.Type)
 	if !ok {
 		return fmt.Errorf("type %q: no such widget", p.Type)
 	}
-	if len(p.AllQueries()) == 0 {
+	switch n := len(p.AllQueries()); {
+	case k.Data && n == 0:
 		return errors.New("query is required")
+	case !k.Data && n > 0:
+		return fmt.Errorf("a %s pane has no query", k.Type)
 	}
 	if len(p.Options) == 0 {
 		return nil
@@ -190,9 +200,22 @@ func withConnection(v any) any {
 
 func fieldConfig(withMatch bool) obj {
 	props := obj{
-		"unit":    enum(config.Units),
-		"display": enum(config.Displays),
-		"mapping": enum(config.Mappings),
+		"unit":     enum(config.Units),
+		"display":  enum(config.Displays),
+		"mapping":  enum(config.Mappings),
+		"decimals": obj{"type": "integer", "minimum": 0, "maximum": config.MaxDecimals, "description": "Decimals to show; automatic when omitted."},
+		"min":      obj{"type": "number", "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max."},
+		"max":      obj{"type": "number", "description": "Fixes the high end of a scale; automatic when omitted."},
+		"thresholds": obj{
+			"type": "object", "additionalProperties": false,
+			"description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
+			"anyOf":       []any{obj{"required": []string{"warn"}}, obj{"required": []string{"critical"}}},
+			"properties": obj{
+				"good":     obj{"enum": config.Goods, "description": "low (the default: higher is worse) or high (lower is worse)."},
+				"warn":     obj{"type": "number"},
+				"critical": obj{"type": "number"},
+			},
+		},
 	}
 	o := obj{"type": "object", "additionalProperties": false, "properties": props}
 	if withMatch {
@@ -212,18 +235,25 @@ func PaneSchema() json.RawMessage {
 func paneSchema(old bool) obj {
 	var types []string
 	var options []any
+	minH := 0
 	for _, k := range Kinds() {
 		types = append(types, k.Type)
+		if minH == 0 || k.MinHeight < minH {
+			minH = k.MinHeight
+		}
 		options = append(options, obj{
-			"if":   obj{"properties": obj{"type": obj{"const": k.Type}}},
-			"then": obj{"properties": obj{"options": raw(k.Schema)}},
+			"if": obj{"properties": obj{"type": obj{"const": k.Type}}},
+			"then": obj{"properties": obj{
+				"options": raw(k.Schema),
+				"height":  obj{"minimum": k.MinHeight},
+			}},
 		})
 	}
 	props := obj{
 		"title":   obj{"type": "string", "minLength": 1},
 		"type":    enum(types),
 		"width":   obj{"enum": []string{"full"}, "description": "full gives the pane its own row."},
-		"height":  obj{"type": "integer", "minimum": config.MinHeight, "description": "Fixed height in rows; omit to share the screen."},
+		"height":  obj{"type": "integer", "minimum": minH, "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen."},
 		"style":   enum(config.Styles),
 		"theme":   enum(config.Themes),
 		"query":   querySchema(),

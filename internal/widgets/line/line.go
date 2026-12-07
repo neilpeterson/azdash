@@ -29,12 +29,15 @@ type Options struct{}
 
 // Kind declares the line widget.
 var Kind = widgets.Kind{
-	Type:    "line",
-	Summary: "line: time series from metrics queries, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
-	Options: func() any { return &Options{} },
-	Schema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
-	Accepts: Accepts,
-	New:     func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+	Type:      "line",
+	Summary:   "line: time series from metrics queries, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
+	Options:   func() any { return &Options{} },
+	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Accepts:   Accepts,
+	New:       func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+	MinHeight: 16,
+	MinWidth:  48,
+	Data:      true,
 }
 
 // Accepts takes time series: every frame needs a time field and a grain.
@@ -159,15 +162,14 @@ func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 
 // MaxValues is how many values of a non-status split get their own line;
 // the rest are summed into one "other" line.
-const MaxValues = 5
+const MaxValues = widgets.MaxCategories
 
 // OtherKey is the line for the values past MaxValues.
 const OtherKey = "\x00other"
 
-// valueLines draws a split by a dimension's own values: the largest (by
-// total) at the back and filled with the pane's gradient, the rest spread
-// along the gradient from its top color down, and any values past
-// MaxValues summed into a muted "other" line.
+// valueLines draws a split by a dimension's own values, colored by the
+// shared categorical palette: the largest (by total) at the back and
+// filled, and any values past MaxValues summed into a muted "other" line.
 func valueLines(s Series, t theme.Theme) []chart.Line {
 	type kv struct {
 		k   string
@@ -199,17 +201,9 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 		all = all[:MaxValues]
 	}
 	var out []chart.Line
+	pal := widgets.Categorical(t, len(all))
 	for i, e := range all {
-		g := t.G
-		if i > 0 {
-			// from the gradient's top down to a third of the way up, so the
-			// next-largest series is furthest from the filled one's base color
-			f := 1.0
-			if len(all) > 2 {
-				f = 1 - float64(i-1)/float64(len(all)-2)*0.65
-			}
-			g = render.Flat(t.G.At(f))
-		}
+		g := pal[i]
 		label := e.k
 		if l, ok := s.Labels[e.k]; ok {
 			label = l
@@ -219,7 +213,7 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 		out = append(out, chart.Line{Key: e.k, Label: label, Vals: e.v, G: g, Fill: i == 0})
 	}
 	if rest != nil {
-		out = append(out, chart.Line{Key: OtherKey, Label: "other", Vals: rest, G: render.Flat(render.Lerp(t.G.At(0.5), render.Dim, 0.6))})
+		out = append(out, chart.Line{Key: OtherKey, Label: "other", Vals: rest, G: render.Flat(widgets.Other(t))})
 	}
 	return out
 }

@@ -1,10 +1,14 @@
 package widgets
 
 import (
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/theme"
 )
 
 // Settings resolves a field's settings: the pane's overrides for its name
@@ -33,4 +37,125 @@ func StatusName(name string) bool {
 func DurationName(name string) bool {
 	n := strings.ToLower(name)
 	return strings.Contains(n, "duration") || strings.HasSuffix(n, "ms")
+}
+
+// Decimals is a field's decimals setting, or -1 for automatic.
+func Decimals(c config.FieldConfig) int {
+	if c.Decimals == nil {
+		return -1
+	}
+	return *c.Decimals
+}
+
+// Format formats a value by its field settings: the unit (normalized, so
+// Azure's names work too) and decimals. With neither set it reads as
+// today's automatic count formatting (render.Value).
+func Format(c config.FieldConfig, v float64) string {
+	return render.ValueDecimals(v, render.NormalizeUnit(c.Unit), Decimals(c))
+}
+
+// Number reads a value as a number: a float or integer, or a string that
+// parses as one. Missing (nil), NaN and anything else aren't numbers.
+func Number(v any) (float64, bool) {
+	var f float64
+	switch x := v.(type) {
+	case float64:
+		f = x
+	case float32:
+		f = float64(x)
+	case int:
+		f = float64(x)
+	case int64:
+		f = float64(x)
+	case int32:
+		f = float64(x)
+	case string:
+		p, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		if err != nil {
+			return 0, false
+		}
+		f = p
+	default:
+		return 0, false
+	}
+	if math.IsNaN(f) {
+		return 0, false
+	}
+	return f, true
+}
+
+// Level is a value's threshold level.
+type Level int
+
+const (
+	// NoLevel: the field has no thresholds, or the value is missing or not a
+	// number. The widget draws it in its normal color.
+	NoLevel Level = iota
+	// OK: the value is short of every threshold.
+	OK
+	Warn
+	Critical
+)
+
+func (l Level) String() string {
+	return [...]string{"none", "ok", "warn", "critical"}[l]
+}
+
+// LevelOf is a value's level under its field's thresholds. With good: low
+// (the default) a value at or above critical is critical, else at or above
+// warn is warn; good: high reverses the comparisons (at or below).
+func LevelOf(c config.FieldConfig, v any) Level {
+	t := c.Thresholds
+	if t == nil || (t.Warn == nil && t.Critical == nil) {
+		return NoLevel
+	}
+	x, ok := Number(v)
+	if !ok {
+		return NoLevel
+	}
+	past := func(th *float64) bool {
+		if th == nil {
+			return false
+		}
+		if t.GoodHigh() {
+			return x <= *th
+		}
+		return x >= *th
+	}
+	switch {
+	case past(t.Critical):
+		return Critical
+	case past(t.Warn):
+		return Warn
+	}
+	return OK
+}
+
+// LevelColor is the theme's color for a level: Warn or Crit. ok is false
+// for NoLevel and OK, which keep the widget's normal color.
+func LevelColor(l Level, t theme.Theme) (render.RGB, bool) {
+	switch l {
+	case Warn:
+		return t.Warn, true
+	case Critical:
+		return t.Crit, true
+	}
+	return render.RGB{}, false
+}
+
+// Scale is where v sits on its field's scale, 0..1: from min to max, each
+// taken from the field settings when set, else from lo and hi (the widget's
+// automatic range, for example 0 and the largest value loaded). Values past
+// either end are clamped; a missing (NaN) value or an empty scale is 0.
+func Scale(c config.FieldConfig, v, lo, hi float64) float64 {
+	if c.Min != nil {
+		lo = *c.Min
+	}
+	if c.Max != nil {
+		hi = *c.Max
+	}
+	if math.IsNaN(v) || !(hi > lo) {
+		return 0
+	}
+	return math.Max(0, math.Min(1, (v-lo)/(hi-lo)))
 }

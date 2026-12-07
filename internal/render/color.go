@@ -27,7 +27,10 @@ func (c RGB) String() string {
 // Lerp blends a toward b by t (0..1).
 func Lerp(a, b RGB, t float64) RGB {
 	t = math.Max(0, math.Min(1, t))
-	f := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*t) }
+	// The explicit float64 conversion stops the compiler fusing the multiply
+	// and add (arm64 does, amd64 doesn't), so colors are the same on every
+	// platform.
+	f := func(x, y uint8) uint8 { return uint8(float64(x) + float64((float64(y)-float64(x))*t)) }
 	return RGB{f(a.R, b.R), f(a.G, b.G), f(a.B, b.B)}
 }
 

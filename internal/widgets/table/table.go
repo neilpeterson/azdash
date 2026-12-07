@@ -29,12 +29,15 @@ type Options struct{}
 
 // Kind declares the table widget.
 var Kind = widgets.Kind{
-	Type:    "table",
-	Summary: "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters",
-	Options: func() any { return &Options{} },
-	Schema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
-	Accepts: Accepts,
-	New:     func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+	Type:      "table",
+	Summary:   "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters",
+	Options:   func() any { return &Options{} },
+	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Accepts:   Accepts,
+	New:       func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+	MinHeight: 16,
+	MinWidth:  48,
+	Data:      true,
 }
 
 // Accepts takes exactly one frame.
