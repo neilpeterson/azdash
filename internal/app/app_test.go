@@ -170,8 +170,8 @@ func TestHelpSpacing(t *testing.T) {
 	}
 	for i, l := range panel[:len(panel)-2] {
 		if l == "time" {
-			if panel[i+1] != "" || !strings.HasPrefix(panel[i+2], "1-5") {
-				t.Errorf("want a blank row then 1-5: %q %q %q", l, panel[i+1], panel[i+2])
+			if panel[i+1] != "" || !strings.HasPrefix(panel[i+2], "1-6") {
+				t.Errorf("want a blank row then 1-6: %q %q %q", l, panel[i+1], panel[i+2])
 			}
 			return
 		}
@@ -228,14 +228,26 @@ func TestRangesStylesThemes(t *testing.T) {
 	f := m.o.Metrics.(*azure.FakeMetrics)
 	n := f.Count()
 	key(m, "1")
-	if m.Window().Key != "1h" || f.Count() <= n {
-		t.Error("1 should switch to 1h and fetch")
+	if w := m.Window(); w.Key != "15m" || w.End.Sub(w.Start) != 15*time.Minute || w.Grain != time.Minute || f.Count() <= n {
+		t.Errorf("1 should switch to 15m at 1 min and fetch: %+v", w)
+	}
+	key(m, "6")
+	if m.Window().Key != "30d" {
+		t.Errorf("6 = 30d: %s", m.Window().Key)
+	}
+	key(m, "2")
+	if m.Window().Key != "1h" {
+		t.Errorf("2 = 1h: %s", m.Window().Key)
 	}
 	key(m, "l")
 	if m.Window().Key != "4h" {
 		t.Error("l = next range")
 	}
 	key(m, "h")
+	key(m, "h")
+	if m.Window().Key != "15m" {
+		t.Errorf("15m is first: %s", m.Window().Key)
+	}
 	key(m, "h")
 	if m.Window().Key != "30d" {
 		t.Errorf("h wraps: %s", m.Window().Key)

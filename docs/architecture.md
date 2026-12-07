@@ -58,7 +58,7 @@ These are the contracts tasks build against. The foundation task (T0) writes the
 ```go
 type Dashboard struct {
     Name  string
-    Range string // "1h" | "4h" | "1d" | "7d" | "30d"
+    Range string // "15m" | "1h" | "4h" | "1d" | "7d" | "30d"
     Theme string
     Style string
     Panes []Pane

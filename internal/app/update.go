@@ -141,7 +141,7 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case k == "esc":
 			return m, tea.Quit
 		}
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6":
 		return m, m.selectRange(int(k[0] - '1'))
 	case "left", "h":
 		return m, m.selectRange(m.rangeIdx - 1)

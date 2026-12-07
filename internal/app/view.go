@@ -373,7 +373,7 @@ var helpSections = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"time", [][2]string{{"1-5", "1h 4h 1d 7d 30d"}, {"← → h l", "previous / next range"}, {"drag", "zoom all panes"}, {"esc z", "back out one zoom"}, {"r", "refresh now"}}},
+	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← → h l", "previous / next range"}, {"drag", "zoom all panes"}, {"esc z", "back out one zoom"}, {"r", "refresh now"}}},
 	{"move", [][2]string{{"↑ ↓ j k", "scroll"}, {"wheel", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
 	{"panes", [][2]string{{"click [ ]", "select a pane"}, {"enter f", "full screen"}, {"2× click", "full screen"}, {"esc", "back to dashboard"}}},
 	{"table", [][2]string{{"↑ ↓ wheel", "rows (selected)"}, {"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},

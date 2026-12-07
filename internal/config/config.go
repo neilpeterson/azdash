@@ -54,7 +54,7 @@ type QuerySpec struct {
 
 // Allowed values.
 var (
-	Ranges       = []string{"1h", "4h", "1d", "7d", "30d"}
+	Ranges       = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
 	Types        = []string{"line", "table"}
 	Aggregations = []string{"sum", "avg", "min", "max", "count"}
 	Units        = []string{"count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"}

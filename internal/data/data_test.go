@@ -12,12 +12,21 @@ import (
 
 func TestPresetWindow(t *testing.T) {
 	now := time.Date(2026, 12, 5, 10, 17, 42, 0, time.UTC)
-	want := map[string]time.Duration{"1h": time.Minute, "4h": 5 * time.Minute, "1d": 15 * time.Minute, "7d": time.Hour, "30d": 6 * time.Hour}
+	want := map[string]time.Duration{"15m": time.Minute, "1h": time.Minute, "4h": 5 * time.Minute, "1d": 15 * time.Minute, "7d": time.Hour, "30d": 6 * time.Hour}
 	for label, g := range want {
 		w := PresetWindow(label, now)
 		if w.Grain != g || !w.Live || w.Key != label || w.End != now.Truncate(time.Minute) {
 			t.Errorf("%s: %+v", label, w)
 		}
+	}
+}
+
+func TestPresetIndexDefault(t *testing.T) {
+	if Presets[PresetIndex("")].Label != DefaultRange || Presets[PresetIndex("2h")].Label != "4h" {
+		t.Error("unknown or empty ranges fall back to 4h")
+	}
+	if Presets[0].Label != "15m" || Presets[0].Span != 15*time.Minute {
+		t.Errorf("15m is the first preset: %+v", Presets[0])
 	}
 }
 
