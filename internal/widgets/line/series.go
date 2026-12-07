@@ -27,6 +27,37 @@ type Series struct {
 	ByValue bool
 	// Labels names series for the legend where the key isn't the name.
 	Labels map[string]string
+	// Aggs is each series' own aggregation (its legend value); Agg when
+	// missing.
+	Aggs map[string]string
+	// Conf is each series' field settings (thresholds).
+	Conf map[string]config.FieldConfig
+	// Combined: the series come from several queries (combine).
+	Combined bool
+	// Status maps a combined series to its status class, when a status
+	// split is the chart's only split and keeps its status colors.
+	Status map[string]string
+	// Others marks a combined query's muted "other" line.
+	Others map[string]bool
+}
+
+// AggOf is series k's aggregation.
+func (s Series) AggOf(k string) string {
+	if a := s.Aggs[k]; a != "" {
+		return a
+	}
+	return s.Agg
+}
+
+// StatusOf is series k's status class ("" for a value series).
+func (s Series) StatusOf(k string) string {
+	if s.Combined {
+		return s.Status[k]
+	}
+	if s.Split && !s.ByValue {
+		return k
+	}
+	return ""
 }
 
 // N is the number of points.
@@ -46,7 +77,8 @@ func (s Series) Slice(start, end time.Time) Series {
 	i0 := max(0, min(n-1, int(math.Floor(float64(start.Sub(s.Start))/float64(s.Grain)))))
 	i1 := max(i0+1, min(n-1, int(math.Ceil(float64(end.Sub(s.Start))/float64(s.Grain)))))
 	i1 = min(i1, n-1)
-	out := Series{Start: s.Start.Add(time.Duration(i0) * s.Grain), Grain: s.Grain, Unit: s.Unit, Agg: s.Agg, Split: s.Split, Dims: map[string][]float64{}, ByValue: s.ByValue, Labels: s.Labels}
+	out := s
+	out.Start, out.Dims = s.Start.Add(time.Duration(i0)*s.Grain), map[string][]float64{}
 	for k, v := range s.Dims {
 		out.Dims[k] = append([]float64(nil), v[i0:i1+1]...)
 	}
@@ -119,7 +151,7 @@ func splitLabel(fl frame.Field) (string, bool) {
 // or by the value itself when any value isn't a status class (or the field
 // settings say how). Series with the same key are summed.
 func toSeries(f frame.Frame, fields *config.Fields) Series {
-	s := Series{Dims: map[string][]float64{}, Labels: map[string]string{}}
+	s := Series{Dims: map[string][]float64{}, Labels: map[string]string{}, Aggs: map[string]string{}, Conf: map[string]config.FieldConfig{}}
 	if tf, ok := f.Field(frame.Time); ok {
 		if t, ok := tf.Time(0); ok {
 			s.Start = t
@@ -195,6 +227,10 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 		vals := s.Dims[key]
 		if vals == nil {
 			vals = make([]float64, len(fl.Values))
+			s.Conf[key] = widgets.Settings(fields, fl)
+			if a := fl.Config.Aggregation; a != "" {
+				s.Aggs[key] = a
+			}
 		}
 		for i := range vals {
 			if v, ok := fl.Float(i); ok {
@@ -207,42 +243,213 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 	return s
 }
 
-// combine draws several queries' series on one chart: every series becomes
-// a value line, labeled with its field name (and split value), cut to the
-// shortest so they share a time axis.
-func combine(ss []Series) Series {
-	out := Series{Dims: map[string][]float64{}, Labels: map[string]string{}, ByValue: true, Split: true}
-	n := -1
-	for _, s := range ss {
-		if s.N() > 0 && (n < 0 || s.N() < n) {
-			n = s.N()
+// name is series k's legend name within its own query.
+func (s Series) name(k string) string {
+	switch l := s.Labels[k]; {
+	case l != "":
+		return l
+	case k == OtherKey:
+		return "other"
+	case k == "other" && !s.ByValue, k == "none" && s.ByValue:
+		return "None"
+	}
+	return k
+}
+
+// relabel names a query's series by its label: the label alone without a
+// split, else "<label> · <value>".
+func relabel(s Series, label string) Series {
+	if label == "" {
+		return s
+	}
+	ls := map[string]string{}
+	for k := range s.Dims {
+		if s.Split {
+			ls[k] = label + " · " + s.name(k)
+		} else {
+			ls[k] = label
 		}
 	}
-	for i, s := range ss {
-		if i == 0 || out.Start.IsZero() {
-			out.Start, out.Grain = s.Start, s.Grain
+	s.Labels = ls
+	return s
+}
+
+// capSplit sums a value split's series past MaxValues into one "other"
+// series (OtherKey), so other only merges within one query's split.
+func capSplit(s Series) map[string][]float64 {
+	if !s.Split || !s.ByValue || len(s.Dims) <= MaxValues {
+		return s.Dims
+	}
+	keys := make([]string, 0, len(s.Dims))
+	for k := range s.Dims {
+		keys = append(keys, k)
+	}
+	sortBySum(keys, s.Dims)
+	out := map[string][]float64{}
+	var rest []float64
+	for i, k := range keys {
+		if i < MaxValues {
+			out[k] = s.Dims[k]
+			continue
 		}
-		if out.Unit == "" {
-			out.Unit = s.Unit
+		if rest == nil {
+			rest = make([]float64, len(s.Dims[k]))
 		}
-		if out.Agg == "" {
-			out.Agg = s.Agg
-		}
-		for k, v := range s.Dims {
-			if len(v) == 0 {
-				continue
+		for j, x := range s.Dims[k] {
+			if j < len(rest) {
+				rest[j] += x
 			}
+		}
+	}
+	out[OtherKey] = rest
+	return out
+}
+
+// sortBySum orders keys largest total first, then by name.
+func sortBySum(keys []string, dims map[string][]float64) {
+	sum := map[string]float64{}
+	for _, k := range keys {
+		for _, x := range dims[k] {
+			sum[k] += x
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if sum[keys[i]] != sum[keys[j]] {
+			return sum[keys[i]] > sum[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+}
+
+// pad lays v (starting at from) onto a grid of n points from start: the
+// buckets it doesn't cover are 0 for count and sum, else its nearest value
+// carries out (as missing buckets do in the KQL pivot).
+func pad(v []float64, from, start time.Time, grain time.Duration, n int, agg string) []float64 {
+	out := make([]float64, n)
+	if len(v) == 0 {
+		return out
+	}
+	off := int(math.Round(float64(from.Sub(start)) / float64(grain)))
+	zero := agg == "sum" || agg == "count"
+	for j := range out {
+		switch i := j - off; {
+		case i >= 0 && i < len(v):
+			out[j] = v[i]
+		case zero:
+		case i < 0:
+			out[j] = v[0]
+		default:
+			out[j] = v[len(v)-1]
+		}
+	}
+	return out
+}
+
+// combine draws several queries' series on one chart. They share one time
+// grid (padded, not cut to the shortest) and keep their own aggregation and
+// field settings. A series is named by its query's label (with a split,
+// "<label> · <value>"); without a label, a name that collides with another
+// gets the query's short name (shorts[i]) appended, then "#2" if it still
+// collides. A value split past MaxValues merges into its own query's
+// "other"; a status split keeps its status colors when it is the chart's
+// only split. The axis takes the first query's unit and aggregation.
+func combine(ss []Series, labels, shorts []string) Series {
+	out := Series{Dims: map[string][]float64{}, Labels: map[string]string{}, Aggs: map[string]string{},
+		Conf: map[string]config.FieldConfig{}, Status: map[string]string{}, Others: map[string]bool{},
+		ByValue: true, Split: true, Combined: true}
+	if len(ss) == 0 {
+		return out
+	}
+	out.Unit, out.Agg = ss[0].Unit, ss[0].Agg
+	var end time.Time
+	for _, s := range ss {
+		if s.N() == 0 || s.Grain <= 0 {
+			continue
+		}
+		if out.Grain == 0 {
+			out.Grain = s.Grain
+		}
+		if out.Start.IsZero() || s.Start.Before(out.Start) {
+			out.Start = s.Start
+		}
+		if e := s.Start.Add(time.Duration(s.N()-1) * s.Grain); e.After(end) {
+			end = e
+		}
+	}
+	if out.Grain == 0 {
+		return out
+	}
+	n := int(end.Sub(out.Start)/out.Grain) + 1
+	splits, status := 0, -1
+	for i, s := range ss {
+		if s.Split {
+			splits++
+			if !s.ByValue {
+				status = i
+			}
+		}
+	}
+	if splits != 1 {
+		status = -1
+	}
+	at := func(xs []string, i int) string {
+		if i < len(xs) {
+			return xs[i]
+		}
+		return ""
+	}
+	type entry struct {
+		key, name string
+		q         int
+	}
+	var es []entry
+	for i, s := range ss {
+		if s.N() == 0 || s.Grain != out.Grain {
+			continue
+		}
+		label := at(labels, i)
+		named := relabel(s, label)
+		dims := capSplit(s)
+		keys := make([]string, 0, len(dims))
+		for k := range dims {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
 			key := fmt.Sprintf("%d:%s", i+1, k)
-			label := s.Labels[k]
-			if label == "" {
-				label = k
-				if k == "other" && !s.ByValue {
-					label = "None"
+			agg := s.AggOf(k)
+			out.Dims[key] = pad(dims[k], s.Start, out.Start, out.Grain, n, agg)
+			out.Aggs[key] = agg
+			if c, ok := s.Conf[k]; ok {
+				out.Conf[key] = c
+			}
+			if i == status {
+				out.Status[key] = k
+			}
+			name := named.name(k)
+			if k == OtherKey {
+				out.Others[key] = true
+				if label != "" {
+					name = label + " · other"
 				}
 			}
-			out.Dims[key] = v[:n]
-			out.Labels[key] = label
+			es = append(es, entry{key, name, i})
 		}
+	}
+	count := map[string]int{}
+	for _, e := range es {
+		count[e.name]++
+	}
+	seen := map[string]int{}
+	for _, e := range es {
+		name := e.name
+		if count[name] > 1 && at(labels, e.q) == "" && at(shorts, e.q) != "" {
+			name += " · " + at(shorts, e.q)
+		}
+		if seen[name]++; seen[name] > 1 {
+			name = fmt.Sprintf("%s #%d", name, seen[name])
+		}
+		out.Labels[e.key] = name
 	}
 	return out
 }

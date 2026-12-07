@@ -179,7 +179,7 @@ func raw(b json.RawMessage) any {
 func enum(vs []string) obj { return obj{"enum": vs} }
 
 // querySchema is one query on any connection: each connector's query
-// schema with the connection key added to every object it allows.
+// schema with the connection and label keys added to every object it allows.
 func querySchema() any {
 	var alts []any
 	for _, c := range Connectors() {
@@ -205,6 +205,7 @@ func withConnection(v any) any {
 	}
 	if props, ok := m["properties"].(map[string]any); ok {
 		props["connection"] = obj{"type": "string", "description": "the connection it runs on (default " + config.DefaultConnection + ")"}
+		props[config.LabelKey] = obj{"type": "string", "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection"}
 	}
 	return m
 }

@@ -435,6 +435,10 @@
                     "kind": {
                       "const": "metrics"
                     },
+                    "label": {
+                      "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                      "type": "string"
+                    },
                     "metric": {
                       "type": "string"
                     },
@@ -470,6 +474,10 @@
                       "const": "logs"
                     },
                     "kql": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
                       "type": "string"
                     },
                     "resource": {
@@ -513,6 +521,10 @@
                   "kind": {
                     "const": "metrics"
                   },
+                  "label": {
+                    "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                    "type": "string"
+                  },
                   "metric": {
                     "type": "string"
                   },
@@ -548,6 +560,10 @@
                     "const": "logs"
                   },
                   "kql": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
                     "type": "string"
                   },
                   "resource": {

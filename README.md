@@ -69,8 +69,8 @@ A pane's `type:` picks its widget. Each one below says what it shows, the data i
 
 Time series on one smooth chart: one line per series, with a legend of totals (or last values), the peak, a last-value tag and a crosshair on hover. Drag across it to zoom every pane.
 
-- **Data**: time series: a `metrics` query, or a `logs` query that bins time by `_grain` (`summarize count() by bin(TimeGenerated, _grain), ResultCode`; see [Line charts from KQL](docs/dashboards.md#line-charts-from-kql)). A `split` (or a KQL text column) draws one line per value; HTTP status classes (2xx, 4xx, 5xx) get the theme's status colors. Several `queries:` share the chart.
-- **Options**: none yet. `style:` picks how it's drawn (see Chart styles) and `fields:` sets units.
+- **Data**: time series: a `metrics` query, or a `logs` query that bins time by `_grain` (`summarize count() by bin(TimeGenerated, _grain), ResultCode`; see [Line charts from KQL](docs/dashboards.md#line-charts-from-kql)). A `split` (or a KQL text column) draws one line per value; HTTP status classes (2xx, 4xx, 5xx) get the theme's status colors. Several `queries:` share the chart on one time axis, each named by its `label:` (see [Several queries](docs/dashboards.md#several-queries)).
+- **Options**: none yet. `style:` picks how it's drawn (see Chart styles); `fields:` sets units, and its `thresholds` draw as dotted warning and critical lines, coloring a series whose last value reaches them.
 
 ```yaml
 name: line-example

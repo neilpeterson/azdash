@@ -196,3 +196,15 @@ func TestTextPaneChecks(t *testing.T) {
 		}
 	}
 }
+
+// TestQueryLabelSchema: queries take label in the file's schema and the
+// agent's pane schema.
+func TestQueryLabelSchema(t *testing.T) {
+	for name, b := range map[string][]byte{"file": catalog.Schema(), "agent": catalog.PaneSchema()} {
+		var c bytes.Buffer
+		json.Compact(&c, b)
+		if !strings.Contains(c.String(), `"label":{"description":"names this query's series`) {
+			t.Errorf("%s schema has no query label", name)
+		}
+	}
+}

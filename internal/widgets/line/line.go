@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,7 +31,7 @@ type Options struct{}
 // Kind declares the line widget.
 var Kind = widgets.Kind{
 	Type:      "line",
-	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
+	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx); several queries (each with an optional label) share one chart, and fields thresholds draw as warn/critical rules",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	Accepts:   Accepts,
@@ -71,8 +72,9 @@ type Pane struct {
 
 // converted remembers the series read from a window's frames.
 type converted struct {
-	from *frame.Frame
-	s    Series
+	from   *frame.Frame
+	shorts string
+	s      Series
 }
 
 // New builds a line widget.
@@ -107,13 +109,24 @@ func (p *Pane) SetData(w data.Window, fs []frame.Frame, err error) {
 }
 
 // read returns window k's frames as a series (converted once per fetch).
-func (p *Pane) read(k string, fs []frame.Frame) Series {
+// Frames come one per query, in query order; shorts are the queries' short
+// names (for collisions).
+func (p *Pane) read(k string, fs []frame.Frame, shorts []string) Series {
 	var from *frame.Frame
 	if len(fs) > 0 {
 		from = &fs[0]
 	}
-	if c, ok := p.conv[k]; ok && c.from == from {
+	key := strings.Join(shorts, "\x00")
+	if c, ok := p.conv[k]; ok && c.from == from && c.shorts == key {
 		return c.s
+	}
+	var labels []string
+	if qs := p.spec.AllQueries(); len(qs) == len(fs) {
+		for _, q := range qs {
+			labels = append(labels, q.Label())
+		}
+	} else {
+		shorts = nil // frames don't line up with queries
 	}
 	ss := make([]Series, len(fs))
 	for i, f := range fs {
@@ -129,10 +142,13 @@ func (p *Pane) read(k string, fs []frame.Frame) Series {
 	var s Series
 	if len(ss) == 1 {
 		s = ss[0]
+		if len(labels) == 1 {
+			s = relabel(s, labels[0])
+		}
 	} else {
-		s = combine(ss)
+		s = combine(ss, labels, shorts)
 	}
-	p.conv[k] = converted{from, s}
+	p.conv[k] = converted{from, key, s}
 	return s
 }
 
@@ -153,17 +169,20 @@ func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 		}
 		return []chart.Line{{Key: "total", Label: s.Labels["total"], Vals: v, G: t.G, Fill: true}}
 	}
+	if s.Combined {
+		return combinedLines(s, t)
+	}
 	if s.ByValue {
 		return valueLines(s, t)
 	}
-	col := map[string]render.Gradient{
-		"2xx": t.G, "3xx": render.Flat(render.C3xx), "1xx": render.Flat(render.Other),
-		"other": render.Flat(render.Other), "4xx": render.Flat(t.C4), "5xx": render.Flat(t.C5),
-	}
+	col := statusColors(t)
 	var out []chart.Line
 	for _, k := range order {
 		if v, ok := s.Dims[k]; ok {
-			l := labels[k]
+			l := s.Labels[k]
+			if l == "" {
+				l = labels[k]
+			}
 			if l == "" {
 				l = k
 			}
@@ -235,19 +254,85 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 	return out
 }
 
+// statusColors are the status classes' colors in theme t.
+func statusColors(t theme.Theme) map[string]render.Gradient {
+	return map[string]render.Gradient{
+		"2xx": t.G, "3xx": render.Flat(render.C3xx), "1xx": render.Flat(render.Other),
+		"other": render.Flat(render.Other), "4xx": render.Flat(t.C4), "5xx": render.Flat(t.C5),
+	}
+}
+
+// combinedLines draws several queries' series: a status split (when it is
+// the only split) in its status colors at the back, then every other series
+// largest first in the categorical palette (the back-most filled), then the
+// queries' muted "other" lines.
+func combinedLines(s Series, t theme.Theme) []chart.Line {
+	col := statusColors(t)
+	var out, others []chart.Line
+	for _, st := range order {
+		for _, k := range sortedKeys(s.Dims) {
+			if s.Status[k] == st {
+				out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: col[st], Fill: st == "2xx"})
+			}
+		}
+	}
+	nStatus := len(out)
+	var vals []string
+	for _, k := range sortedKeys(s.Dims) {
+		switch {
+		case s.Status[k] != "":
+		case s.Others[k]:
+			others = append(others, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: render.Flat(widgets.Other(t))})
+		default:
+			vals = append(vals, k)
+		}
+	}
+	sortBySum(vals, s.Dims)
+	off := 0
+	if nStatus > 0 {
+		off = 1 // the theme's gradient is 2xx's
+	}
+	pal := widgets.Categorical(t, len(vals)+off)
+	for i, k := range vals {
+		out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: pal[min(i+off, len(pal)-1)]})
+	}
+	if len(out) > 0 && !out[0].Fill {
+		out[0].Fill = true
+	}
+	return append(out, others...)
+}
+
+func sortedKeys(m map[string][]float64) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // series picks the data for the window: its own, else the parent's sliced
 // (instant zoom preview).
 func (p *Pane) series(ctx widgets.DrawContext) (Series, widgets.Entry, bool) {
 	e, ok := p.results[ctx.Window.Key]
 	if ok && e.Frames != nil {
-		return p.read(ctx.Window.Key, e.Frames), e, true
+		return p.read(ctx.Window.Key, e.Frames, shorts(ctx)), e, true
 	}
 	if ctx.Parent != nil {
 		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Frames != nil {
-			return p.read(ctx.Parent.Key, pe.Frames).Slice(ctx.Window.Start, ctx.Window.End), widgets.Entry{}, true
+			return p.read(ctx.Parent.Key, pe.Frames, shorts(ctx)).Slice(ctx.Window.Start, ctx.Window.End), widgets.Entry{}, true
 		}
 	}
 	return Series{}, e, false
+}
+
+// shorts are the queries' short names, from their descriptions.
+func shorts(ctx widgets.DrawContext) []string {
+	out := make([]string, len(ctx.Desc))
+	for i, d := range ctx.Desc {
+		out[i] = d.Name
+	}
+	return out
 }
 
 // Draw renders the legend, chart, tags, axes and hover overlay.
@@ -305,16 +390,31 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 	rank := map[string]int{"total": 0, "2xx": 0, "4xx": 1, "5xx": 2, "3xx": 3, "other": 4, "1xx": 5}
 	legend := append([]chart.Line(nil), lines...)
-	if !s.ByValue { // value splits are already largest first
+	if s.Combined { // status lines by rank, then the rest as drawn
+		sort.SliceStable(legend, func(i, j int) bool {
+			ri, rj := 9, 9
+			if st := s.Status[legend[i].Key]; st != "" {
+				ri = rank[st]
+			}
+			if st := s.Status[legend[j].Key]; st != "" {
+				rj = rank[st]
+			}
+			return ri < rj
+		})
+	} else if !s.ByValue { // value splits are already largest first
 		sort.SliceStable(legend, func(i, j int) bool { return rank[legend[i].Key] < rank[legend[j].Key] })
 	}
 	var entries []chart.LegendEntry
 	for _, l := range legend {
 		v := render.Value(chart.Sum(l.Vals), unit)
-		if s.Agg != "sum" && s.Agg != "count" {
+		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
 			v = render.Value(last(l.Vals), unit)
 		}
-		entries = append(entries, chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)})
+		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)}
+		if col, ok := levelColor(s, l, ctx.Theme); ok {
+			e.Tone, e.Toned = col, true
+		}
+		entries = append(entries, e)
 	}
 	chart.Legend(c, in.X+side, legendY, in.X+in.W-render.Width(peak)-side-2, entries)
 	c.RightText(in.X+in.W-side, legendY, peak, render.Dim, false)
@@ -338,18 +438,27 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		}
 		tops = st.Draw(c, gr, grown, sc)
 	}
+	rules := thresholdRules(s, lines, unit, ctx.Theme)
+	chart.Rules(c, gr, sc, rules, tops)
 	chart.TimeAxis(c, gr, axisY, in.X+in.W-1, p.tm)
 
-	// last-value tags: the main series and 4xx only, to stay uncluttered
+	// last-value tags: the main series, 4xx and any series at a threshold
+	// level, to stay uncluttered; a level takes its color
 	used := map[int]bool{}
 	for li := len(lines) - 1; li >= 0; li-- {
 		l := lines[li]
-		if li >= len(tops) || len(tops[li]) == 0 || chart.Sum(l.Vals) == 0 || (li != 0 && l.Key != "4xx") {
+		lc, leveled := levelColor(s, l, ctx.Theme)
+		if li >= len(tops) || len(tops[li]) == 0 || chart.Sum(l.Vals) == 0 || (li != 0 && s.StatusOf(l.Key) != "4xx" && !leveled) {
 			continue
 		}
 		top := tops[li][len(tops[li])-1]
-		chart.Tag(c, gr.X+gr.W+1, gr, top, render.Value(last(l.Vals), unit), l.G.At(float64(top)/float64(gr.H*4)), used)
+		col := l.G.At(float64(top) / float64(gr.H*4))
+		if leveled {
+			col = lc
+		}
+		chart.Tag(c, gr.X+gr.W+1, gr, top, render.Value(last(l.Vals), unit), col, used)
 	}
+	chart.RuleTags(c, gr.X+gr.W+1, gr, sc, rules, used) // a last-value tag wins a row
 	if ctx.Drag != nil {
 		chart.Selection(c, gr, ctx.Drag[0], ctx.Drag[1], p.tm, ctx.Theme.G[0])
 	} else if ctx.Hover >= 0 && ctx.Inspect {
@@ -358,6 +467,48 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			ctx.Occlude(box)
 		}
 	}
+}
+
+// levelColor is the theme's Warn or Crit color when line l's last value is
+// at that level under its field's thresholds.
+func levelColor(s Series, l chart.Line, t theme.Theme) (render.RGB, bool) {
+	c, ok := s.Conf[l.Key]
+	if !ok || len(l.Vals) == 0 {
+		return render.RGB{}, false
+	}
+	return widgets.LevelColor(widgets.LevelOf(c, last(l.Vals)), t)
+}
+
+// thresholdRules are the warn and critical values of the drawn series'
+// thresholds, deduplicated by value (critical wins), as dotted rules in the
+// theme's Warn and Crit colors dimmed about half.
+func thresholdRules(s Series, lines []chart.Line, unit string, t theme.Theme) []chart.Rule {
+	lvl := map[float64]widgets.Level{}
+	var vals []float64
+	add := func(v *float64, l widgets.Level) {
+		if v == nil || math.IsNaN(*v) || math.IsInf(*v, 0) {
+			return
+		}
+		if old, ok := lvl[*v]; !ok {
+			vals = append(vals, *v)
+		} else if old >= l {
+			return
+		}
+		lvl[*v] = l
+	}
+	for _, l := range lines {
+		if c, ok := s.Conf[l.Key]; ok && c.Thresholds != nil {
+			add(c.Thresholds.Warn, widgets.Warn)
+			add(c.Thresholds.Critical, widgets.Critical)
+		}
+	}
+	sort.Float64s(vals)
+	out := make([]chart.Rule, 0, len(vals))
+	for _, v := range vals {
+		col, _ := widgets.LevelColor(lvl[v], t)
+		out = append(out, chart.Rule{Value: v, Label: render.Value(v, unit), Color: render.Lerp(render.Bg, col, 0.5)})
+	}
+	return out
 }
 
 // caption is the queries' captions, ending "(truncated)" when a query hit

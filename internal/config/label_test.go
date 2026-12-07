@@ -1,0 +1,57 @@
+package config
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// TestQueryLabel: label is an azdash key: kept where it was written, never
+// in the connector's fields (so not in the cache key), text only, and not
+// a placeholder.
+func TestQueryLabel(t *testing.T) {
+	src := `name: x
+panes:
+  - title: a
+    type: line
+    queries:
+      - kind: metrics
+        resource: /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<east>
+        label: <not a placeholder>
+        metric: Requests
+`
+	d, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := d.Panes[0].Queries[0]
+	if q.Label() != "<not a placeholder>" {
+		t.Errorf("label %q", q.Label())
+	}
+	if got := string(q.Fields()); strings.Contains(got, "label") || !strings.HasPrefix(got, `{"kind":"metrics","resource":`) || !strings.HasSuffix(got, `,"metric":"Requests"}`) {
+		t.Errorf("fields %s", got)
+	}
+	unlabeled := q.Clone()
+	unlabeled.Delete(LabelKey)
+	if string(unlabeled.Fields()) != string(q.Fields()) {
+		t.Error("the label changes the connector's fields")
+	}
+	if p := d.Placeholder(d.Panes[0]); p != "<sub>" {
+		t.Errorf("placeholder %q", p)
+	}
+	out, err := Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "resource: /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<east>\n        label: <not a placeholder>\n        metric: Requests") {
+		t.Errorf("label keeps its place:\n%s", out)
+	}
+	b, _ := json.Marshal(q)
+	var back Query
+	if err := json.Unmarshal(b, &back); err != nil || back.Label() != q.Label() || back.Params[1].Key != LabelKey {
+		t.Errorf("json round trip %s: %+v %v", b, back, err)
+	}
+	if _, err := Parse([]byte(strings.Replace(src, "label: <not a placeholder>", "label: 3", 1))); err == nil || !strings.Contains(err.Error(), "label must be text") {
+		t.Errorf("a non-text label: %v", err)
+	}
+}
