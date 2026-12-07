@@ -1,5 +1,7 @@
 # azdash design
 
+> The original design and rationale, written before the build. Parts are out of date: [spec.md](spec.md) is how azdash behaves now, and the user guides are linked from the [README](../README.md).
+
 ## Goal
 
 A fast, beautiful terminal replacement for Azure Dashboards:

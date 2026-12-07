@@ -57,5 +57,6 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
 - In a chat session with the maintainer, commit or push only when asked. An agent assigned an issue commits and pushes its own `issue-<n>-<slug>` branch and opens the PR.
+- The user guides (README.md, docs/dashboards.md, docs/agent.md, docs/keys.md) describe azdash for users and are derived from docs/spec.md, which stays the source of truth. A PR that changes something a user sees (a key, command, flag, file key or agent behavior) updates the guide in the same PR. Tests check that every doc example validates and that every key, command and flag is listed.
 - A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. A decision handed to an agent lands as its own small spec PR first; one made hands-on with the maintainer lands in the same PR as the code.
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

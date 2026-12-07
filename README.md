@@ -1,97 +1,120 @@
 # azdash
-Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Log Analytics KQL and Azure Monitor metrics.
+Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL.
 
 ## Overview
 
-azdash replaces Azure portal dashboards with a terminal UI. Run `azdash <dashboard>` and a dashboard renders in your terminal, fed by Azure Monitor metrics and Log Analytics queries, using your existing `az login`. Charts and log tables sit side by side: line charts of metrics, and tables of KQL results with colored status codes and inline duration meters. Panes share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and drill any pane to full screen. Dashboards are YAML files, every pane can have its own color theme, and the whole thing is a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
+azdash replaces Azure portal dashboards with a terminal UI. Run `azdash <dashboard>` and the dashboard renders in your terminal, using your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
 
-azdash also has a built-in agent. Press `/` to open a chat beside your dashboard and describe what you want ("show only 4xx and 5xx", "add a pane for my prod APIM", "swap these two panes"). The agent finds the resources and metrics with read-only Azure discovery, applies the change and shows you the diff; every change is saved as a version, so you can undo as many steps as you like or jump back to any earlier version. azdash, agent included, is strictly read-only against Azure whatever your role allows. The only thing it ever writes is its own dashboard files. See [docs/design.md](docs/design.md) and [docs/spec.md](docs/spec.md) for details.
+Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". azdash, agent included, is read-only against Azure whatever your role allows; the only thing it writes is its own dashboard files.
 
-### Display modes and terminal requirements
+It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
 
-Every mode needs a truecolor terminal at least 100×18 cells. The text modes work in any modern terminal. `pixels` draws real anti-aliased images through the Kitty graphics protocol, so it needs a terminal that supports it. Elsewhere it falls back to `blocks`.
+## Getting started
+
+You need Go, the Azure CLI signed in (`az login`), and a truecolor terminal at least 100×18 cells. From a clone of this repo, start a dashboard from the sample:
+
+```bash
+go run ./cmd/azdash new mydash
+```
+
+Fill in its `<placeholders>` with your resource IDs (`mydash.yaml`), then open it:
+
+```bash
+go run ./cmd/azdash mydash
+```
+
+Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.yml` out of git, except the placeholder sample and GitHub's own config.
+
+## Dashboards: widgets and connections
+
+Each pane on a dashboard combines a **widget**, which draws the data, with **queries** on a **connection**, which fetches it. Today's widgets are `line` (time series) and `table` (rows), and the `azure` connection reads Azure Monitor metrics and resource logs. Neither side knows about the other, so a line can chart several metrics from different resources, a table can show any KQL, and new widgets (stat tiles, bars, heatmaps) and data sources (workspaces, App Insights) slot in as they're added. **Field settings** (`fields:`) say how values read: units, display and HTTP status coloring.
+
+```yaml
+name: edge
+range: 4h
+panes:
+  - title: apim
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Requests
+      split: GatewayResponseCodeCategory
+
+  - title: apim requests
+    type: table
+    width: full
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        AzureDiagnostics
+        | project TimeGenerated, url_s, responseCode_d, DurationMs
+        | sort by TimeGenerated desc
+```
+
+The full format, with several queries, field settings, named connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `azdash <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/azdash/dashboards/` (Windows: `%APPDATA%\azdash\dashboards\`) |
+| `azdash list` | Show the dashboards azdash can find |
+| `azdash new <name>` | Write a starter dashboard in this folder |
+| `azdash edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
+| `azdash validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
+| `azdash login` | Sign azdash's agent in to GitHub Copilot |
+| `azdash mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
+| `azdash audit` | Print where the request audit log is |
+
+Flags when opening a dashboard:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-range` | the file's `range`, else `4h` | `15m`, `1h`, `4h`, `1d`, `7d` or `30d` |
+| `-style` | `pixels` where supported, else `blocks` | Chart style (see below) |
+| `-pixels` | `auto` | Kitty graphics: `auto` (detect), `on` (force) or `off` |
+| `-model` | Copilot's default | The agent's model |
+
+## Keys
+
+The main ones; press `?` in azdash, or see [docs/keys.md](docs/keys.md), for all of them.
+
+| Key | What it does |
+|---|---|
+| `1`–`6`, `←` `→` | Time range: 15m, 1h, 4h, 1d, 7d, 30d |
+| drag, `esc` | Zoom every pane to a window; step back out |
+| hover, `i` | Crosshair and exact values; `i` turns them off |
+| click, `[` `]` | Select a pane; `enter` opens it full screen |
+| `o` `O` | Sort the selected table; reverse |
+| `/` | Agent chat |
+| `u` `U`, `H` | Undo / redo a change; history |
+| `s`, `C` | Cycle chart styles; next theme |
+| `r` | Refresh now (live ranges refresh every 60 seconds) |
+| `q` | Quit |
+
+## Chart styles
+
+Every style needs a truecolor terminal. `pixels` draws real anti-aliased images through the Kitty graphics protocol; where the terminal doesn't support it, panes fall back to `blocks`.
 
 | Style | How it draws | Terminals |
 |---|---|---|
-| `pixels` | Kitty graphics image at the terminal's real pixel size: smooth stroke, glow, gradient fill | Ghostty, Kitty, WezTerm, Rex (detected automatically) |
+| `pixels` | An image at the terminal's real pixel size: smooth stroke, glow, gradient fill | Ghostty, Kitty, WezTerm, Rex (detected automatically); not VS Code's terminal, Terminal.app, iTerm2, Windows Terminal or tmux |
 | `hd` | Half-block pixels (`▀`) with anti-aliased lines | Any truecolor terminal |
 | `glow` | Braille line with a soft halo | Any truecolor terminal |
 | `blocks` | Eighth-block area chart (`▁▂▃▄▅▆▇█`) | Any truecolor terminal |
 | `sextant` | 2×3 solid sub-cells | Terminals with Unicode 13 fonts |
 | `braille` | 2×4 dots per cell | Any truecolor terminal |
 
-`pixels` doesn't work in VS Code's terminal, Terminal.app, iTerm2, Windows Terminal or inside tmux. In those terminals, panes fall back to `blocks`.
-
-## Usage
-
-```bash
-azdash <dashboard>
-```
-
-| Flag | Default | Meaning |
-|---|---|---|
-| `-style` | `pixels` where supported, else `blocks` | Chart style: `pixels`, `hd`, `glow`, `blocks`, `sextant`, `braille` |
-| `-pixels` | `auto` | Kitty graphics: `auto` (detect), `on` (force), `off` |
-
-## Options and keys
-
-Press `?` in azdash for the full list.
-
-| Option | Key | What it does |
-|---|---|---|
-| Time range | `1`–`6`, `←` `→` | 15m, 1h, 4h, 1d, 7d, 30d |
-| Zoom | drag, `esc` / `z` | Zoom all panes to a window; step back one level |
-| Scroll | `↑` `↓` `j` `k`, wheel, `pgup` `pgdn`, `g` `G` | Move through the pane grid |
-| Select pane | click, `[` `]` | Highlight a pane |
-| Full screen | `enter` / `f`, double-click | Drill into the selected pane; `esc` returns |
-| Inspect | hover, `i` | Crosshair, markers and tooltip; `i` turns them off and on |
-| Chart style | `s` | Cycle styles: as set, mixed, then each style everywhere |
-| Themes | `C` | Next named theme: ember, tide, dusk, lagoon, neon, steel, copper, orchid, azure |
-| Disco mode | `d` | New random themes every 0.6 seconds |
-| Agent chat | `/` | Open the agent chat; changes apply at once; `ctrl+f` full screen, drag to copy, `esc` closes |
-| Undo / redo | `u` / `U` | Step back or forward through dashboard changes, as many times as you like |
-| History | `H` | Pick any earlier version of the dashboard to go back to |
-| Refresh | `r` | Refetch now (live ranges also refresh every 60 seconds) |
-| Commands | `?` | Slide-out list of every key |
-| Quit | `q`, `ctrl+c` | Exit |
-
 ## The agent
 
-Press `/` and ask for a change in plain words: "add a chart for my prod APIM", "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `azdash login`; `-model`, or `agent.model` in `~/.config/azdash/settings.yaml`, picks the model).
+Press `/` and describe a change: "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `azdash login`). It has only azdash's tools: it edits the dashboard file and reads Azure to find resources, metrics and log tables, never writes to Azure, and by default never sees your metric values or log rows. Each change applies at once and is saved as a version, so `u` undoes it. Setup, settings and the read-only guarantee are in [docs/agent.md](docs/agent.md).
 
-How it works:
+## Documentation
 
-- **It only has azdash's tools.** Copilot's own shell, file and web tools are switched off, and it runs with its own config, not yours. It can do two things: change the dashboard file, and read Azure to find what to put in it.
-- **Changes go through the dashboard file.** Adding, changing, moving or removing a pane, or setting the range or theme, edits the YAML file. Each change is validated, applied at once, and saved as a version: the changed pane flashes, the chat shows the diff, `u` undoes it and `H` lists every version.
-- **Discovery is read-only.** To build a pane for something you didn't give it, the agent searches your resources with Azure Resource Graph, checks the metric exists and how it can be split, and for log tables lists the tables and test-runs its KQL. When several resources match, it asks which one; it never invents a resource ID.
-- **azdash can't write to Azure.** Every request goes through a guard that allows only reads (plus known read-only queries) and refuses anything that returns secrets, whatever your Azure role. Every request is logged with its method and URL in `~/.local/state/azdash/audit.log`.
-- **Your data stays local by default.** The model sees your dashboard file and what discovery finds (resource, metric and column names), not metric values or log rows. Set `agent.sendData: true` in `~/.config/azdash/settings.yaml` to let it see sample rows.
-- **Bring your own agent.** `azdash mcp <dashboard>` serves the same tools over MCP on stdio, so an agent running elsewhere (Claude Code, for example) can edit the dashboard; azdash reloads it live.
-
-The full design is in [docs/spec.md](docs/spec.md) (components 15 and 16).
-
-## Running from source
-
-Sign in to Azure first (azdash reuses `az login`), and for the agent chat sign azdash's Copilot agent in once:
-
-```bash
-az login
-```
-
-```bash
-go run ./cmd/azdash login
-```
-
-From the repo folder, start a dashboard from the sample, fill in its `<placeholders>` with your resource IDs, then open it:
-
-```bash
-go run ./cmd/azdash new mydash
-```
-
-```bash
-go run ./cmd/azdash mydash
-```
-
-Dashboard files hold real resource IDs, so `.gitignore` keeps every `*.yaml` and `*.yml` out of git except the placeholder sample and GitHub's own config.
-
-Pixel charts need a terminal with Kitty graphics (Ghostty, Kitty, WezTerm); elsewhere they fall back to block characters.
+- [docs/dashboards.md](docs/dashboards.md): the dashboard file format, by example.
+- [docs/agent.md](docs/agent.md): the agent: setup, what it can do, read-only access, your data.
+- [docs/keys.md](docs/keys.md): every key.
+- [docs/spec.md](docs/spec.md): the full specification, the source of truth for how azdash behaves.
+- [docs/architecture.md](docs/architecture.md): packages and interfaces, for contributors.

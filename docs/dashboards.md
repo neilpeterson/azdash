@@ -1,0 +1,237 @@
+# Dashboard files
+
+A dashboard is one YAML file. This guide shows the format by example. The complete rules are in the Configuration section of [spec.md](spec.md); the JSON Schema is [schema/dashboard.schema.json](../schema/dashboard.schema.json), which editors with YAML support can use for completion.
+
+Every example here is a whole dashboard that passes `azdash validate`. Resource IDs are `<placeholders>`: replace them with your own.
+
+## Where files live
+
+`azdash <name>` opens `<name>.yaml` from the current folder, or else from your dashboards folder:
+
+| OS | Dashboards folder |
+|---|---|
+| macOS, Linux | `~/.config/azdash/dashboards/` (or `$XDG_CONFIG_HOME/azdash/dashboards/`) |
+| Windows | `%APPDATA%\azdash\dashboards\` |
+
+A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `azdash list` shows what it can find.
+
+Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI.
+
+## The parts
+
+A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
+
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart) or `table` (rows).
+- **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: today, `azure`.
+- **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
+
+Widgets and connections don't know about each other: a widget draws whatever frames of data it's given, and a connection fetches them. So any widget can show any query whose data fits it, and new widgets and connectors add to what you can build without changing the rest. A line widget needs time series; a table shows one set of rows. When a pane's data doesn't fit its widget, the pane says so: `this table pane can't show this data: 2 queries; a table shows one`.
+
+```yaml
+name: edge
+range: 4h
+theme: ember
+panes:
+  - title: front door
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+
+  - title: apim
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Requests
+      split: GatewayResponseCodeCategory
+
+  - title: apim requests
+    type: table
+    width: full
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        AzureDiagnostics
+        | project TimeGenerated, url_s, responseCode_d, DurationMs
+        | sort by TimeGenerated desc
+```
+
+## Dashboard keys
+
+| Key | Meaning |
+|---|---|
+| `name` | Shown in the header. Required. |
+| `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
+| `theme` | `ember` (the default), `tide`, `dusk`, `lagoon`, `neon`, `steel`, `copper`, `orchid` or `azure`. |
+| `style` | The chart style for every line pane: `pixels`, `blocks`, `hd`, `glow`, `braille` or `sextant`. See the README for what each looks like. |
+| `connections` | Named connections (see [Connections](#connections)). Optional. |
+| `panes` | The panes, in order. Required. |
+
+Unknown keys are errors, here and everywhere in the file.
+
+## Pane keys
+
+| Key | Meaning |
+|---|---|
+| `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
+| `type` | The widget: `line` or `table`. Required. |
+| `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. |
+| `queries` | Several queries (see [Several queries](#several-queries)). |
+| `fields` | Field settings (see [Field settings](#field-settings)). |
+| `options` | The widget's own settings. `line` and `table` have none yet, so leave it out. |
+| `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
+| `height` | A fixed height in rows (at least 16). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
+| `style`, `theme` | Override the dashboard's for this pane. |
+
+## Queries on the azure connection
+
+The `azure` connection reads with your `az login`. It has two kinds of query.
+
+**`kind: metrics`** reads an Azure Monitor platform metric:
+
+| Key | Meaning |
+|---|---|
+| `resource` | The resource ID. |
+| `metric` | The metric's name, as Azure Monitor knows it (`Requests`, `RequestCount`, `Http5xx`…). |
+| `aggregation` | `sum` (the default), `avg`, `min`, `max` or `count`. |
+| `split` | Optional: a dimension to split by, one line per value (`GatewayResponseCodeCategory`, `Location`…). |
+
+Values are bucketed at a fixed grain per range, the same as the Azure portal (1 minute for 15m and 1h, 5 minutes for 4h, and so on), so they don't change with the window's width.
+
+A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by class: 2xx in the theme's gradient, 4xx and 5xx in the theme's warning colors. Any other split draws its five largest values in shades of the theme, and sums the rest into `other`.
+
+**`kind: logs`** runs KQL against the resource's logs (the Log Analytics workspace its diagnostic settings send to; you don't name the workspace):
+
+| Key | Meaning |
+|---|---|
+| `resource` | The resource ID. |
+| `kql` | The query. The dashboard's range is applied for you, so it needs no time filter. `\| take 200` is appended. |
+
+A table guesses how to show each column from its type and name: times in local time, columns named like `responseCode`, `statusCode` or `resultCode` colored by HTTP status class, columns named like `…duration…` or `…ms` drawn as a value plus a meter, other numbers right-aligned, and text left-aligned (URLs show only the path). Field settings override the guess.
+
+```yaml
+name: app service
+panes:
+  - title: latency
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: HttpResponseTime
+      aggregation: avg
+
+  - title: slowest requests
+    type: table
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      kql: |
+        AppServiceHTTPLogs
+        | project TimeGenerated, CsMethod, CsUriStem, ScStatus, TimeTaken
+        | sort by TimeTaken desc
+```
+
+## Several queries
+
+`queries:` takes a list. A `line` pane draws every series from every query on one chart, labeled with each metric's name, so you can compare metrics, or the same metric on two resources. A `table` shows one query; give it two and it says so instead of guessing.
+
+```yaml
+name: compare
+panes:
+  - title: requests and failures
+    type: line
+    queries:
+      - kind: metrics
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+        metric: Requests
+      - kind: metrics
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+        metric: Http5xx
+```
+
+## Field settings
+
+A query's data comes back as fields: a table's columns, or a chart's series (named after the metric). `fields:` sets how they read. `defaults` applies to every field in the pane; each entry in `overrides` applies to the field whose name matches exactly, and wins.
+
+| Key | Values |
+|---|---|
+| `unit` | `count`, `ms`, `seconds`, `percent`, `bytes`, `bytes/s` or `count/s`. Overrides the unit the connection reports. |
+| `display` | `auto` (the default: guess from type and name), `text`, `number`, `time`, `status` or `meter` (a value plus a gradient meter). |
+| `mapping` | `http-status`: read values as HTTP status codes or classes and color them by class. |
+
+With no `fields:` key, panes look the way the guesses above make them. Use `fields:` when a guess is wrong:
+
+```yaml
+name: overrides
+panes:
+  - title: latency
+    type: line
+    fields:
+      defaults: { unit: ms }
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Duration
+      aggregation: avg
+
+  - title: backend calls
+    type: table
+    fields:
+      overrides:
+        - { match: code, mapping: http-status }
+        - { match: elapsed, display: meter }
+        - { match: DurationMs, display: number }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        AzureDiagnostics
+        | project TimeGenerated, code = backendResponseCode_d, elapsed = BackendTime_d, DurationMs
+```
+
+On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.
+
+## Connections
+
+An `azure` connection always exists, and a query with no `connection:` key uses it. You can declare named connections under `connections:` and point queries at them by name:
+
+```yaml
+name: named connection
+connections:
+  prod: { type: azure }
+panes:
+  - title: front door
+    type: line
+    query:
+      connection: prod
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+```
+
+An azure connection takes no settings yet (it always signs in with `az login`), so today a named one reads the same as the default. Connections with settings, such as a Log Analytics workspace (#34), and connections shared across dashboards in `settings.yaml`, are planned.
+
+## Placeholders
+
+Any `<name-in-angle-brackets>` left in a query, or in its connection's settings, is a placeholder. A pane with one fetches nothing and shows `fill in this pane's <subscription-id> in the dashboard file`. `azdash validate` lists those panes and still passes, so a starter file with placeholders is valid. KQL comparisons such as `a < b and c > d` aren't placeholders.
+
+## The older format
+
+Files written before the current format used a `metric:` block for line panes and a `query:` with only `resource` and `kql` for tables:
+
+```yaml
+name: old format
+panes:
+  - title: front door
+    type: line
+    metric:
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      name: RequestCount
+      aggregation: sum
+      unit: count
+```
+
+They still load and validate: azdash reads them as the current format (`metric:` becomes `query: { kind: metrics, … }`, with `unit` moving to `fields.defaults.unit`). Loading never rewrites the file; the next change the agent makes saves it in the current format.
