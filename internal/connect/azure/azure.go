@@ -28,8 +28,50 @@ import (
 // Type is the connector's type name.
 const Type = "azure"
 
-// RowCap is appended to every logs query.
+// RowCap is appended to every logs query that doesn't use _grain.
 const RowCap = 200
+
+// GrainRowCap is appended instead to a logs query that uses _grain (a time
+// series: up to 240 buckets times its splits).
+const GrainRowCap = 10000
+
+// grainRE finds _grain used as a name in KQL.
+var grainRE = regexp.MustCompile(`(^|[^A-Za-z0-9_])_grain($|[^A-Za-z0-9_])`)
+
+// UsesGrain reports whether kql uses _grain (bins time by the window's
+// grain), which makes its result a time series.
+func UsesGrain(kql string) bool { return grainRE.MatchString(kql) }
+
+// Timespan is a grain as a KQL timespan literal: 1m, 5m, 1h, 1d.
+func Timespan(g time.Duration) string {
+	switch {
+	case g <= 0:
+		return "1m"
+	case g%(24*time.Hour) == 0:
+		return fmt.Sprintf("%dd", g/(24*time.Hour))
+	case g%time.Hour == 0:
+		return fmt.Sprintf("%dh", g/time.Hour)
+	case g%time.Minute == 0:
+		return fmt.Sprintf("%dm", g/time.Minute)
+	case g%time.Second == 0:
+		return fmt.Sprintf("%ds", g/time.Second)
+	}
+	return fmt.Sprintf("%dms", g/time.Millisecond)
+}
+
+// LogsKQL is the KQL azdash sends for kql over a window of grain g:
+// `let _grain = <g>;` in front (a user's own let _grain comes after, so
+// theirs wins), then the query, then a row cap: capDefault, or GrainRowCap
+// when the query uses _grain. It returns the KQL and the cap. Panes and
+// test_query both build their KQL here.
+func LogsKQL(kql string, g time.Duration, capDefault int) (string, int) {
+	kql = strings.TrimRight(strings.TrimSpace(kql), ";")
+	limit := capDefault
+	if UsesGrain(kql) {
+		limit = GrainRowCap
+	}
+	return fmt.Sprintf("let _grain = %s;\n%s\n| take %d", Timespan(g), kql, limit), limit
+}
 
 // Connector opens azure connections. With no Clients it builds the guarded
 // clients from the az login credential on the first Open.
@@ -230,8 +272,8 @@ func checkTarget(resource, workspace string) error {
 
 // Guidance is the azure paragraph of the agent's instructions.
 func (*Connector) Guidance() string {
-	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane usually charts a metrics query; a table pane usually shows a logs query.
-To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table pane.
+	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: azdash defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own) and puts let _grain = <grain>; in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
+To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table or line pane; for a query that uses _grain, test_query says whether it fits a line chart.
 Use only resource and workspace IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
 The lookup tools only read; they cannot change anything in Azure.`
 }
@@ -453,14 +495,17 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 		if err != nil {
 			return nil, err
 		}
-		kql := strings.TrimSpace(v.KQL) + fmt.Sprintf("\n| take %d", RowCap)
+		kql, limit := LogsKQL(v.KQL, w.Grain, RowCap)
 		resp, err := c.runLogs(ctx, id, kql, w.Start, w.End)
 		if err != nil {
 			return nil, az.Explain(err, id)
 		}
 		f := logsFrame(resp, time.Now())
-		if len(resp.Rows) >= RowCap {
-			f.Meta.Capped = RowCap
+		if UsesGrain(v.KQL) { // only a query that bins by _grain is a time series
+			f.Meta.Grain = w.Grain
+		}
+		if len(resp.Rows) >= limit {
+			f.Meta.Capped = limit
 		}
 		return []frame.Frame{f}, nil
 	}
@@ -541,7 +586,9 @@ func logsFrame(resp az.LogResponse, now time.Time) frame.Frame {
 				vals[r] = frame.Value(t, row[i])
 			}
 		}
-		f.Fields = append(f.Fields, frame.Field{Name: c.Name, Type: t, Values: vals})
+		fl := frame.Field{Name: c.Name, Type: t, Values: vals}
+		fl.Config.Nested = c.Type == "dynamic"
+		f.Fields = append(f.Fields, fl)
 	}
 	return f
 }

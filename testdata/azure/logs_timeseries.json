@@ -1,0 +1,20 @@
+{
+  "tables": [
+    {
+      "name": "PrimaryResult",
+      "columns": [
+        {"name": "TimeGenerated", "type": "datetime"},
+        {"name": "ResultCode", "type": "string"},
+        {"name": "count_", "type": "long"},
+        {"name": "avg_DurationMs", "type": "real"}
+      ],
+      "rows": [
+        ["2026-12-01T14:00:00Z", "200", 120, 85.5],
+        ["2026-12-01T14:00:00Z", "500", 3, 410.0],
+        ["2026-12-01T14:05:00Z", "200", 131, 90.25],
+        ["2026-12-01T14:10:00Z", "200", 118, 88.0],
+        ["2026-12-01T14:10:00Z", "500", 1, 395.0]
+      ]
+    }
+  ]
+}

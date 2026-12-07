@@ -193,7 +193,7 @@ func TestTestQueryShapeOnly(t *testing.T) {
 	if !strings.Contains(j, `"rows":50`) || !strings.Contains(j, `"capped":true`) || !strings.Contains(j, `{"name":"Url","type":"string"}`) {
 		t.Fatalf("%s", j)
 	}
-	if logs.calls[0] != "ApiManagementGatewayLogs | where ResponseCode >= 500\n| take 50" {
+	if logs.calls[0] != "let _grain = 1m;\nApiManagementGatewayLogs | where ResponseCode >= 500\n| take 50" {
 		t.Errorf("row cap: %q", logs.calls[0])
 	}
 	if sp := logs.spans[0]; sp[1].Sub(sp[0]) != time.Hour {

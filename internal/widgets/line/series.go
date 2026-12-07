@@ -127,12 +127,14 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 	}
 	s.Grain = f.Meta.Grain
 	var nums []frame.Field
+	names := map[string]bool{}
 	mode, split := inferSplit, false
 	for _, fl := range f.Fields {
 		if fl.Type != frame.Number {
 			continue
 		}
 		nums = append(nums, fl)
+		names[fl.Name] = true
 		c := widgets.Settings(fields, fl)
 		if s.Unit == "" {
 			s.Unit = c.Unit
@@ -150,7 +152,13 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 	if s.Agg == "" {
 		s.Agg = "sum"
 	}
-	if split {
+	// several value columns (KQL): one series per column, keyed and labeled
+	// by its name, or "<column> · <value>" with a split
+	multi := len(names) > 1
+	if multi {
+		split, s.ByValue = true, true
+	}
+	if split && !multi {
 		switch mode {
 		case valueSplit:
 			s.ByValue = true
@@ -167,6 +175,14 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 		raw, _ := splitLabel(fl)
 		key := "total"
 		switch {
+		case multi && strings.TrimSpace(raw) == "" && len(fl.Labels) == 0:
+			key = fl.Name
+		case multi:
+			v := raw
+			if strings.TrimSpace(v) == "" {
+				v = "None"
+			}
+			key = fl.Name + " · " + v
 		case split && s.ByValue && strings.TrimSpace(raw) == "":
 			key = "none"
 		case split && s.ByValue:
