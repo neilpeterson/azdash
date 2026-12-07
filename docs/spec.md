@@ -1,6 +1,6 @@
 # azdash specification
 
-Status: **ideation**. This is a running list of the components to specify. Each one notes what we explored in the throwaway prototype (`prototype/live`) and what is still open. The prototype will be deleted and azdash rebuilt from this spec, so anything worth keeping must be written here.
+Status: **ideation**. This is a running list of the components to specify. Each one notes what we explored in a throwaway prototype (deleted in #7) and what is still open. azdash is rebuilt from this spec, so anything worth keeping must be written here.
 
 Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** = a proposal derived from the prototype, to confirm; **Prototype-only** = scaffolding that must not be carried into the product; **Open** = needs a decision.
 
@@ -38,6 +38,9 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
      | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
      | `/` | Open the agent chat | Dashboard |
      | `enter` / `tab` / `esc` | Send / cycle example requests / stop the agent or close the chat | Chat focused |
+     | `ctrl+f` | Chat full screen / back to the side panel | Chat focused |
+     | drag | Select transcript text; release copies it | Over the chat |
+     | `ctrl+y` | Copy the last agent reply | Chat focused |
      | `u` / `U` | Undo / redo the last dashboard change (repeatable) | Dashboard |
      | `H` | Change history: pick any earlier version to go back to | Dashboard |
      | `r` | Refresh now | Always |
@@ -319,7 +322,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
       - Discovery (phase 4, read-only): `find_resources` (Resource Graph by name, type, tag), `list_metrics` (metric definitions and dimensions for a resource), `list_tables` (Log Analytics tables and columns for a resource), `test_query` (run KQL with a small row cap and return the shape).
     - Decided: the agent uses Copilot's default model for the user's account; `-model <name>` or `agent.model` in the user settings file picks another.
     - Decided: the chat panel sits on the right, about 30% of the width (40–60 columns), and the dashboard narrows beside it.
-    - Explored (prototype, not yet in the real build):
+    - Built (chat panel, #4; explored in the prototype first):
       - Fly-in: `/` narrows the dashboard at once and the panel slides in from the right edge over about 150ms (ease-out); `esc` slides it back out.
       - Full screen: `ctrl+f` (while the chat is focused) widens the panel to the whole width below the header, animated the same way, and toggles back to the side panel. The panel's top border reads `full screen · ctrl+f side panel`. Closing resets it, so `/` always opens the side panel. The dashboard isn't reflowed underneath; pixel charts are cut out where the panel covers them.
       - Copying text: azdash captures the mouse (hover, drag-zoom, clicks), so the terminal's own selection doesn't work. The chat has its own: drag over the transcript to select (highlighted, drag past the top or bottom edge to scroll), release to copy. Line markers (`▍`, tool marks, the streaming cursor) are left out, lines wrapped by the panel are joined back with a space, and real line breaks are kept. `ctrl+y` copies the last agent reply whole. A click without a drag clears the selection; the first `esc` drops a selection before it closes the chat. The panel's top border shows `✓ copied N chars` for 1.5s.
@@ -353,7 +356,7 @@ Goal: reach a working agent interface fast and get it right before adding Azure 
 | # | Phase | Outcome | Notes |
 |---|---|---|---|
 | 0 | **Foundation** | Module, packages, interfaces and CI on all three platforms. | One agent, before the parallel work starts. |
-| 1 | **Config-driven dashboard + hot reload, with the read-only guard** | `azdash <name>` opens a dashboard file; editing it by hand updates the panes live; every Azure request goes through the guard. | Prerequisite: the agent needs a config to edit. The guard lands here (moved from phase 3) because every data call goes through it and adding it later would mean reworking finished code. Ends with a parity check against `prototype/live`. |
+| 1 | **Config-driven dashboard + hot reload, with the read-only guard** | `azdash <name>` opens a dashboard file; editing it by hand updates the panes live; every Azure request goes through the guard. | Prerequisite: the agent needs a config to edit. The guard lands here (moved from phase 3) because every data call goes through it and adding it later would mean reworking finished code. Ended with a parity check against the prototype (since deleted). |
 | 2 | **Agent: chat + config edits** | A chat pane edits the dashboard ("show only 4xx and 5xx", "add a pane for this resource ID", "swap the panes"), applied at once, with the diff shown, multi-level undo and history. | **Focus: the interface.** No Azure tools; resource IDs come from the user or the existing config. Build the tools as an MCP server first. Use a real model from the start (streaming and latency shape the UX) through the provider interface, starting with the Copilot SDK provider, plus a fake provider for tests. |
 | 3 | **Agent: Azure discovery** | "Add a chart for my prod APIM" finds the resource, checks the metric exists and adds the pane. | Read-only discovery tools (Resource Graph, metric definitions, Log Analytics schemas, test KQL), added to the guard's allowlist. |
 | 4 | **Safety hardening** | Startup warning about write roles, prompt-injection review, the data opt-in setting. | Completes the read-only guarantee (component 16). The audit log lands with the guard in phase 1. |
