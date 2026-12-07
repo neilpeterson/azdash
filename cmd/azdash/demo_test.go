@@ -130,12 +130,14 @@ func TestDemoGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("%v (run go test ./cmd/azdash -update)", err)
 	}
-	if got != string(want) {
-		gl, wl := strings.Split(got, "\n"), strings.Split(string(want), "\n")
+	// A Windows checkout may have CRLF line endings.
+	want := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	if got != want {
+		gl, wl := strings.Split(got, "\n"), strings.Split(want, "\n")
 		for i := range max(len(gl), len(wl)) {
 			var g, w string
 			if i < len(gl) {
