@@ -209,6 +209,8 @@ var (
 	Ranges = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
 	Units  = []string{"count", "ms", "seconds", "percent", "ratio", "bytes", "bytes/s", "count/s"}
 	Styles = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
+	// Widths are a pane's widths as a fraction of a row; no width is 1/2.
+	Widths = []string{"1/4", "1/3", "1/2", "2/3", "3/4", "full"}
 	// Displays are a field's display settings; auto infers from the data.
 	Displays = []string{"auto", "text", "number", "time", "status", "meter"}
 	// Mappings are the built-in value mappings.
@@ -436,8 +438,8 @@ func Validate(d *Dashboard) []error {
 		if strings.TrimSpace(p.Title) == "" {
 			pe("title is required")
 		}
-		if p.Width != "" && p.Width != "full" {
-			pe("width %q: leave it out or use full", p.Width)
+		if p.Width != "" && !oneOf(p.Width, Widths) {
+			pe("width %q: use one of %s", p.Width, strings.Join(Widths, ", "))
 		}
 		if p.Style != "" && !oneOf(p.Style, Styles) {
 			pe("style %q: use one of %s", p.Style, strings.Join(Styles, ", "))

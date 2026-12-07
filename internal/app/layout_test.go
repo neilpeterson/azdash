@@ -110,5 +110,229 @@ func firstDiff(a, b string) string {
 	return ""
 }
 
-var _ = render.Rect{}
-var _ widgets.Kind
+// testKinds are the real line and table kinds plus stand-ins with the
+// sizes the spec gives stat, text and bar (text fits 5 rows, or 9 under
+// 40 columns), so these tests don't wait on those widgets.
+func testKinds(typ string) (widgets.Kind, bool) {
+	switch typ {
+	case "stat":
+		return widgets.Kind{Type: typ, MinWidth: 16, MinHeight: 7}, true
+	case "bar":
+		return widgets.Kind{Type: typ, MinWidth: 32, MinHeight: 10}, true
+	case "text":
+		return widgets.Kind{Type: typ, MinWidth: 20, MinHeight: 3, Fit: func(_ config.Pane, w int) int {
+			if w < 40 {
+				return 9
+			}
+			return 5
+		}}, true
+	case "tall": // a full-size widget taller than line
+		return widgets.Kind{Type: typ, MinWidth: 48, MinHeight: 20}, true
+	}
+	return catalog.Kind(typ)
+}
+
+func lay(panes string, dw, vh int) ([]render.Rect, int) {
+	return layoutPanes(panesOf(panes), testKinds, dw, vh)
+}
+
+// rowsOf groups pane numbers (from 1) by their row (same top edge of the
+// row band, so centered panes count with their row).
+func rowsOf(rs []render.Rect) [][]int {
+	var out [][]int
+	end := -1
+	for i, r := range rs {
+		if r.Y > end {
+			out = append(out, nil)
+		}
+		out[len(out)-1] = append(out[len(out)-1], i+1)
+		end = max(end, r.Y+r.H)
+	}
+	return out
+}
+
+func checkGaps(t *testing.T, name string, rs []render.Rect, dw int) {
+	t.Helper()
+	for _, row := range rowsOf(rs) {
+		first, last := rs[row[0]-1], rs[row[len(row)-1]-1]
+		if first.X != edgeMargin || last.X+last.W != dw-edgeMargin {
+			t.Errorf("%s: row %v doesn't span the width: %+v", name, row, rs)
+		}
+		for k := 1; k < len(row); k++ {
+			a, b := rs[row[k-1]-1], rs[row[k]-1]
+			if b.X != a.X+a.W+colGap {
+				t.Errorf("%s: gap between panes %d and %d is %d: %+v", name, row[k-1], row[k], b.X-a.X-a.W, rs)
+			}
+		}
+	}
+}
+
+// TestLayoutPacking: fractions pack left to right in file order; a row
+// closes when the next pane would overflow it and stretches to fill.
+func TestLayoutPacking(t *testing.T) {
+	for _, c := range []struct {
+		panes string
+		rows  string
+	}{
+		{"line 2/3, line 1/2", "[[1] [2]]"},
+		{"line 1/3, line 1/3, line 1/3", "[[1 2 3]]"},
+		{"line 1/3, line 2/3, line 1/2, line 1/2", "[[1 2] [3 4]]"},
+		{"line 3/4, stat 1/4, line 1/2, stat 1/4", "[[1 2] [3 4]]"},
+		{"line 1/2, line 1/3, line 1/2", "[[1 2] [3]]"},
+		{"stat 1/4, stat 1/4, stat 1/4, stat 1/4, stat 1/4", "[[1 2 3 4] [5]]"},
+		{"line 1/3, line full, line 1/3", "[[1] [2] [3]]"},
+		{"line, line 1/2", "[[1 2]]"},
+	} {
+		rs, _ := lay(c.panes, 200, 60)
+		if got := fmt.Sprint(rowsOf(rs)); got != c.rows {
+			t.Errorf("%s: rows %s, want %s", c.panes, got, c.rows)
+		}
+		checkGaps(t, c.panes, rs, 200)
+	}
+	// stretching is in proportion: 2/3 + 1/2 closes after the 2/3, which
+	// spans the row; 1/2 + 1/3 split the row 3:2
+	rs, _ := lay("line 2/3, line 1/2", 200, 60)
+	if rs[0].W != 198 || rs[1].W != 198 {
+		t.Errorf("2/3 then 1/2: %+v", rs)
+	}
+	rs, _ = lay("line 1/2, line 1/3, line 1/2", 200, 60)
+	if avail := 198 - colGap; rs[0].W != avail*3/5 || rs[1].W != avail-avail*3/5 {
+		t.Errorf("1/2 + 1/3 stretched: %+v", rs)
+	}
+}
+
+// TestLayoutGaps: the gap holds between every pane in rows of 3 and 4, at
+// every width, chat open or closed.
+func TestLayoutGaps(t *testing.T) {
+	for _, w := range []int{100, 140, 200} {
+		for _, dw := range []int{w, w - chatWidth(w)} {
+			for _, p := range []string{
+				"line 1/3, line 1/3, line 1/3",
+				"stat 1/4, stat 1/4, stat 1/4, stat 1/4",
+				"stat 1/4, line 1/2, stat 1/4",
+				"text 1/3, stat 1/3, bar 1/3",
+			} {
+				rs, _ := lay(p, dw, 40)
+				checkGaps(t, fmt.Sprintf("%s at %d", p, dw), rs, dw)
+			}
+		}
+	}
+	rs, _ := lay("stat 1/4, stat 1/4, stat 1/4, stat 1/4", 200, 40)
+	if len(rowsOf(rs)) != 1 {
+		t.Errorf("four quarters at 200: %+v", rs)
+	}
+}
+
+// TestLayoutWidening: a pane widens a step at a time until it reaches its
+// widget's MinWidth.
+func TestLayoutWidening(t *testing.T) {
+	// 1/3 line panes at 100 columns become halves
+	rs, _ := lay("line 1/3, line 1/3, line 1/3", 100, 40)
+	if got := fmt.Sprint(rowsOf(rs)); got != "[[1 2] [3]]" || rs[0].W < 48 {
+		t.Errorf("1/3 lines at 100: %s %+v", got, rs)
+	}
+	// 1/4 stat tiles stay side by side at 100
+	rs, _ = lay("stat 1/4, stat 1/4, stat 1/4, stat 1/4", 100, 40)
+	if got := fmt.Sprint(rowsOf(rs)); got != "[[1 2 3 4]]" || rs[0].W < 16 {
+		t.Errorf("1/4 stats at 100: %s %+v", got, rs)
+	}
+	// at 60 columns (100 with the chat open) line panes go full width and
+	// stat tiles widen to thirds
+	rs, _ = lay("line 1/3, line 1/2, line 2/3, line 3/4", 60, 40)
+	if got := fmt.Sprint(rowsOf(rs)); got != "[[1] [2] [3] [4]]" {
+		t.Errorf("lines at 60: %s %+v", got, rs)
+	}
+	for _, r := range rs {
+		if r.W != 58 {
+			t.Errorf("line at 60 not full width: %+v", rs)
+		}
+	}
+	rs, _ = lay("stat 1/4, stat 1/4, stat 1/4, stat 1/4", 60, 40)
+	if got := fmt.Sprint(rowsOf(rs)); got != "[[1 2 3] [4]]" || rs[0].W < 16 {
+		t.Errorf("stats at 60: %s %+v", got, rs)
+	}
+	// halves pair down to 100 columns and go one per row below, as before
+	for dw, want := range map[int]string{100: "[[1 2]]", 99: "[[1] [2]]"} {
+		if rs, _ := lay("table, line", dw, 40); fmt.Sprint(rowsOf(rs)) != want {
+			t.Errorf("halves at %d: %+v", dw, rs)
+		}
+	}
+	// a widget that can't reach its minimum even at full width is full
+	if rs, _ := lay("line 1/4", 40, 40); rs[0].W != 38 {
+		t.Errorf("line at 40: %+v", rs)
+	}
+}
+
+// TestLayoutHeights: compact rows keep their own height, mixed rows center
+// the shorter widget, and shared rows scroll by their largest MinHeight.
+func TestLayoutHeights(t *testing.T) {
+	// a row of stats is 7 tall and doesn't share; the line row takes the rest
+	rs, total := lay("stat 1/4, stat 1/4, stat 1/4, stat 1/4, line full", 200, 40)
+	if rs[0].H != 7 || rs[3].H != 7 || rs[4].Y != 8 || rs[4].H != 32 || total != 40 {
+		t.Errorf("stat row: total %d %+v", total, rs)
+	}
+	// a text pane takes its fitted height at its width; the row takes the
+	// largest, and the shorter one is centered
+	rs, _ = lay("text 1/2, text 1/4, stat 1/4, line full", 140, 40)
+	if rs[1].W >= 40 || rs[1].H != 9 || rs[0].H != 5 || rs[0].Y != 2 || rs[2].H != 7 || rs[2].Y != 1 {
+		t.Errorf("text row: %+v", rs)
+	}
+	if rs[3].Y != 10 || rs[3].H != 30 {
+		t.Errorf("line under the text row: %+v", rs[3])
+	}
+	// a compact row of bars is 10 tall
+	if rs, _ := lay("bar 1/2, bar 1/2, line full", 200, 40); rs[0].H != 10 || rs[2].Y != 11 {
+		t.Errorf("bar row: %+v", rs)
+	}
+	// a stat beside a line shares the screen and is centered at 7 rows
+	rs, _ = lay("line 1/2, stat 1/4, stat 1/4", 200, 40)
+	if rs[0].H != 40 || rs[1].H != 7 || rs[1].Y != (40-7)/2 || rs[2] != (render.Rect{X: rs[2].X, Y: rs[1].Y, W: rs[2].W, H: 7}) {
+		t.Errorf("mixed row: %+v", rs)
+	}
+	// a stat with height: keeps it, and so does its row
+	rs, _ = lay("stat 1/2 h12, stat 1/2, line full", 200, 40)
+	if rs[0].H != 12 || rs[1].H != 7 || rs[1].Y != 2 || rs[2].Y != 13 {
+		t.Errorf("stat with height: %+v", rs)
+	}
+	// shared rows scroll when the share falls below a row's largest
+	// MinHeight, here 20, and keep that height
+	rs, total = lay("tall full, line full", 200, 30)
+	if rs[0].H != 20 || rs[1].H != 16 || total != 20+1+16 {
+		t.Errorf("scroll by MinHeight: total %d %+v", total, rs)
+	}
+	rs, total = lay("tall full, line full", 200, 60)
+	if rs[0].H+rs[1].H+rowGap != 60 || total != 60 {
+		t.Errorf("no scroll when it fits: total %d %+v", total, rs)
+	}
+	// compact rows don't count toward the scroll: they keep their height
+	rs, total = lay("stat full, line full, line full", 100, 30)
+	if rs[0].H != 7 || rs[1].H != 16 || total != 7+1+16+1+16 {
+		t.Errorf("stat then scrolling lines: total %d %+v", total, rs)
+	}
+}
+
+// TestLayoutFractionalGolden: mixed widths at 100, 140 and 200 columns,
+// chat open and closed.
+func TestLayoutFractionalGolden(t *testing.T) {
+	var b strings.Builder
+	for _, f := range []struct{ name, panes string }{
+		{"thirds", "line 1/3, line 1/3, line 1/3, table full"},
+		{"stats", "stat 1/4, stat 1/4, stat 1/4, stat 1/4, line 2/3, line 1/3, table full"},
+		{"mixed", "text 1/3, stat 1/3, stat 1/3, line 3/4, bar 1/4, line 2/3, line 1/2"},
+	} {
+		for _, w := range []int{100, 140, 200} {
+			for _, chat := range []bool{false, true} {
+				dw := w
+				if chat {
+					dw -= chatWidth(w)
+				}
+				rects, total := lay(f.panes, dw, 48)
+				fmt.Fprintf(&b, "%s %dx50 chat=%v dw=%d total=%d\n", f.name, w, chat, dw, total)
+				for _, r := range rects {
+					fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
+				}
+			}
+		}
+	}
+	golden(t, "layout_fractional.txt", b.String())
+}
