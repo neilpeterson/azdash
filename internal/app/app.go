@@ -58,6 +58,7 @@ type Model struct {
 	drag              dragState
 	hover             float64
 	noInspect         bool
+	noHints           bool // header shows only "? commands" (toggled with .)
 	help              helpState
 
 	styleMode int // 0 = as configured, 1 = mixed, 2+ = chart.Names[mode-2] everywhere

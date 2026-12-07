@@ -9,6 +9,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 1. **Navigation**
    - Explored: time-range presets `1h 4h 1d 7d 30d` (4h by default) via `1-5` and `←→`, `r` refresh, `q` quit.
    - Explored: key hints moved from a footer into the header, showing only `? commands` plus hints that apply right now (`y/n` for a pending change, `esc` when zoomed or full screen, `u` after a change, `↑↓` when the view scrolls); hints are clipped so they never run into the status or range tabs.
+   - Decided (#15): `.` hides the header's key hints, leaving only `? commands`, and shows them again. The chat and the history list keep their own hints while they have focus. It lasts for the session (not saved, no YAML key) and starts with the hints shown. The `?` fly-out lists it in the app group as `. key hints on / off`.
    - Explored: a command fly-out (`?`) that slides in from the right and lists every key by group (time, move, panes, inspect, agent, colors, app); `?` or `esc` closes it.
    - Explored: vertical scrolling (`↑↓`/`j k`, mouse wheel, `pgup`/`pgdn`, `g`/`G`) with a scrollbar on the right edge.
    - Explored: pane selection (click, or `[ ]`) with the border lit in the pane's theme color; the view scrolls to keep the selection on screen. Every pane type is part of the cycle; the log table comes after the charts.
@@ -40,6 +41,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
      | `H` | Change history: pick any earlier version to go back to | Dashboard |
      | `r` | Refresh now | Always |
      | `?` | Command fly-out | Always |
+     | `.` | Key hints in the header on / off | Dashboard |
      | `q`, `ctrl+c` | Quit | `ctrl+c` always; `q` when the chat isn't focused |
    - Notes on the key map: `tab` means "next range" on the dashboard and "next example" in the chat (fine, since focus decides); `space` pages; `h`/`l` change the range rather than move left/right.
    - Open: switching dashboards, a command palette with search, pane-number shortcuts.

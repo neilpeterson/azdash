@@ -112,6 +112,8 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.toggleDisco()
 	case "i":
 		m.noInspect = !m.noInspect
+	case ".":
+		m.noHints = !m.noHints
 	case "s":
 		m.cycleStyle()
 	case "[":
