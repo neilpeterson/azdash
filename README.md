@@ -87,10 +87,10 @@ panes:
 
 ### `table`
 
-Rows of one query, sortable with `o`/`O` or a header click, scrolling when selected. Status codes are colored by class and durations draw as gradient meters.
+Rows of one query, sortable with `o`/`O` or a header click, scrolling when selected. Status codes are colored by class and durations draw as gradient meters; field settings format any column by unit (`3.4 MB`, `99.52%`), draw it as a meter on a fixed or fitted scale, and color values at warning or critical thresholds.
 
 - **Data**: one frame, such as a `logs` query; a summarized one (`summarize … by`) works too.
-- **Options**: none yet. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`) and colors (`mapping: http-status`).
+- **Options**: none. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`), its `unit` and `decimals`, a meter's `min` and `max`, `thresholds`, and status colors (`mapping: http-status`).
 
 ```yaml
 name: table-example
@@ -99,13 +99,14 @@ panes:
     type: table
     fields:
       overrides:
-        - { match: p95_ms, display: meter }
+        - { match: p95_ms, unit: ms, display: meter, thresholds: { warn: 500, critical: 1000 } }
+        - { match: failed, unit: ratio, decimals: 2 }
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
         AppRequests
-        | summarize requests = count(), p95_ms = percentile(DurationMs, 95) by OperationName
+        | summarize requests = count(), failed = countif(not(Success)) * 1.0 / count(), p95_ms = percentile(DurationMs, 95) by OperationName
         | sort by p95_ms desc
 ```
 
