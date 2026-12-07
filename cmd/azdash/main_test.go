@@ -74,6 +74,7 @@ func TestNewFrom(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) // a Windows checkout may be CRLF
 		if !strings.Contains(string(b), "\nname: "+name+"\n") || strings.Contains(string(b), "examples/"+s.File) {
 			t.Errorf("%s: the starter file keeps the sample's name or path:\n%s", s.Name, b)
 		}
@@ -93,7 +94,7 @@ func TestNewFrom(t *testing.T) {
 		t.Errorf("no name: %d", code)
 	}
 	// a CRLF checkout (Windows) keeps its line endings
-	crlf := examples.Named{Name: "edge", File: "sample.yaml", YAML: bytes.ReplaceAll(examples.Sample, []byte("\n"), []byte("\r\n"))}
+	crlf := examples.Named{Name: "edge", File: "sample.yaml", YAML: bytes.ReplaceAll(bytes.ReplaceAll(examples.Sample, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))}
 	if code := newDashboard("crlf", crlf, &out, &errb); code != 0 {
 		t.Fatal(errb.String())
 	}
