@@ -82,8 +82,8 @@ Unknown keys are errors, here and everywhere in the file.
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
 | `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
-| `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, 3 for `text`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16; a row of `text` panes fits its content instead. |
+| `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -177,6 +177,45 @@ panes:
 
 A pane's title shows the resource's, component's or workspace's name (the first 8 characters of a Workspace ID). An empty workspace query says `no rows for this range`; an empty resource query also asks whether diagnostic logging is on for it.
 
+## Layout
+
+Panes fill rows left to right, in the order they appear in the file. A row closes when the next pane wouldn't fit, and a row that isn't full stretches its panes to fill it. `full` always has a row of its own. For example, `2/3` followed by `1/2` puts each pane in its own row, and the `2/3` pane stretches to full width.
+
+```yaml
+name: layout
+panes:
+  - title: requests          # three in a row: three 1/3 panes
+    type: line
+    width: 1/3
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: Requests}
+  - title: failures
+    type: line
+    width: 1/3
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: Http5xx}
+  - title: response time
+    type: line
+    width: 1/3
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: HttpResponseTime, aggregation: avg}
+  - title: cpu               # a wide chart beside a narrow one
+    type: line
+    width: 2/3
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>, metric: CpuPercentage, aggregation: avg}
+  - title: memory
+    type: line
+    width: 1/3
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>, metric: MemoryPercentage, aggregation: avg}
+  - title: recent requests
+    type: table
+    width: full
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      kql: AppServiceHTTPLogs | project TimeGenerated, CsUriStem, ScStatus, TimeTaken | sort by TimeGenerated desc
+```
+
+On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
+
+Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
 ### Line charts from KQL
 
 A `line` pane can chart a `logs` query that bins time by `_grain`:

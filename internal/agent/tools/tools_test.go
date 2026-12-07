@@ -220,6 +220,30 @@ func TestPaneSchema(t *testing.T) {
 	}
 }
 
+// TestThreeInARow: "three in a row" is three consecutive 1/3 panes, and
+// the schema says how widths pack.
+func TestThreeInARow(t *testing.T) {
+	e, m, _ := setup(t)
+	s := string(m["add_pane"].Schema)
+	for _, want := range []string{`"1/4"`, `"1/3"`, `"2/3"`, `"3/4"`, "pack left to right in file order", "three consecutive 1/3 panes"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("pane schema lacks %s", want)
+		}
+	}
+	for i, title := range []string{"one", "two", "three"} {
+		args := `{"pane":{"title":"` + title + `","type":"line","width":"1/3","query":{"kind":"metrics","resource":"` + res + `","metric":"Requests"}},"position":` + string(rune('1'+i)) + `}`
+		if _, err := call(t, m, "add_pane", args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := load(t, e)
+	for i, title := range []string{"one", "two", "three"} {
+		if p := d.Panes[i]; p.Title != title || p.Width != "1/3" {
+			t.Errorf("pane %d: %q width %q", i, p.Title, p.Width)
+		}
+	}
+}
+
 // TestOldFormSaved: an old-format file isn't rewritten by loading; the next
 // agent change saves the new form.
 func TestOldFormSaved(t *testing.T) {

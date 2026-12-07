@@ -262,7 +262,7 @@ func paneSchema(old bool) obj {
 	props := obj{
 		"title":   obj{"type": "string", "minLength": 1},
 		"type":    enum(types),
-		"width":   obj{"enum": []string{"full"}, "description": "full gives the pane its own row."},
+		"width":   obj{"enum": config.Widths, "description": "The pane's share of a row; default 1/2. Panes pack left to right in file order: a row closes when the next pane would overflow it, and a row that isn't full stretches its panes to fill it. full is a row of its own. Three in a row is three consecutive 1/3 panes; narrow screens widen panes that would be too small."},
 		"height":  obj{"type": "integer", "minimum": minH, "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen."},
 		"style":   enum(config.Styles),
 		"theme":   enum(config.Themes),

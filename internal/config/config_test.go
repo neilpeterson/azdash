@@ -71,12 +71,32 @@ func TestErrors(t *testing.T) {
 		"bad options":       {"name: x\npanes:\n- {title: a, type: line, options: {stacked: true}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "stacked"},
 		"bad display":       {"name: x\npanes:\n- {title: a, type: line, fields: {defaults: {display: pie}}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "display"},
 		"no match":          {"name: x\npanes:\n- {title: a, type: line, fields: {overrides: [{unit: ms}]}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "match is required"},
+		"bad width":         {"name: x\npanes:\n- {title: a, type: table, width: 1/5, query: {kind: logs, resource: " + res + ", kql: T}}\n", `width "1/5": use one of 1/4, 1/3, 1/2, 2/3, 3/4, full`},
 		"bad mapping":       {"name: x\npanes:\n- {title: a, type: line, fields: {overrides: [{match: M, mapping: colors}]}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "mapping"},
 	}
 	for name, c := range cases {
 		_, err := config.Parse([]byte(c[0]))
 		if err == nil || !strings.Contains(err.Error(), c[1]) {
 			t.Errorf("%s: want an error naming %q, got %v", name, c[1], err)
+		}
+	}
+}
+
+// TestWidths: every width a pane may take loads, and round-trips.
+func TestWidths(t *testing.T) {
+	const res = "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"
+	for _, w := range append([]string{""}, config.Widths...) {
+		y := "name: x\npanes:\n- {title: a, type: table, query: {kind: logs, resource: " + res + ", kql: T}"
+		if w != "" {
+			y += ", width: " + w
+		}
+		d, err := config.Parse([]byte(y + "}\n"))
+		if err != nil {
+			t.Fatalf("width %q: %v", w, err)
+		}
+		b, _ := config.Marshal(d)
+		if d2, err := config.Parse(b); err != nil || d2.Panes[0].Width != w {
+			t.Errorf("width %q round trip: %v %q", w, err, b)
 		}
 	}
 }
