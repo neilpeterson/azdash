@@ -240,7 +240,7 @@ func TestFieldSettings(t *testing.T) {
 }
 
 // TestSeveralQueries: every series from every query is drawn, labeled
-// with its field name, cut to the shortest.
+// with its field name, padded onto one grid (not cut to the shortest).
 func TestSeveralQueries(t *testing.T) {
 	w := data.PresetWindow("1h", now)
 	a := frames(w, map[string][]float64{"x": {5, 6, 7}}, "")
@@ -249,7 +249,7 @@ func TestSeveralQueries(t *testing.T) {
 	p := New(config.Pane{Title: "both", Type: "line"})
 	p.SetData(w, append(a, b...), nil)
 	s, _, _ := p.series(widgets.DrawContext{Window: w})
-	if s.N() != 2 || len(s.Dims) != 2 || s.Labels["1:total"] != "Requests" || s.Labels["2:total"] != "Errors" {
+	if s.N() != 3 || len(s.Dims) != 2 || s.Labels["1:total"] != "Requests" || s.Labels["2:total"] != "Errors" || s.Dims["2:total"][2] != 0 {
 		t.Fatalf("%+v", s)
 	}
 	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1, Desc: []connect.Description{{Name: "apim", Caption: "Requests (sum)"}, {Name: "apim", Caption: "Errors (sum)"}}})
