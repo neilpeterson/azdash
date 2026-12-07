@@ -19,12 +19,13 @@ import (
 	"github.com/neilpeterson/azdash/internal/widgets"
 	"github.com/neilpeterson/azdash/internal/widgets/line"
 	"github.com/neilpeterson/azdash/internal/widgets/table"
+	"github.com/neilpeterson/azdash/internal/widgets/text"
 )
 
 // Kinds are the kinds of widget, in the order the agent and errors list
 // them.
 func Kinds() []widgets.Kind {
-	return []widgets.Kind{line.Kind, table.Kind}
+	return []widgets.Kind{line.Kind, table.Kind, text.Kind}
 }
 
 // Connectors are the kinds of data source.
@@ -83,7 +84,7 @@ func (Catalog) MinHeight(typ string) int {
 
 // CheckPane checks a pane has a query when its widget reads one (and none
 // when it doesn't), and that its options decode, strictly, into its kind's
-// options.
+// options (and pass the options' own Check, when they have one).
 func (Catalog) CheckPane(p config.Pane) error {
 	k, ok := Kind(p.Type)
 	if !ok {
@@ -95,17 +96,22 @@ func (Catalog) CheckPane(p config.Pane) error {
 	case !k.Data && n > 0:
 		return fmt.Errorf("a %s pane has no query", k.Type)
 	}
-	if len(p.Options) == 0 {
-		return nil
+	opts := k.Options()
+	if len(p.Options) > 0 {
+		b, err := json.Marshal(p.Options)
+		if err != nil {
+			return err
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(opts); err != nil {
+			return fmt.Errorf("options: %s", strings.TrimPrefix(err.Error(), "json: "))
+		}
 	}
-	b, err := json.Marshal(p.Options)
-	if err != nil {
-		return err
-	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(k.Options()); err != nil {
-		return fmt.Errorf("options: %s", strings.TrimPrefix(err.Error(), "json: "))
+	if c, ok := opts.(interface{ Check() error }); ok {
+		if err := c.Check(); err != nil {
+			return fmt.Errorf("options: %w", err)
+		}
 	}
 	return nil
 }

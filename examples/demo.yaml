@@ -104,3 +104,24 @@ panes:
         AzureDiagnostics
         | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio, clientIp_s
         | take 30
+
+  # ---------- text ----------
+  - title: on call
+    type: text
+    width: full
+    options:
+      content: "# Edge · production"
+
+  - title: runbook
+    type: text
+    width: full
+    options:
+      content: |
+        ## When 5xx climbs
+        1. Check **requests by status** and the `apim requests` table for the failing API.
+        2. Compare *edge traffic*: a drop alongside 5xx points at the origin, not the edge.
+           - Purge the cache only if `edge cache` hit ratio is falling.
+        > Page the API team after 15 minutes of 5xx above 1%.
+
+        ---
+        Runbook: [edge runbook](https://wiki.example/runbooks/edge) · escalation in `#edge-oncall`

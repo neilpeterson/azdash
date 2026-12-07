@@ -73,6 +73,36 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "text"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 3
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content": {
+                      "description": "Markdown: #, ##, ### headings; paragraphs; **bold**, *italic*, `code`; -, * and 1. lists (one level of nesting); > quotes; --- rules; [text](https://…) links. Anything else shows as written.",
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
           }
         ],
         "properties": {
@@ -253,7 +283,7 @@
           },
           "height": {
             "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen.",
-            "minimum": 16,
+            "minimum": 3,
             "type": "integer"
           },
           "metric": {
@@ -449,7 +479,8 @@
           "type": {
             "enum": [
               "line",
-              "table"
+              "table",
+              "text"
             ]
           },
           "width": {
