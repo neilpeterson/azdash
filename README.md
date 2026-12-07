@@ -77,6 +77,6 @@ go run ./cmd/azdash new mydash
 go run ./cmd/azdash mydash
 ```
 
-Keep files with real resource IDs out of git; for one in the repo folder, add it to `.git/info/exclude`.
+Dashboard files hold real resource IDs, so `.gitignore` keeps every `*.yaml` and `*.yml` out of git except the placeholder sample and GitHub's own config.
 
 Pixel charts need a terminal with Kitty graphics (Ghostty, Kitty, WezTerm); elsewhere they fall back to block characters.
