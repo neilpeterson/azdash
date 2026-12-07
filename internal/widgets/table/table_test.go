@@ -220,3 +220,244 @@ func TestKindOf(t *testing.T) {
 		t.Error("field overrides reach the columns")
 	}
 }
+
+func fp(v float64) *float64 { return &v }
+func ip(v int) *int         { return &v }
+
+// TestCellUnits: number and meter cells format by unit and decimals
+// (ratio included); numeric strings are formatted, others shown as is; a
+// unit on a text or status column is ignored.
+func TestCellUnits(t *testing.T) {
+	col := func(fc config.FieldConfig) Column { return Column{Name: "v", Type: frame.Number, Settings: fc} }
+	cases := []struct {
+		v    any
+		fc   config.FieldConfig
+		k    ColKind
+		want string
+	}{
+		{3.4 * 1024 * 1024, config.FieldConfig{Unit: "bytes"}, Number, "3.4 MB"},
+		{99.52, config.FieldConfig{Unit: "percent", Decimals: ip(2)}, Number, "99.52%"},
+		{0.9952, config.FieldConfig{Unit: "ratio", Decimals: ip(2)}, Number, "99.52%"},
+		{0.25, config.FieldConfig{Unit: "ratio"}, Duration, "25%"},
+		{1200.0, config.FieldConfig{Unit: "ms"}, Duration, "1.2 s"},
+		{182.0, config.FieldConfig{Unit: "ms"}, Number, "182 ms"},
+		{1.5, config.FieldConfig{Unit: "seconds"}, Number, "1.5 s"},
+		{2048.0, config.FieldConfig{Unit: "bytes/s"}, Number, "2 KB/s"},
+		{12.0, config.FieldConfig{Unit: "count/s"}, Number, "12/s"},
+		{12345.0, config.FieldConfig{Unit: "count"}, Number, "12.3k"},
+		{7.0, config.FieldConfig{Decimals: ip(2)}, Number, "7.00"},
+		{7.25, config.FieldConfig{Decimals: ip(0)}, Number, "7"},
+		{"2048", config.FieldConfig{Unit: "bytes"}, Number, "2 KB"},
+		{" 0.5 ", config.FieldConfig{Unit: "ratio"}, Number, "50%"},
+		{"n/a", config.FieldConfig{Unit: "bytes"}, Number, "n/a"},
+		{nil, config.FieldConfig{Unit: "bytes"}, Number, ""},
+		{"2048", config.FieldConfig{Unit: "bytes"}, Text, "2048"},
+		{404.0, config.FieldConfig{Unit: "bytes"}, Status, "404"},
+		// no unit or decimals: as before
+		{12345.0, config.FieldConfig{}, Number, "12345"},
+		{2.25, config.FieldConfig{Thresholds: &config.Thresholds{Warn: fp(1)}}, Number, "2.2"},
+	}
+	for _, c := range cases {
+		if got := CellFor(c.v, col(c.fc), c.k, false); got != c.want {
+			t.Errorf("%v %+v kind %d: %q, want %q", c.v, c.fc, c.k, got, c.want)
+		}
+	}
+}
+
+// rowCells finds the row whose text contains key and returns its cells.
+func rowCells(t *testing.T, c *render.Canvas, key string) []render.Cell {
+	t.Helper()
+	lines := strings.Split(c.Plain(), "\n")
+	for y, l := range lines {
+		if strings.Contains(l, key) {
+			return c.Cells[y*c.W : (y+1)*c.W]
+		}
+	}
+	t.Fatalf("no row with %q\n%s", key, c.Plain())
+	return nil
+}
+
+// colorOf is the color of the first rune of s in row (cells are runes).
+func colorOf(t *testing.T, row []render.Cell, s string) render.RGB {
+	t.Helper()
+	rs := []rune(s)
+	for i := range row {
+		if i+len(rs) <= len(row) {
+			ok := true
+			for j, r := range rs {
+				if row[i+j].Ch != r {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				return row[i].FG
+			}
+		}
+	}
+	t.Fatalf("%q not in row", s)
+	return render.RGB{}
+}
+
+// meterCells are the 12 meter cells after the value s in row.
+func meterCells(t *testing.T, row []render.Cell, s string) []render.Cell {
+	t.Helper()
+	rs := []rune(s)
+	for i := range row {
+		if i+len(rs) <= len(row) && string(runesOf(row[i:i+len(rs)])) == s {
+			st := i + len(rs) + 1
+			return row[st : st+meterW]
+		}
+	}
+	t.Fatalf("%q not in row", s)
+	return nil
+}
+
+func runesOf(cs []render.Cell) []rune {
+	var r []rune
+	for _, c := range cs {
+		r = append(r, c.Ch)
+	}
+	return r
+}
+
+// thresholdTable is a table of a name, a load number and a latency meter,
+// with thresholds on both.
+func thresholdTable(fields *config.Fields) (*render.Canvas, theme.Theme) {
+	p := New(config.Pane{Title: "t", Type: "table", Fields: fields})
+	w := data.PresetWindow("1h", time.Now())
+	tb := Table{Cols: []Column{{Name: "host_s", Type: frame.String}, {Name: "load", Type: frame.Number}, {Name: "latency", Type: frame.Number}}}
+	for i, v := range []float64{10, 75, 95} {
+		tb.Rows = append(tb.Rows, []any{[]string{"alpha", "bravo", "charlie"}[i], v, v * 10})
+	}
+	p.SetData(w, frames(tb), nil)
+	c := render.NewCanvas(100, 16)
+	th := theme.Default
+	p.Draw(c, render.Rect{W: 100, H: 16}, widgets.DrawContext{Window: w, Theme: th, Hover: -1, Hotkey: 1, Desc: desc})
+	return c, th
+}
+
+// TestThresholds: values and meters at warn or critical take the theme's
+// Warn and Crit colors; ok keeps the normal color and the gradient; the row
+// itself is never tinted.
+func TestThresholds(t *testing.T) {
+	th := &config.Thresholds{Warn: fp(70), Critical: fp(90)}
+	lat := &config.Thresholds{Warn: fp(700), Critical: fp(900)}
+	c, tm := thresholdTable(&config.Fields{Overrides: []config.FieldOverride{
+		{Match: "load", FieldConfig: config.FieldConfig{Thresholds: th}},
+		{Match: "latency", FieldConfig: config.FieldConfig{Display: "meter", Unit: "ms", Thresholds: lat}},
+	}})
+	for _, tc := range []struct {
+		host, load, lat string
+		want            render.RGB
+		level           bool
+	}{
+		{"alpha", "10", "100 ms", render.Title, false},
+		{"bravo", "75", "750 ms", tm.Warn, true},
+		{"charlie", "95", "950 ms", tm.Crit, true},
+	} {
+		row := rowCells(t, c, tc.host)
+		if got := colorOf(t, row, tc.load); got != tc.want {
+			t.Errorf("%s load %s: %v, want %v", tc.host, tc.load, got, tc.want)
+		}
+		if got := colorOf(t, row, tc.lat); got != tc.want {
+			t.Errorf("%s latency %s: %v, want %v", tc.host, tc.lat, got, tc.want)
+		}
+		if got := colorOf(t, row, tc.host); got != render.Text {
+			t.Errorf("%s: the row's text is tinted %v", tc.host, got)
+		}
+		m := meterCells(t, row, tc.lat)
+		if tc.level {
+			for _, mc := range m {
+				if mc.Ch != '·' && mc.FG != tc.want {
+					t.Errorf("%s: meter cell %q is %v, want flat %v", tc.host, mc.Ch, mc.FG, tc.want)
+				}
+			}
+		} else if m[0].FG != tm.G.At(0) {
+			t.Errorf("%s: an ok meter keeps its gradient: %v", tc.host, m[0].FG)
+		}
+	}
+	// good: high reverses: low values are the bad ones
+	c, tm = thresholdTable(&config.Fields{Overrides: []config.FieldOverride{
+		{Match: "load", FieldConfig: config.FieldConfig{Thresholds: &config.Thresholds{Good: "high", Warn: fp(80), Critical: fp(20)}}}}})
+	if got := colorOf(t, rowCells(t, c, "alpha"), "10"); got != tm.Crit {
+		t.Errorf("good high, 10 under critical 20: %v", got)
+	}
+	if got := colorOf(t, rowCells(t, c, "bravo"), "75"); got != tm.Warn {
+		t.Errorf("good high, 75 under warn 80: %v", got)
+	}
+	if got := colorOf(t, rowCells(t, c, "charlie"), "95"); got != render.Title {
+		t.Errorf("good high, 95 is ok: %v", got)
+	}
+	// thresholds on a time or text column are ignored
+	c, _ = thresholdTable(&config.Fields{Overrides: []config.FieldOverride{
+		{Match: "host_s", FieldConfig: config.FieldConfig{Unit: "bytes", Thresholds: th}}}})
+	if got := colorOf(t, rowCells(t, c, "charlie"), "charlie"); got != render.Text {
+		t.Errorf("text column: %v", got)
+	}
+}
+
+// TestMeterScale: a meter scales from min (default 0) to max (default the
+// largest value loaded); values at or below min draw an empty track; each
+// meter column scales on its own.
+func TestMeterScale(t *testing.T) {
+	fill := func(m []render.Cell) int {
+		n := 0
+		for _, c := range m {
+			if c.Ch == '█' {
+				n++
+			}
+		}
+		return n
+	}
+	meter := func(fc config.FieldConfig) map[string]int {
+		c, _ := thresholdTable(&config.Fields{Overrides: []config.FieldOverride{
+			{Match: "load", FieldConfig: fc},
+			{Match: "latency", FieldConfig: config.FieldConfig{Display: "meter"}},
+		}})
+		out := map[string]int{}
+		for _, h := range []struct{ host, v string }{{"alpha", "10"}, {"bravo", "75"}, {"charlie", "95"}} {
+			out[h.host] = fill(meterCells(t, rowCells(t, c, h.host), h.v))
+		}
+		if got := fill(meterCells(t, rowCells(t, c, "charlie"), "950")); got != meterW {
+			t.Errorf("latency scales on its own: %d", got)
+		}
+		return out
+	}
+	// default: 0 to the largest value loaded (95)
+	if m := meter(config.FieldConfig{Display: "meter"}); m["charlie"] != meterW || m["alpha"] != 1 {
+		t.Errorf("default scale: %v", m)
+	}
+	// max 190: the largest fills half
+	if m := meter(config.FieldConfig{Display: "meter", Max: fp(190)}); m["charlie"] != 6 {
+		t.Errorf("max 190: %v", m)
+	}
+	// min 75 to the largest: 10 and 75 are empty tracks
+	if m := meter(config.FieldConfig{Display: "meter", Min: fp(75)}); m["alpha"] != 0 || m["bravo"] != 0 || m["charlie"] != meterW {
+		t.Errorf("min 75: %v", m)
+	}
+	c, _ := thresholdTable(&config.Fields{Overrides: []config.FieldOverride{{Match: "load", FieldConfig: config.FieldConfig{Display: "meter", Min: fp(75)}}}})
+	for _, mc := range meterCells(t, rowCells(t, c, "bravo"), "75") {
+		if mc.Ch != '·' {
+			t.Fatalf("at min: an empty track, got %q", runesOf(meterCells(t, rowCells(t, c, "bravo"), "75")))
+		}
+	}
+}
+
+// TestNarrow: columns that don't fit are left out, and a text column is cut
+// to the room left, so no cell draws past the right border.
+func TestNarrow(t *testing.T) {
+	p, w := fake(10)
+	p.spec.Fields = &config.Fields{Overrides: []config.FieldOverride{{Match: "DurationMs", FieldConfig: config.FieldConfig{Unit: "ms"}}}}
+	for _, W := range []int{48, 60, 70, 90} {
+		out := draw(p, w, W, 16)
+		for i, l := range strings.Split(out, "\n") {
+			if r := []rune(l); len(r) > 0 && i > 0 && i < 15 && r[len(r)-1] != '│' && r[len(r)-1] != '┃' {
+				t.Errorf("width %d, line %d runs past the border: %q", W, i, l)
+			}
+			if rs := []rune(l); len(rs) > 2 && strings.ContainsAny(string(rs[len(rs)-2]), "0123456789abcdefghijklmnopqrstuvwxyz/█·") {
+				t.Errorf("width %d, line %d touches the border: %q", W, i, l)
+			}
+		}
+	}
+}

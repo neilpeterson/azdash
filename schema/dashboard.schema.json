@@ -78,6 +78,54 @@
             "if": {
               "properties": {
                 "type": {
+                  "const": "stat"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 7
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "delta": {
+                      "description": "previous (the default) shows the change from the previous window of the same length; none hides it.",
+                      "enum": [
+                        "previous",
+                        "none"
+                      ]
+                    },
+                    "field": {
+                      "description": "Show only this number field (or split value); default every one, as a row of tiles.",
+                      "type": "string"
+                    },
+                    "reduce": {
+                      "description": "How a series becomes one value: auto (the default) totals sum and count aggregations and takes the last bucket otherwise.",
+                      "enum": [
+                        "auto",
+                        "last",
+                        "total",
+                        "avg",
+                        "min",
+                        "max"
+                      ]
+                    },
+                    "sparkline": {
+                      "description": "One row of the series under the value (default true; time series only).",
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
                   "const": "bar"
                 }
               }
@@ -289,7 +337,7 @@
           },
           "height": {
             "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen.",
-            "minimum": 10,
+            "minimum": 7,
             "type": "integer"
           },
           "metric": {
@@ -486,6 +534,7 @@
             "enum": [
               "line",
               "table",
+              "stat",
               "bar"
             ]
           },
