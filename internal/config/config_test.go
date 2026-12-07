@@ -5,13 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/theme"
 )
+
+func TestMain(m *testing.M) {
+	catalog.Use()
+	os.Exit(m.Run())
+}
 
 func root(t *testing.T) string {
 	t.Helper()
@@ -27,7 +31,7 @@ func TestSampleLoads(t *testing.T) {
 	if d.Name != "sample" || len(d.Panes) != 3 {
 		t.Fatalf("got %q with %d panes", d.Name, len(d.Panes))
 	}
-	if d.Panes[0].Type != "line" || d.Panes[1].Metric.Split != "GatewayResponseCodeCategory" || d.Panes[2].Width != "full" {
+	if d.Panes[0].Type != "line" || d.Panes[1].Query.String("split") != "GatewayResponseCodeCategory" || d.Panes[2].Width != "full" {
 		t.Errorf("unexpected panes: %+v", d.Panes)
 	}
 	if got := config.Placeholders(d); len(got) != 3 {
@@ -47,23 +51,136 @@ func mustRead(t *testing.T, p string) []byte {
 }
 
 func TestErrors(t *testing.T) {
-	cases := map[string]string{
-		"unknown key":   "name: x\npanes: []\ncolor: red\n",
-		"bad range":     "name: x\nrange: 2h\npanes:\n- {title: a, type: table, query: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, kql: T}}\n",
-		"no metric":     "name: x\npanes:\n- {title: a, type: line}\n",
-		"bad agg":       "name: x\npanes:\n- {title: a, type: line, metric: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, name: M, aggregation: total}}\n",
-		"short height":  "name: x\npanes:\n- {title: a, type: table, height: 5, query: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, kql: T}}\n",
-		"bad resource":  "name: x\npanes:\n- {title: a, type: table, query: {resource: nope, kql: T}}\n",
-		"mixed sources": "name: x\npanes:\n- {title: a, type: table, metric: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, name: M}, query: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, kql: T}}\n",
+	const res = "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"
+	cases := map[string][2]string{
+		"unknown key":       {"name: x\npanes: []\ncolor: red\n", "line 3"},
+		"bad range":         {"name: x\nrange: 2h\npanes:\n- {title: a, type: table, query: {kind: logs, resource: " + res + ", kql: T}}\n", "range"},
+		"no query":          {"name: x\npanes:\n- {title: a, type: line}\n", "query is required"},
+		"bad type":          {"name: x\npanes:\n- {title: a, type: pie, query: {kind: logs, resource: " + res + ", kql: T}}\n", "use one of line, table"},
+		"bad agg":           {"name: x\npanes:\n- {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M, aggregation: total}}\n", "aggregation"},
+		"old bad agg":       {"name: x\npanes:\n- {title: a, type: line, metric: {resource: " + res + ", name: M, aggregation: total}}\n", "aggregation"},
+		"short height":      {"name: x\npanes:\n- {title: a, type: table, height: 5, query: {kind: logs, resource: " + res + ", kql: T}}\n", "height"},
+		"bad resource":      {"name: x\npanes:\n- {title: a, type: table, query: {kind: logs, resource: nope, kql: T}}\n", "resource"},
+		"no kind":           {"name: x\npanes:\n- {title: a, type: table, query: {resource: " + res + "}}\n", "kind is required"},
+		"unknown query key": {"name: x\npanes:\n- {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M, colour: red}}\n", "colour"},
+		"metric and query":  {"name: x\npanes:\n- {title: a, type: table, metric: {resource: " + res + ", name: M}, query: {kind: logs, resource: " + res + ", kql: T}}\n", "metric"},
+		"both forms":        {"name: x\npanes:\n- {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M}, queries: [{kind: metrics, resource: " + res + ", metric: N}]}\n", "not both"},
+		"no connection":     {"name: x\npanes:\n- {title: a, type: line, query: {connection: prod, kind: metrics, resource: " + res + ", metric: M}}\n", "no connection named"},
+		"bad connection":    {"name: x\nconnections: {prod: {type: splunk}}\npanes:\n- {title: a, type: line, query: {connection: prod, kind: metrics, resource: " + res + ", metric: M}}\n", "type \"splunk\""},
+		"azure settings":    {"name: x\nconnections: {prod: {type: azure, tenant: t}}\npanes:\n- {title: a, type: line, query: {connection: prod, kind: metrics, resource: " + res + ", metric: M}}\n", "tenant"},
+		"bad options":       {"name: x\npanes:\n- {title: a, type: line, options: {stacked: true}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "stacked"},
+		"bad display":       {"name: x\npanes:\n- {title: a, type: line, fields: {defaults: {display: pie}}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "display"},
+		"no match":          {"name: x\npanes:\n- {title: a, type: line, fields: {overrides: [{unit: ms}]}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "match is required"},
+		"bad mapping":       {"name: x\npanes:\n- {title: a, type: line, fields: {overrides: [{match: M, mapping: colors}]}, query: {kind: metrics, resource: " + res + ", metric: M}}\n", "mapping"},
 	}
-	for name, src := range cases {
-		if _, err := config.Parse([]byte(src)); err == nil {
-			t.Errorf("%s: expected an error", name)
+	for name, c := range cases {
+		_, err := config.Parse([]byte(c[0]))
+		if err == nil || !strings.Contains(err.Error(), c[1]) {
+			t.Errorf("%s: want an error naming %q, got %v", name, c[1], err)
 		}
 	}
-	_, err := config.Parse([]byte("name: x\npanes: []\ncolor: red\n"))
-	if err == nil || !strings.Contains(err.Error(), "line 3") {
-		t.Errorf("unknown key error should name the line: %v", err)
+}
+
+// TestUpgrade: the old metric: and query: {resource, kql} keys load as the
+// new form (unit into fields.defaults), and Marshal writes only the new form.
+func TestUpgrade(t *testing.T) {
+	src := `name: old
+panes:
+  - title: a
+    type: line
+    metric:
+      resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z
+      name: Requests
+      split: Code
+      unit: ms
+  - title: b
+    type: table
+    query:
+      resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z
+      kql: T | take 5
+`
+	d, err := config.Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := d.Panes[0], d.Panes[1]
+	if a.OldMetric != nil || a.Query == nil || a.Query.Kind != "metrics" || a.Query.String("metric") != "Requests" ||
+		a.Query.String("split") != "Code" || a.Fields == nil || a.Fields.Defaults.Unit != "ms" {
+		t.Fatalf("metric: %+v %+v", a.Query, a.Fields)
+	}
+	if _, ok := a.Query.Get("aggregation"); ok {
+		t.Error("an aggregation left out stays out (sum is the default)")
+	}
+	if b.Query.Kind != "logs" || b.Query.String("kql") != "T | take 5" {
+		t.Fatalf("logs: %+v", b.Query)
+	}
+	out, _ := config.Marshal(d)
+	if strings.Contains(string(out), "metric:\n") || !strings.Contains(string(out), "kind: metrics") {
+		t.Errorf("marshal writes the new form:\n%s", out)
+	}
+	if !strings.Contains(string(out), "kind: metrics\n      resource:") {
+		t.Errorf("keys keep their order (kind, resource, metric…):\n%s", out)
+	}
+}
+
+// TestQueryOrder: a query's keys are written in the order they were read,
+// in YAML and JSON.
+func TestQueryOrder(t *testing.T) {
+	d, err := config.Parse([]byte("name: x\npanes:\n- {title: a, type: line, query: {metric: M, kind: metrics, split: S, resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := *d.Panes[0].Query
+	j, _ := json.Marshal(q)
+	if string(j) != `{"kind":"metrics","metric":"M","split":"S","resource":"/subscriptions/s/resourceGroups/g/providers/P.X/y/z"}` {
+		t.Errorf("json %s", j)
+	}
+	var back config.Query
+	if err := json.Unmarshal(j, &back); err != nil || !reflect.DeepEqual(back, q) {
+		t.Errorf("json round trip: %+v %v", back, err)
+	}
+	if string(q.Fields()) != string(j) {
+		t.Errorf("fields %s", q.Fields())
+	}
+}
+
+// TestPlaceholder: any <placeholder> in a query or its connection's
+// settings counts; a KQL comparison doesn't.
+func TestPlaceholder(t *testing.T) {
+	d, err := config.Parse([]byte(`name: x
+panes:
+  - {title: a, type: table, query: {kind: logs, resource: /subscriptions/<sub>/resourceGroups/g/providers/P.X/y/z, kql: T}}
+  - {title: b, type: table, query: {kind: logs, resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, kql: "T | where a < b and c > d"}}
+  - {title: c, type: table, query: {kind: logs, resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, kql: "T | where name == '<api-name>'"}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{d.Placeholder(d.Panes[0]), d.Placeholder(d.Panes[1]), d.Placeholder(d.Panes[2])}
+	if !reflect.DeepEqual(got, []string{"<sub>", "", "<api-name>"}) {
+		t.Errorf("placeholders %q", got)
+	}
+	if ps := config.Placeholders(d); !reflect.DeepEqual(ps, []string{"a", "c"}) {
+		t.Errorf("panes %v", ps)
+	}
+}
+
+// TestFieldsFor: an override matching the field's exact name wins over the
+// defaults, key by key.
+func TestFieldsFor(t *testing.T) {
+	f := &config.Fields{
+		Defaults:  config.FieldConfig{Unit: "ms", Display: "number"},
+		Overrides: []config.FieldOverride{{Match: "code", FieldConfig: config.FieldConfig{Display: "status", Mapping: "http-status"}}},
+	}
+	if got := f.For("code"); got != (config.FieldConfig{Unit: "ms", Display: "status", Mapping: "http-status"}) {
+		t.Errorf("code %+v", got)
+	}
+	if got := f.For("Code"); got != f.Defaults {
+		t.Errorf("match is exact: %+v", got)
+	}
+	var none *config.Fields
+	if none.For("x") != (config.FieldConfig{}) {
+		t.Error("no fields")
 	}
 }
 
@@ -82,59 +199,6 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(d, d2) {
 		t.Error("marshal/parse round trip changed the dashboard")
-	}
-}
-
-// TestSchemaMatchesTypes keeps schema/dashboard.schema.json in step with the
-// Go types and the allowed values.
-func TestSchemaMatchesTypes(t *testing.T) {
-	var s map[string]any
-	if err := json.Unmarshal(mustRead(t, filepath.Join(root(t), "schema", "dashboard.schema.json")), &s); err != nil {
-		t.Fatal(err)
-	}
-	defs := s["$defs"].(map[string]any)
-	check := func(name string, props map[string]any, typ reflect.Type) {
-		var want, got []string
-		for i := 0; i < typ.NumField(); i++ {
-			want = append(want, strings.Split(typ.Field(i).Tag.Get("yaml"), ",")[0])
-		}
-		for k := range props {
-			got = append(got, k)
-		}
-		sort.Strings(want)
-		sort.Strings(got)
-		if !reflect.DeepEqual(want, got) {
-			t.Errorf("%s: schema has %v, Go type has %v", name, got, want)
-		}
-	}
-	check("dashboard", s["properties"].(map[string]any), reflect.TypeOf(config.Dashboard{}))
-	check("pane", defs["pane"].(map[string]any)["properties"].(map[string]any), reflect.TypeOf(config.Pane{}))
-	check("metric", defs["metric"].(map[string]any)["properties"].(map[string]any), reflect.TypeOf(config.MetricSpec{}))
-	check("query", defs["query"].(map[string]any)["properties"].(map[string]any), reflect.TypeOf(config.QuerySpec{}))
-
-	enum := func(v any) []string {
-		var out []string
-		for _, x := range v.(map[string]any)["enum"].([]any) {
-			out = append(out, x.(string))
-		}
-		return out
-	}
-	props := s["properties"].(map[string]any)
-	if got := enum(props["theme"]); !reflect.DeepEqual(got, theme.Names()) || !reflect.DeepEqual(config.Themes, theme.Names()) {
-		t.Errorf("theme names out of step: schema %v, config %v, theme %v", got, config.Themes, theme.Names())
-	}
-	if got := enum(props["range"]); !reflect.DeepEqual(got, config.Ranges) {
-		t.Errorf("ranges: %v vs %v", got, config.Ranges)
-	}
-	if got := enum(defs["style"]); !reflect.DeepEqual(got, config.Styles) {
-		t.Errorf("styles: %v vs %v", got, config.Styles)
-	}
-	m := defs["metric"].(map[string]any)["properties"].(map[string]any)
-	if got := enum(m["aggregation"]); !reflect.DeepEqual(got, config.Aggregations) {
-		t.Errorf("aggregations: %v vs %v", got, config.Aggregations)
-	}
-	if got := enum(m["unit"]); !reflect.DeepEqual(got, config.Units) {
-		t.Errorf("units: %v vs %v", got, config.Units)
 	}
 }
 

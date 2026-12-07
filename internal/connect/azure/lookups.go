@@ -207,7 +207,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 				if in.Range == "" {
 					in.Range = data.DefaultRange
 				}
-				q, _ := json.Marshal(connect.LogsQuery{Kind: "logs", Resource: in.Resource, KQL: in.KQL})
+				q, _ := json.Marshal(map[string]string{"kind": "logs", "resource": in.Resource, "kql": in.KQL})
 				out, err := c.Validate(ctx, connect.Query{Connection: c.name, Fields: q}, data.PresetWindow(in.Range, a.now()), o)
 				if err != nil {
 					return nil, err

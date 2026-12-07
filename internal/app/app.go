@@ -5,7 +5,6 @@ package app
 
 import (
 	"math"
-	"reflect"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -14,21 +13,21 @@ import (
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/history"
-	"github.com/neilpeterson/azdash/internal/panes"
-	"github.com/neilpeterson/azdash/internal/panes/line"
-	"github.com/neilpeterson/azdash/internal/panes/table"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/chart"
 	"github.com/neilpeterson/azdash/internal/render/pixels"
 	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
 
 // Options configure a Model.
 type Options struct {
 	Path      string // the dashboard file (history and reload)
 	Dashboard *config.Dashboard
-	// Connections are the opened data sources, by name; every pane reads
-	// through connect.Default until dashboards name their own (#57).
+	// Connectors open the dashboard's connections (catalog.Connectors()).
+	Connectors []connect.Connector
+	// Connections, by name, stand in for the file's (tests, and a
+	// connection opened up front).
 	Connections map[string]connect.Connection
 	Loader      *data.Loader
 	Style       string // -style flag ("" = default)
@@ -46,7 +45,9 @@ type Model struct {
 	o    Options
 	w, h int
 	dash *config.Dashboard
-	ps   []panes.Pane
+	ps   []*pane
+	// conns are the connections opened for the file, by name and settings.
+	conns map[string]connect.Connection
 
 	rangeIdx int
 	zooms    []data.Window
@@ -133,7 +134,7 @@ func New(o Options) *Model {
 	if o.Pixels == nil {
 		o.Pixels = pixels.New(false, 0, 0)
 	}
-	m := &Model{o: o, loading: map[string]bool{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}}
+	m := &Model{o: o, loading: map[string]bool{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}, conns: map[string]connect.Connection{}}
 	m.dash = o.Dashboard
 	r := o.Range
 	if r == "" {
@@ -144,26 +145,20 @@ func New(o Options) *Model {
 	return m
 }
 
-// build makes panes for d, reusing old panes whose spec is unchanged (they
-// keep their data and state).
-func (m *Model) build(d *config.Dashboard, old []panes.Pane) []panes.Pane {
-	out := make([]panes.Pane, len(d.Panes))
+// build makes panes for d, reusing old panes whose spec and connections
+// are unchanged (they keep their data and state).
+func (m *Model) build(d *config.Dashboard, old []*pane) []*pane {
+	out := make([]*pane, len(d.Panes))
 	used := map[int]bool{}
 	for i, spec := range d.Panes {
 		for j, op := range old {
-			if !used[j] && reflect.DeepEqual(op.Spec(), spec) {
+			if !used[j] && op.same(m, d, spec) {
 				out[i], used[j] = op, true
 				break
 			}
 		}
-		if out[i] != nil {
-			continue
-		}
-		switch spec.Type {
-		case "line":
-			out[i] = line.New(spec, m.o.Connections[connect.Default])
-		case "table":
-			out[i] = table.New(spec, m.o.Connections[connect.Default])
+		if out[i] == nil {
+			out[i] = m.newPane(d, spec)
 		}
 	}
 	return out
@@ -171,9 +166,6 @@ func (m *Model) build(d *config.Dashboard, old []panes.Pane) []panes.Pane {
 
 // Dashboard is the dashboard on screen.
 func (m *Model) Dashboard() *config.Dashboard { return m.dash }
-
-// Panes are the panes in layout order.
-func (m *Model) Panes() []panes.Pane { return m.ps }
 
 // ---------- messages ----------
 
@@ -239,10 +231,7 @@ func (m *Model) load() tea.Cmd {
 	var cmds []tea.Cmd
 	seen := map[string]bool{}
 	for _, p := range m.ps {
-		if p == nil {
-			continue
-		}
-		for _, src := range p.Sources() {
+		for _, src := range p.sources() {
 			k := lkey(src, w)
 			if fs, ok := m.o.Loader.Cached(src, w); ok {
 				m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
@@ -261,31 +250,19 @@ func (m *Model) load() tea.Cmd {
 // cached data from replacing data a pane already has.
 func (m *Model) deliver(msg data.Msg, onlyEmpty bool) {
 	for _, p := range m.ps {
-		if p == nil {
-			continue
-		}
-		for _, src := range p.Sources() {
+		for i, src := range p.srcs {
 			if src.ID() != msg.Source {
 				continue
 			}
-			if onlyEmpty && hasResult(p, msg.Window) {
+			if onlyEmpty && p.has(msg.Window.Key, i) {
 				continue
 			}
-			p.SetResult(msg.Window, msg.Frames, msg.Err)
+			p.set(msg.Window, i, msg.Frames, msg.Err)
 		}
 	}
 	if msg.Cached && msg.Window.Key == m.Window().Key && m.updated.IsZero() {
 		m.cachedAt = frame.Fetched(msg.Frames)
 	}
-}
-
-// hasResult asks a pane whether it already has data for w (panes expose this
-// through an optional method).
-func hasResult(p panes.Pane, w data.Window) bool {
-	if h, ok := p.(interface{ Has(string) bool }); ok {
-		return h.Has(w.Key)
-	}
-	return false
 }
 
 func (m *Model) onData(msg data.Msg) tea.Cmd {
@@ -305,7 +282,7 @@ func (m *Model) selectRange(i int) tea.Cmd {
 
 // zoomTo zooms every pane to [a, b] of chart pane pi's time axis.
 func (m *Model) zoomTo(pi int, a, b float64) tea.Cmd {
-	c, ok := m.ps[pi].(panes.Chart)
+	c, ok := m.ps[pi].Widget.(widgets.Chart)
 	if !ok || b-a < 0.015 {
 		return nil // a click, not a drag
 	}
@@ -430,7 +407,7 @@ func (m *Model) ballPane() int {
 		return -1
 	}
 	for i, p := range m.ps {
-		if p != nil && p.Spec().Type == "line" {
+		if _, ok := p.Widget.(widgets.Chart); ok {
 			return i
 		}
 	}
@@ -465,7 +442,7 @@ func (m *Model) animating() bool {
 	}
 	w := m.Window()
 	for _, p := range m.ps {
-		if a, ok := p.(interface{ Arrived(data.Window) time.Time }); ok {
+		if a, ok := p.Widget.(interface{ Arrived(data.Window) time.Time }); ok {
 			if t := a.Arrived(w); !t.IsZero() && now.Sub(t) < chart.AnimDur {
 				return true
 			}

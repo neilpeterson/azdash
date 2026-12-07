@@ -18,47 +18,129 @@ import (
 
 // Dashboard is one dashboard file.
 type Dashboard struct {
-	Name  string `yaml:"name" json:"name"`
-	Range string `yaml:"range,omitempty" json:"range,omitempty"`
-	Theme string `yaml:"theme,omitempty" json:"theme,omitempty"`
-	Style string `yaml:"style,omitempty" json:"style,omitempty"`
-	Panes []Pane `yaml:"panes" json:"panes"`
+	Name        string                `yaml:"name" json:"name"`
+	Range       string                `yaml:"range,omitempty" json:"range,omitempty"`
+	Theme       string                `yaml:"theme,omitempty" json:"theme,omitempty"`
+	Style       string                `yaml:"style,omitempty" json:"style,omitempty"`
+	Connections map[string]Connection `yaml:"connections,omitempty" json:"connections,omitempty"`
+	Panes       []Pane                `yaml:"panes" json:"panes"`
+}
+
+// DefaultConnection is the connection a query uses when it names none. It
+// exists even when the file doesn't declare it.
+const DefaultConnection = "azure"
+
+// Connection is a named data source: a connector type and its settings.
+type Connection struct {
+	Type     string         `yaml:"type" json:"type"`
+	Settings map[string]any `yaml:",inline" json:"settings,omitempty"`
+}
+
+// Connection returns the connection called name ("" = the default), with
+// the implicit azure connection when the file doesn't declare one.
+func (d *Dashboard) Connection(name string) (Connection, bool) {
+	if name == "" {
+		name = DefaultConnection
+	}
+	if c, ok := d.Connections[name]; ok {
+		return c, true
+	}
+	if name == DefaultConnection {
+		return Connection{Type: "azure"}, true
+	}
+	return Connection{}, false
 }
 
 // Pane is one pane in a dashboard.
 type Pane struct {
-	Title  string      `yaml:"title" json:"title"`
-	Type   string      `yaml:"type" json:"type"`
-	Width  string      `yaml:"width,omitempty" json:"width,omitempty"`
-	Height int         `yaml:"height,omitempty" json:"height,omitempty"`
-	Style  string      `yaml:"style,omitempty" json:"style,omitempty"`
-	Theme  string      `yaml:"theme,omitempty" json:"theme,omitempty"`
-	Metric *MetricSpec `yaml:"metric,omitempty" json:"metric,omitempty"`
-	Query  *QuerySpec  `yaml:"query,omitempty" json:"query,omitempty"`
+	Title  string `yaml:"title" json:"title"`
+	Type   string `yaml:"type" json:"type"`
+	Width  string `yaml:"width,omitempty" json:"width,omitempty"`
+	Height int    `yaml:"height,omitempty" json:"height,omitempty"`
+	Style  string `yaml:"style,omitempty" json:"style,omitempty"`
+	Theme  string `yaml:"theme,omitempty" json:"theme,omitempty"`
+	// Query is a pane's one query; Queries is the list form. A pane has
+	// one or the other.
+	Query   *Query         `yaml:"query,omitempty" json:"query,omitempty"`
+	Queries []Query        `yaml:"queries,omitempty" json:"queries,omitempty"`
+	Options map[string]any `yaml:"options,omitempty" json:"options,omitempty"`
+	Fields  *Fields        `yaml:"fields,omitempty" json:"fields,omitempty"`
+
+	// OldMetric is the old file format's metric block, read only to be
+	// upgraded (see upgrade); never written.
+	OldMetric *OldMetric `yaml:"metric,omitempty" json:"-"`
 }
 
-// MetricSpec is an Azure Monitor platform metric.
-type MetricSpec struct {
-	Resource    string `yaml:"resource" json:"resource"`
-	Name        string `yaml:"name" json:"name"`
-	Aggregation string `yaml:"aggregation,omitempty" json:"aggregation,omitempty"`
-	Split       string `yaml:"split,omitempty" json:"split,omitempty"`
-	Unit        string `yaml:"unit,omitempty" json:"unit,omitempty"`
+// OldMetric is the old `metric:` block.
+type OldMetric struct {
+	Resource    string `yaml:"resource"`
+	Name        string `yaml:"name"`
+	Aggregation string `yaml:"aggregation,omitempty"`
+	Split       string `yaml:"split,omitempty"`
+	Unit        string `yaml:"unit,omitempty"`
 }
 
-// QuerySpec is a KQL query against one resource's logs.
-type QuerySpec struct {
-	Resource string `yaml:"resource" json:"resource"`
-	KQL      string `yaml:"kql" json:"kql"`
+// AllQueries returns the pane's queries, whichever form they're written in.
+func (p Pane) AllQueries() []Query {
+	if p.Query != nil {
+		return []Query{*p.Query}
+	}
+	return p.Queries
+}
+
+// Fields are a pane's field settings: defaults, and overrides for fields
+// whose name matches exactly.
+type Fields struct {
+	Defaults  FieldConfig     `yaml:"defaults,omitempty" json:"defaults,omitzero"`
+	Overrides []FieldOverride `yaml:"overrides,omitempty" json:"overrides,omitempty"`
+}
+
+// FieldConfig is how a field reads.
+type FieldConfig struct {
+	Unit    string `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Display string `yaml:"display,omitempty" json:"display,omitempty"`
+	Mapping string `yaml:"mapping,omitempty" json:"mapping,omitempty"`
+}
+
+// FieldOverride applies to the field called Match.
+type FieldOverride struct {
+	Match       string `yaml:"match" json:"match"`
+	FieldConfig `yaml:",inline"`
+}
+
+// For is the settings for the field called name: the defaults, with a
+// matching override's keys on top.
+func (f *Fields) For(name string) FieldConfig {
+	if f == nil {
+		return FieldConfig{}
+	}
+	c := f.Defaults
+	for _, o := range f.Overrides {
+		if o.Match != name {
+			continue
+		}
+		if o.Unit != "" {
+			c.Unit = o.Unit
+		}
+		if o.Display != "" {
+			c.Display = o.Display
+		}
+		if o.Mapping != "" {
+			c.Mapping = o.Mapping
+		}
+	}
+	return c
 }
 
 // Allowed values.
 var (
-	Ranges       = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
-	Types        = []string{"line", "table"}
-	Aggregations = []string{"sum", "avg", "min", "max", "count"}
-	Units        = []string{"count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"}
-	Styles       = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
+	Ranges = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
+	Units  = []string{"count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"}
+	Styles = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
+	// Displays are a field's display settings; auto infers from the data.
+	Displays = []string{"auto", "text", "number", "time", "status", "meter"}
+	// Mappings are the built-in value mappings.
+	Mappings = []string{"http-status"}
 	// Themes is set by the theme package's names at init (see SetThemes) so
 	// config doesn't import rendering.
 	Themes = []string{"ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"}
@@ -67,27 +149,34 @@ var (
 // MinHeight is the smallest fixed pane height, in rows.
 const MinHeight = 16
 
-// Agg returns the pane's aggregation, defaulting to sum.
-func (m *MetricSpec) Agg() string {
-	if m == nil || m.Aggregation == "" {
-		return "sum"
-	}
-	return m.Aggregation
+// ---------- the catalog ----------
+
+// Catalog is what validation learns from the widget and connector lists
+// (internal/catalog builds it; config can't import them): which pane and
+// connection types exist, and what their options, settings and queries may
+// hold.
+type Catalog interface {
+	PaneTypes() []string
+	ConnectionTypes() []string
+	// CheckPane checks a pane's options and number of queries for its type.
+	CheckPane(p Pane) error
+	// CheckConnection checks a connection's settings for its type.
+	CheckConnection(c Connection) error
+	// CheckQuery checks a query for the type of connection it runs on.
+	CheckQuery(connType string, q Query) error
 }
 
-// Resource returns the resource a pane reads from.
-func (p Pane) Resource() string {
-	switch {
-	case p.Metric != nil:
-		return p.Metric.Resource
-	case p.Query != nil:
-		return p.Query.Resource
-	}
-	return ""
-}
+var catalog Catalog
 
-// Parse reads a dashboard from YAML and validates it. Errors carry line
-// numbers where the YAML parser knows them.
+// SetCatalog gives validation the widget and connector lists. cmd/azdash
+// calls it once at startup; until it's called, types, options and query
+// fields aren't checked.
+func SetCatalog(c Catalog) { catalog = c }
+
+// ---------- reading and writing ----------
+
+// Parse reads a dashboard from YAML, upgrades the old format and validates
+// it. Errors carry line numbers where the YAML parser knows them.
 func Parse(data []byte) (*Dashboard, error) {
 	var d Dashboard
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -95,10 +184,54 @@ func Parse(data []byte) (*Dashboard, error) {
 	if err := dec.Decode(&d); err != nil {
 		return nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
-	if errs := Validate(&d); len(errs) > 0 {
+	errs := upgrade(&d)
+	errs = append(errs, Validate(&d)...)
+	if len(errs) > 0 {
 		return &d, errors.Join(errs...)
 	}
 	return &d, nil
+}
+
+// upgrade turns the old format into the new one in memory: `metric:`
+// becomes a metrics query (its unit a field setting), and a `query:`
+// without a kind but with kql becomes a logs query. The file itself is
+// only rewritten by the next save.
+func upgrade(d *Dashboard) []error {
+	var errs []error
+	for i := range d.Panes {
+		p := &d.Panes[i]
+		if m := p.OldMetric; m != nil {
+			p.OldMetric = nil
+			if p.Query != nil || len(p.Queries) > 0 {
+				errs = append(errs, fmt.Errorf("%s: use query, not both metric and query", where(i, *p)))
+				continue
+			}
+			q := Query{Kind: "metrics"}
+			q.Set("resource", m.Resource)
+			q.Set("metric", m.Name)
+			if m.Aggregation != "" {
+				q.Set("aggregation", m.Aggregation)
+			}
+			if m.Split != "" {
+				q.Set("split", m.Split)
+			}
+			p.Query = &q
+			if m.Unit != "" {
+				if p.Fields == nil {
+					p.Fields = &Fields{}
+				}
+				if p.Fields.Defaults.Unit == "" {
+					p.Fields.Defaults.Unit = m.Unit
+				}
+			}
+		}
+		if q := p.Query; q != nil && q.Kind == "" && q.Connection == "" {
+			if _, ok := q.Get("kql"); ok {
+				q.Kind = "logs"
+			}
+		}
+	}
+	return errs
 }
 
 // Load reads and validates a dashboard file.
@@ -114,7 +247,7 @@ func Load(path string) (*Dashboard, error) {
 	return d, nil
 }
 
-// Marshal writes a dashboard as YAML.
+// Marshal writes a dashboard as YAML (always the new format).
 func Marshal(d *Dashboard) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -128,19 +261,48 @@ func Marshal(d *Dashboard) ([]byte, error) {
 // Clone deep-copies a dashboard.
 func (d *Dashboard) Clone() *Dashboard {
 	c := *d
-	c.Panes = make([]Pane, len(d.Panes))
-	for i, p := range d.Panes {
-		c.Panes[i] = p
-		if p.Metric != nil {
-			m := *p.Metric
-			c.Panes[i].Metric = &m
-		}
-		if p.Query != nil {
-			q := *p.Query
-			c.Panes[i].Query = &q
+	if d.Connections != nil {
+		c.Connections = make(map[string]Connection, len(d.Connections))
+		for k, v := range d.Connections {
+			if v.Settings != nil {
+				v.Settings = deepCopy(v.Settings).(map[string]any)
+			}
+			c.Connections[k] = v
 		}
 	}
+	c.Panes = make([]Pane, len(d.Panes))
+	for i, p := range d.Panes {
+		c.Panes[i] = p.Clone()
+	}
 	return &c
+}
+
+// Clone deep-copies a pane.
+func (p Pane) Clone() Pane {
+	c := p
+	if p.Query != nil {
+		q := p.Query.Clone()
+		c.Query = &q
+	}
+	if p.Queries != nil {
+		c.Queries = make([]Query, len(p.Queries))
+		for i, q := range p.Queries {
+			c.Queries[i] = q.Clone()
+		}
+	}
+	if p.Options != nil {
+		c.Options = deepCopy(p.Options).(map[string]any)
+	}
+	if p.Fields != nil {
+		f := *p.Fields
+		f.Overrides = append([]FieldOverride(nil), p.Fields.Overrides...)
+		c.Fields = &f
+	}
+	if p.OldMetric != nil {
+		m := *p.OldMetric
+		c.OldMetric = &m
+	}
+	return c
 }
 
 func oneOf(v string, set []string) bool {
@@ -152,13 +314,17 @@ func oneOf(v string, set []string) bool {
 	return false
 }
 
-var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/[^/]+/[^/]+/[^/]+(/[^/]+/[^/]+)*$`)
-
-// ValidResource reports whether id looks like an Azure resource ID.
-func ValidResource(id string) bool { return resourceRE.MatchString(id) }
+func where(i int, p Pane) string {
+	w := fmt.Sprintf("pane %d", i+1)
+	if p.Title != "" {
+		w += fmt.Sprintf(" (%s)", p.Title)
+	}
+	return w
+}
 
 // Validate checks values the YAML decoder can't: required keys, allowed
-// values and per-type rules. Errors name the pane by position and title.
+// values, and (through the catalog) pane types, options, connections and
+// query fields. Errors name the pane by position and title.
 func Validate(d *Dashboard) []error {
 	var errs []error
 	add := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
@@ -174,15 +340,32 @@ func Validate(d *Dashboard) []error {
 	if d.Style != "" && !oneOf(d.Style, Styles) {
 		add("style %q: use one of %s", d.Style, strings.Join(Styles, ", "))
 	}
+	names := make([]string, 0, len(d.Connections))
+	for n := range d.Connections {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		c := d.Connections[n]
+		ce := func(f string, a ...any) { add("connection %s: "+f, append([]any{n}, a...)...) }
+		switch {
+		case strings.TrimSpace(n) == "":
+			add("connections: a connection needs a name")
+		case c.Type == "":
+			ce("type is required")
+		case catalog != nil && !oneOf(c.Type, catalog.ConnectionTypes()):
+			ce("type %q: use one of %s", c.Type, strings.Join(catalog.ConnectionTypes(), ", "))
+		case catalog != nil:
+			if err := catalog.CheckConnection(c); err != nil {
+				ce("%v", err)
+			}
+		}
+	}
 	if len(d.Panes) == 0 {
 		add("panes: add at least one pane")
 	}
 	for i, p := range d.Panes {
-		where := fmt.Sprintf("pane %d", i+1)
-		if p.Title != "" {
-			where += fmt.Sprintf(" (%s)", p.Title)
-		}
-		pe := func(f string, a ...any) { add(where+": "+f, a...) }
+		pe := func(f string, a ...any) { add(where(i, p)+": "+f, a...) }
 		if strings.TrimSpace(p.Title) == "" {
 			pe("title is required")
 		}
@@ -198,60 +381,123 @@ func Validate(d *Dashboard) []error {
 		if p.Theme != "" && !oneOf(strings.ToLower(p.Theme), Themes) {
 			pe("theme %q: use one of %s", p.Theme, strings.Join(Themes, ", "))
 		}
-		switch p.Type {
-		case "line":
-			if p.Query != nil {
-				pe("a line pane takes metric, not query")
+		typeOK := true
+		switch {
+		case p.Type == "":
+			typeOK = false
+			if catalog != nil {
+				pe("type is required: use one of %s", strings.Join(catalog.PaneTypes(), ", "))
+			} else {
+				pe("type is required")
 			}
-			m := p.Metric
-			if m == nil {
-				pe("metric is required for a line pane")
-				continue
+		case catalog != nil && !oneOf(p.Type, catalog.PaneTypes()):
+			typeOK = false
+			pe("type %q: use one of %s", p.Type, strings.Join(catalog.PaneTypes(), ", "))
+		}
+		if p.Query != nil && len(p.Queries) > 0 {
+			pe("use query or queries, not both")
+		}
+		if typeOK && catalog != nil {
+			if err := catalog.CheckPane(p); err != nil {
+				pe("%v", err)
 			}
-			if !ValidResource(m.Resource) {
-				pe("metric.resource %q is not an Azure resource ID", m.Resource)
+		}
+		for j, q := range p.AllQueries() {
+			label := "query"
+			if p.Query == nil {
+				label = fmt.Sprintf("queries[%d]", j+1)
 			}
-			if strings.TrimSpace(m.Name) == "" {
-				pe("metric.name is required")
+			qe := func(f string, a ...any) { pe(label+": "+f, a...) }
+			c, ok := d.Connection(q.Connection)
+			switch {
+			case !ok:
+				qe("no connection named %q (declare it under connections)", q.Connection)
+			case q.Kind == "":
+				qe("kind is required")
+			case catalog != nil:
+				if err := catalog.CheckQuery(c.Type, q); err != nil {
+					qe("%v", err)
+				}
 			}
-			if m.Aggregation != "" && !oneOf(m.Aggregation, Aggregations) {
-				pe("metric.aggregation %q: use one of %s", m.Aggregation, strings.Join(Aggregations, ", "))
+		}
+		if f := p.Fields; f != nil {
+			checkField := func(at string, c FieldConfig) {
+				if c.Unit != "" && !oneOf(c.Unit, Units) {
+					pe("%s.unit %q: use one of %s", at, c.Unit, strings.Join(Units, ", "))
+				}
+				if c.Display != "" && !oneOf(c.Display, Displays) {
+					pe("%s.display %q: use one of %s", at, c.Display, strings.Join(Displays, ", "))
+				}
+				if c.Mapping != "" && !oneOf(c.Mapping, Mappings) {
+					pe("%s.mapping %q: use one of %s", at, c.Mapping, strings.Join(Mappings, ", "))
+				}
 			}
-			if m.Unit != "" && !oneOf(m.Unit, Units) {
-				pe("metric.unit %q: use one of %s", m.Unit, strings.Join(Units, ", "))
+			checkField("fields.defaults", f.Defaults)
+			for j, o := range f.Overrides {
+				at := fmt.Sprintf("fields.overrides[%d]", j+1)
+				if strings.TrimSpace(o.Match) == "" {
+					pe("%s.match is required (a field name)", at)
+				}
+				checkField(at, o.FieldConfig)
 			}
-		case "table":
-			if p.Metric != nil {
-				pe("a table pane takes query, not metric")
-			}
-			q := p.Query
-			if q == nil {
-				pe("query is required for a table pane")
-				continue
-			}
-			if !ValidResource(q.Resource) {
-				pe("query.resource %q is not an Azure resource ID", q.Resource)
-			}
-			if strings.TrimSpace(q.KQL) == "" {
-				pe("query.kql is required")
-			}
-		case "":
-			pe("type is required: use one of %s", strings.Join(Types, ", "))
-		default:
-			pe("type %q: use one of %s", p.Type, strings.Join(Types, ", "))
 		}
 	}
 	return errs
 }
 
-var placeholderRE = regexp.MustCompile(`<[^<>]+>`)
+// placeholderRE matches a <placeholder> such as <subscription-id>: a name
+// in angle brackets, so KQL comparisons (a < b and c > d) don't count.
+var placeholderRE = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9_-]*>`)
 
-// Placeholders lists the panes whose resource IDs still contain
-// <placeholders> (as in the sample), so the UI can say what to fill in.
+// Placeholder returns the first <placeholder> left in a pane's queries or
+// in the settings of the connections they use ("" when there is none).
+func (d *Dashboard) Placeholder(p Pane) string {
+	for _, q := range p.AllQueries() {
+		for _, prm := range q.Params {
+			if s := firstPlaceholder(prm.Value); s != "" {
+				return s
+			}
+		}
+		if c, ok := d.Connection(q.Connection); ok {
+			if s := firstPlaceholder(c.Settings); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func firstPlaceholder(v any) string {
+	switch x := v.(type) {
+	case string:
+		return placeholderRE.FindString(x)
+	case []any:
+		for _, e := range x {
+			if s := firstPlaceholder(e); s != "" {
+				return s
+			}
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if s := firstPlaceholder(x[k]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// Placeholders lists the panes that still have <placeholders> (as in the
+// sample), so the UI can say what to fill in.
 func Placeholders(d *Dashboard) []string {
 	var out []string
 	for _, p := range d.Panes {
-		if placeholderRE.MatchString(p.Resource()) {
+		if d.Placeholder(p) != "" {
 			out = append(out, p.Title)
 		}
 	}
@@ -362,13 +608,3 @@ func CacheDir() string {
 	}
 	return filepath.Join(d, "azdash")
 }
-
-// ResourceName is the last segment of a resource ID (the resource's name),
-// for titles.
-func ResourceName(id string) string {
-	parts := strings.Split(strings.Trim(id, "/"), "/")
-	return parts[len(parts)-1]
-}
-
-// HasPlaceholder reports whether a resource ID still has <placeholders>.
-func HasPlaceholder(id string) bool { return placeholderRE.MatchString(id) }

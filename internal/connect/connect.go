@@ -1,15 +1,14 @@
 // Package connect is how panes get data without knowing where it comes
 // from: a Connector (one per kind of data source) opens named Connections,
 // and a Connection runs Queries for a time window and returns frames. The
-// list of connectors is built in cmd/azdash (connectors import this package,
-// so it can't import them).
+// list of connectors is in internal/catalog (connectors import this
+// package, so it can't import them).
 package connect
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/neilpeterson/azdash/internal/config"
@@ -21,7 +20,14 @@ import (
 type Connector interface {
 	Type() string                  // "azure"
 	ConfigSchema() json.RawMessage // a connection's settings
-	QuerySchema() json.RawMessage  // one query's fields
+	QuerySchema() json.RawMessage  // one query's fields (kind and the kind's keys)
+	// CheckConfig and CheckQuery validate a connection's settings and a
+	// query's fields when a dashboard loads, with messages for the user.
+	CheckConfig(cfg json.RawMessage) error
+	CheckQuery(fields json.RawMessage) error
+	// Guidance is a paragraph for the agent's instructions: how to write
+	// this connector's queries and find what they need.
+	Guidance() string
 	Open(name string, cfg json.RawMessage, env Env) (Connection, error)
 }
 
@@ -40,6 +46,40 @@ type Connection interface {
 type Query struct {
 	Connection string
 	Fields     json.RawMessage
+}
+
+// FromConfig is a dashboard query as its connection reads it.
+func FromConfig(q config.Query) Query {
+	return Query{Connection: q.ConnectionName(), Fields: q.Fields()}
+}
+
+// Description is what a connection says about a query for a pane's title
+// and messages, so widgets never read connector-specific keys.
+type Description struct {
+	Name    string // a short name for the title (azure: the resource's name)
+	Caption string // what the query reads (azure: "Requests (sum) by Code", or the log table)
+	From    string // the service, for "loading 4h from …" (azure: Azure Monitor, Log Analytics)
+	Empty   string // what to say when a query returns no rows ("" = a plain "no rows")
+}
+
+// Describer is a connection that describes its queries.
+type Describer interface {
+	Describe(q Query) Description
+}
+
+// Describe asks conn to describe q; a connection that can't gets the
+// query's kind as its caption.
+func Describe(conn Connection, q Query) Description {
+	if d, ok := conn.(Describer); ok {
+		return d.Describe(q)
+	}
+	return describeKind(conn, q)
+}
+
+func describeKind(conn Connection, q Query) Description {
+	var v struct{ Kind string }
+	json.Unmarshal(q.Fields, &v)
+	return Description{Caption: v.Kind, From: conn.Name()}
 }
 
 // Validator is a connection that can check a query before it's saved.
@@ -92,45 +132,4 @@ func (s Source) ID() string {
 // Fetch runs the query for w.
 func (s Source) Fetch(ctx context.Context, w data.Window) ([]frame.Frame, error) {
 	return s.Conn.Query(ctx, s.Q, w)
-}
-
-// ---------- today's file format ----------
-
-// Default is the connection every pane uses until dashboards name their
-// own (#57).
-const Default = "azure"
-
-// MetricsQuery is the azure connector's metrics query, as today's `metric:`
-// block writes it.
-type MetricsQuery struct {
-	Kind        string `json:"kind"` // "metrics"
-	Resource    string `json:"resource"`
-	Metric      string `json:"metric"`
-	Aggregation string `json:"aggregation"` // sum, avg, min, max, count
-	Split       string `json:"split,omitempty"`
-}
-
-// LogsQuery is the azure connector's resource-scoped logs query, as today's
-// `query:` block writes it.
-type LogsQuery struct {
-	Kind     string `json:"kind"` // "logs"
-	Resource string `json:"resource"`
-	KQL      string `json:"kql"`
-}
-
-// LegacyQuery is a pane's query in today's file format, for the default
-// connection. #57 replaces it with the `query:`/`queries:` blocks.
-func LegacyQuery(p config.Pane) Query {
-	var v any
-	switch {
-	case p.Metric != nil:
-		m := p.Metric
-		v = MetricsQuery{Kind: "metrics", Resource: m.Resource, Metric: m.Name, Aggregation: m.Agg(), Split: m.Split}
-	case p.Query != nil:
-		v = LogsQuery{Kind: "logs", Resource: p.Query.Resource, KQL: strings.TrimSpace(p.Query.KQL)}
-	default:
-		return Query{Connection: Default}
-	}
-	b, _ := json.Marshal(v)
-	return Query{Connection: Default, Fields: b}
 }

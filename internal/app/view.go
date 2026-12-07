@@ -7,9 +7,9 @@ import (
 
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
 
 // Spacing around panes: a blank column at each screen edge (the right one
@@ -156,9 +156,6 @@ func (m *Model) View() string {
 	ball := m.ballPane()
 	var ballR render.Rect // the disco ball on screen
 	for i, p := range m.ps {
-		if p == nil {
-			continue
-		}
 		r := rects[i]
 		if m.sel.full {
 			if i != m.sel.pos {
@@ -176,7 +173,7 @@ func (m *Model) View() string {
 				delete(m.flash, i)
 			}
 		}
-		p.Draw(tall, r, panes.DrawContext{
+		p.Draw(tall, r, p.context(widgets.DrawContext{
 			Window:   w0,
 			Parent:   m.parent(),
 			Theme:    m.themeFor(i),
@@ -195,7 +192,7 @@ func (m *Model) View() string {
 			ID:       i,
 			Now:      now,
 			Flash:    flash,
-		})
+		}))
 		if i == ball {
 			if b := render.DiscoBall(tall, r, now.Sub(m.discoAt).Seconds(), float64(m.discoBeat*67)); !b.Empty() {
 				ballR = render.Rect{X: b.X, Y: b.Y + dy, W: b.W, H: b.H}
@@ -247,7 +244,7 @@ func (m *Model) header(c *render.Canvas, dw int) {
 	x = c.Text(x, 0, m.dash.Name, render.Text, false)
 	if p := m.selectedPane(); m.sel.full && p != nil {
 		x = c.Text(x, 0, "  ›  ", render.Dim, false)
-		x = c.Text(x, 0, p.Spec().Title+" · "+config.ResourceName(p.Spec().Resource()), render.Title, true)
+		x = c.Text(x, 0, p.name(), render.Title, true)
 	}
 
 	// range tabs on the right
@@ -323,34 +320,34 @@ func (m *Model) anyLoading() bool {
 }
 
 // hints are the keys that apply right now; ? lists the rest.
-func (m *Model) hints() []panes.Hint {
-	hs := []panes.Hint{{Key: "?", Desc: "commands"}}
+func (m *Model) hints() []widgets.Hint {
+	hs := []widgets.Hint{{Key: "?", Desc: "commands"}}
 	if m.o.Chat != nil && m.o.Chat.IsOpen() && m.o.Chat.Focused() {
 		full := "full screen"
 		if f, ok := m.o.Chat.(interface{ Full() bool }); ok && f.Full() {
 			full = "side panel"
 		}
-		return append(hs, panes.Hint{Key: "enter", Desc: "send"}, panes.Hint{Key: "ctrl+f", Desc: full}, panes.Hint{Key: "drag", Desc: "copy"},
-			panes.Hint{Key: "ctrl+y", Desc: "copy reply"}, panes.Hint{Key: "esc", Desc: "leave chat"})
+		return append(hs, widgets.Hint{Key: "enter", Desc: "send"}, widgets.Hint{Key: "ctrl+f", Desc: full}, widgets.Hint{Key: "drag", Desc: "copy"},
+			widgets.Hint{Key: "ctrl+y", Desc: "copy reply"}, widgets.Hint{Key: "esc", Desc: "leave chat"})
 	}
 	if m.hist.open {
-		return append(hs, panes.Hint{Key: "enter", Desc: "go back to it"}, panes.Hint{Key: "esc", Desc: "close"})
+		return append(hs, widgets.Hint{Key: "enter", Desc: "go back to it"}, widgets.Hint{Key: "esc", Desc: "close"})
 	}
 	if m.noHints {
 		return hs
 	}
 	switch {
 	case m.sel.full:
-		hs = append(hs, panes.Hint{Key: "esc", Desc: "back to dashboard"}, panes.Hint{Key: "[ ]", Desc: "next pane"})
+		hs = append(hs, widgets.Hint{Key: "esc", Desc: "back to dashboard"}, widgets.Hint{Key: "[ ]", Desc: "next pane"})
 	case len(m.zooms) > 0:
-		hs = append(hs, panes.Hint{Key: "esc", Desc: "zoom out"})
+		hs = append(hs, widgets.Hint{Key: "esc", Desc: "zoom out"})
 	}
 	if m.note != "" && m.o.History != nil {
-		hs = append(hs, panes.Hint{Key: "u", Desc: "undo"})
+		hs = append(hs, widgets.Hint{Key: "u", Desc: "undo"})
 	}
 	p := m.selectedPane()
 	if p != nil && !m.sel.full {
-		hs = append(hs, panes.Hint{Key: "enter", Desc: "full screen"})
+		hs = append(hs, widgets.Hint{Key: "enter", Desc: "full screen"})
 	}
 	if p != nil {
 		hs = append(hs, p.Hints()...)
@@ -362,17 +359,17 @@ func (m *Model) hints() []panes.Hint {
 		}
 	}
 	if m.maxScroll > 0 && !m.sel.full && !scrollsItself {
-		hs = append(hs, panes.Hint{Key: "↑↓", Desc: "scroll"})
+		hs = append(hs, widgets.Hint{Key: "↑↓", Desc: "scroll"})
 	}
-	hs = append(hs, panes.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
+	hs = append(hs, widgets.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
 	if !m.disco {
 		t := m.baseTheme()
-		hs = append(hs, panes.Hint{Key: "C", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
+		hs = append(hs, widgets.Hint{Key: "C", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
 	} else {
-		hs = append(hs, panes.Hint{Key: "d", Desc: "stop disco"})
+		hs = append(hs, widgets.Hint{Key: "d", Desc: "stop disco"})
 	}
 	if m.noInspect {
-		hs = append(hs, panes.Hint{Key: "i", Desc: "inspect off"})
+		hs = append(hs, widgets.Hint{Key: "i", Desc: "inspect off"})
 	}
 	return hs
 }

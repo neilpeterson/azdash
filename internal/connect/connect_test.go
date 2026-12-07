@@ -10,20 +10,24 @@ import (
 	"github.com/neilpeterson/azdash/internal/frame"
 )
 
-// TestLegacyQuery: today's metric and query blocks become azure queries on
-// the default connection.
-func TestLegacyQuery(t *testing.T) {
-	q := LegacyQuery(config.Pane{Metric: &config.MetricSpec{Resource: "r", Name: "Requests", Split: "Code"}})
-	var m MetricsQuery
-	json.Unmarshal(q.Fields, &m)
-	if q.Connection != Default || m != (MetricsQuery{Kind: "metrics", Resource: "r", Metric: "Requests", Aggregation: "sum", Split: "Code"}) {
-		t.Errorf("%s %+v", q.Connection, m)
+// TestFromConfig: a file's query becomes the connector's fields, kind
+// first, on its connection (azure when it names none).
+func TestFromConfig(t *testing.T) {
+	q := FromConfig(config.Query{Kind: "metrics", Params: []config.Param{{Key: "resource", Value: "r"}, {Key: "metric", Value: "M"}}})
+	if q.Connection != config.DefaultConnection || string(q.Fields) != `{"kind":"metrics","resource":"r","metric":"M"}` {
+		t.Errorf("%s %s", q.Connection, q.Fields)
 	}
-	q = LegacyQuery(config.Pane{Query: &config.QuerySpec{Resource: "r", KQL: "  T | take 5\n"}})
-	var l LogsQuery
-	json.Unmarshal(q.Fields, &l)
-	if l != (LogsQuery{Kind: "logs", Resource: "r", KQL: "T | take 5"}) {
-		t.Errorf("%+v", l)
+	if q := FromConfig(config.Query{Connection: "prod", Kind: "logs"}); q.Connection != "prod" {
+		t.Errorf("%s", q.Connection)
+	}
+}
+
+// TestDescribe: a connection that can't describe its queries gets the kind
+// as the caption and its name as the source.
+func TestDescribe(t *testing.T) {
+	d := Describe(&Fake{N: "x"}, Query{Fields: json.RawMessage(`{"kind":"logs"}`)})
+	if d != (Description{Caption: "logs", From: "x"}) {
+		t.Errorf("%+v", d)
 	}
 }
 

@@ -7,17 +7,19 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
 
-const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
+// desc is what the azure connection says about the pane's logs query.
+var desc = []connect.Description{{Name: "apim", Caption: "logs · AzureDiagnostics", From: "Log Analytics", Empty: "no rows for this range; is diagnostic logging on for apim?"}}
 
 func fake(rows int) (*Pane, data.Window) {
-	p := New(config.Pane{Title: "apim requests", Type: "table", Query: &config.QuerySpec{Resource: res, KQL: "AzureDiagnostics | project x"}}, nil)
+	p := New(config.Pane{Title: "apim requests", Type: "table"})
 	now := time.Now().UTC().Truncate(time.Minute)
 	w := data.PresetWindow("4h", now)
 	t := Table{Cols: []Column{{Name: "TimeGenerated", Type: frame.Time}, {Name: "url_s", Type: frame.String}, {Name: "responseCode_d", Type: frame.Number}, {Name: "DurationMs", Type: frame.Number}}}
@@ -31,7 +33,7 @@ func fake(rows int) (*Pane, data.Window) {
 		t.Rows = append(t.Rows, []any{now.Add(-time.Duration(i*7) * time.Second).Format(time.RFC3339Nano),
 			"https://example.azure-api.net" + paths[i%len(paths)], codes[i%len(codes)], d})
 	}
-	p.SetResult(w, frames(t), nil)
+	p.SetData(w, frames(t), nil)
 	return p, w
 }
 
@@ -49,8 +51,16 @@ func frames(t Table) []frame.Frame {
 }
 
 func draw(p *Pane, w data.Window, W, H int) string {
+	return drawCtx(p, widgets.DrawContext{Window: w}, W, H)
+}
+
+func drawCtx(p *Pane, ctx widgets.DrawContext, W, H int) string {
 	c := render.NewCanvas(W, H)
-	p.Draw(c, render.Rect{W: W, H: H}, panes.DrawContext{Window: w, Theme: theme.Default, Hotkey: 3, Hover: -1})
+	ctx.Theme, ctx.Hotkey, ctx.Hover = theme.Default, 3, -1
+	if ctx.Desc == nil {
+		ctx.Desc = desc
+	}
+	p.Draw(c, render.Rect{W: W, H: H}, ctx)
 	return c.Plain()
 }
 
@@ -101,7 +111,7 @@ func TestNav(t *testing.T) {
 	// the offset survives a refresh, clamped
 	p.Key("G")
 	short, _ := fake(30)
-	p.SetResult(w, short.results[w.Key].Frames, nil)
+	p.SetData(w, short.results[w.Key].Frames, nil)
 	draw(p, w, 160, 20)
 	if p.scroll != p.maxRows {
 		t.Errorf("clamp after refresh: %d of %d", p.scroll, p.maxRows)
@@ -111,10 +121,10 @@ func TestNav(t *testing.T) {
 func TestSort(t *testing.T) {
 	p, w := fake(40)
 	draw(p, w, 160, 20)
-	kinds := []Kind{Time, Text, Status, Duration}
+	kinds := []ColKind{Time, Text, Status, Duration}
 	col := func(c int) []any {
 		var v []any
-		for _, r := range p.sorted(toTable(p.results[w.Key].Frames).Rows, kinds) {
+		for _, r := range p.sorted(toTable(p.results[w.Key].Frames, nil).Rows, kinds) {
 			v = append(v, r[c])
 		}
 		return v
@@ -151,17 +161,27 @@ func TestSort(t *testing.T) {
 }
 
 func TestStates(t *testing.T) {
-	p := New(config.Pane{Title: "t", Type: "table", Query: &config.QuerySpec{Resource: res, KQL: "T"}}, nil)
+	p := New(config.Pane{Title: "t", Type: "table"})
 	w := data.PresetWindow("1h", time.Now())
 	if out := draw(p, w, 100, 16); !strings.Contains(out, "loading 1h from Log Analytics") {
 		t.Error(out)
 	}
-	p.SetResult(w, frames(Table{Cols: []Column{{Name: "a", Type: frame.String}}}), nil)
-	if out := draw(p, w, 100, 16); !strings.Contains(out, "no rows") {
+	if out := drawCtx(p, widgets.DrawContext{Window: w, Placeholder: "<apim-service>"}, 100, 16); !strings.Contains(out, "fill in this pane's <apim-service> in the dashboard file") {
+		t.Error(out)
+	}
+	p.SetData(w, frames(Table{Cols: []Column{{Name: "a", Type: frame.String}}}), nil)
+	if out := draw(p, w, 100, 16); !strings.Contains(out, "is diagnostic logging on for apim?") {
+		t.Error(out)
+	}
+	if out := drawCtx(p, widgets.DrawContext{Window: w, Desc: []connect.Description{{}}}, 100, 16); !strings.Contains(out, "no rows for this range") {
+		t.Error(out)
+	}
+	rej := errString("this table pane can't show this data: 2 queries; a table shows one")
+	if out := drawCtx(p, widgets.DrawContext{Window: w, Rejected: rej}, 100, 16); !strings.Contains(out, string(rej)) || strings.Contains(out, "rows ·") {
 		t.Error(out)
 	}
 	p2, w2 := fake(5)
-	p2.SetResult(w2, nil, errString("boom"))
+	p2.SetData(w2, nil, errString("boom"))
 	if out := draw(p2, w2, 120, 16); !strings.Contains(out, "refresh failed: boom") || !strings.Contains(out, "/health") {
 		t.Errorf("failed refresh should keep rows\n%s", out)
 	}
@@ -170,3 +190,33 @@ func TestStates(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// TestKindOf: display picks a column's kind; auto infers from type and
+// name; mapping http-status shows numbers as status.
+func TestKindOf(t *testing.T) {
+	cases := []struct {
+		c    Column
+		want ColKind
+	}{
+		{Column{Name: "responseCode_d", Type: frame.Number}, Status},
+		{Column{Name: "DurationMs", Type: frame.Number}, Duration},
+		{Column{Name: "TimeGenerated", Type: frame.Time}, Time},
+		{Column{Name: "count_", Type: frame.Number}, Number},
+		{Column{Name: "url_s", Type: frame.String}, Text},
+		{Column{Name: "responseCode_d", Type: frame.Number, Settings: config.FieldConfig{Display: "number"}}, Number},
+		{Column{Name: "DurationMs", Type: frame.Number, Settings: config.FieldConfig{Display: "text"}}, Text},
+		{Column{Name: "elapsed", Type: frame.Number, Settings: config.FieldConfig{Display: "meter"}}, Duration},
+		{Column{Name: "code", Type: frame.Number, Settings: config.FieldConfig{Mapping: "http-status"}}, Status},
+		{Column{Name: "code", Type: frame.Number, Settings: config.FieldConfig{Display: "auto"}}, Number},
+	}
+	for _, c := range cases {
+		if got := KindOf(c.c); got != c.want {
+			t.Errorf("%s %+v: %v, want %v", c.c.Name, c.c.Settings, got, c.want)
+		}
+	}
+	p := New(config.Pane{Fields: &config.Fields{Overrides: []config.FieldOverride{{Match: "DurationMs", FieldConfig: config.FieldConfig{Display: "number"}}}}})
+	tb := toTable(frames(Table{Cols: []Column{{Name: "DurationMs", Type: frame.Number}}}), p.spec.Fields)
+	if KindOf(tb.Cols[0]) != Number {
+		t.Error("field overrides reach the columns")
+	}
+}

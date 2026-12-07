@@ -1,0 +1,119 @@
+package catalog_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/neilpeterson/azdash/internal/catalog"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/azdash/internal/theme"
+)
+
+var update = flag.Bool("update", false, "rewrite schema/dashboard.schema.json")
+
+// TestSchemaFile keeps schema/dashboard.schema.json in step with the
+// widgets and connectors (go test ./internal/catalog -update rewrites it).
+func TestSchemaFile(t *testing.T) {
+	path := filepath.Join("..", "..", "schema", "dashboard.schema.json")
+	want := catalog.Schema()
+	if *update {
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Error("schema/dashboard.schema.json is out of date: run go test ./internal/catalog -update")
+	}
+}
+
+// TestSchemaMatchesTypes: the schema's keys are the Go types' keys, and its
+// lists are config's.
+func TestSchemaMatchesTypes(t *testing.T) {
+	var s map[string]any
+	if err := json.Unmarshal(catalog.Schema(), &s); err != nil {
+		t.Fatal(err)
+	}
+	keys := func(typ reflect.Type, skip ...string) []string {
+		var out []string
+		for i := 0; i < typ.NumField(); i++ {
+			k := strings.Split(typ.Field(i).Tag.Get("yaml"), ",")[0]
+			if k != "" && !strings.Contains(strings.Join(skip, ","), k) {
+				out = append(out, k)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+	props := func(v any) []string {
+		var out []string
+		for k := range v.(map[string]any)["properties"].(map[string]any) {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	if got, want := props(s), keys(reflect.TypeOf(config.Dashboard{})); !reflect.DeepEqual(got, want) {
+		t.Errorf("dashboard: schema %v, Go %v", got, want)
+	}
+	pane := s["properties"].(map[string]any)["panes"].(map[string]any)["items"]
+	if got, want := props(pane), keys(reflect.TypeOf(config.Pane{})); !reflect.DeepEqual(got, want) {
+		t.Errorf("pane: schema %v, Go %v", got, want)
+	}
+	var p map[string]any
+	json.Unmarshal(catalog.PaneSchema(), &p)
+	if got, want := props(p), keys(reflect.TypeOf(config.Pane{}), "metric"); !reflect.DeepEqual(got, want) {
+		t.Errorf("agent pane: schema %v, Go %v (the old metric key is the file's only)", got, want)
+	}
+	if !reflect.DeepEqual(config.Themes, theme.Names()) {
+		t.Errorf("theme names out of step: config %v, theme %v", config.Themes, theme.Names())
+	}
+}
+
+// TestKinds: every widget's options schema names its options struct's
+// fields, and Accepts says why.
+func TestKinds(t *testing.T) {
+	for _, k := range catalog.Kinds() {
+		var s map[string]any
+		if err := json.Unmarshal(k.Schema, &s); err != nil {
+			t.Fatalf("%s: %v", k.Type, err)
+		}
+		var got []string
+		for n := range s["properties"].(map[string]any) {
+			got = append(got, n)
+		}
+		typ := reflect.TypeOf(k.Options()).Elem()
+		var want []string
+		for i := 0; i < typ.NumField(); i++ {
+			want = append(want, strings.Split(typ.Field(i).Tag.Get("json"), ",")[0])
+		}
+		sort.Strings(got)
+		sort.Strings(want)
+		if len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
+			t.Errorf("%s options: schema %v, Go %v", k.Type, got, want)
+		}
+		if k.Summary == "" || !strings.Contains(catalog.Guidance(), k.Summary) {
+			t.Errorf("%s: summary missing from the agent's guidance", k.Type)
+		}
+	}
+	two := []frame.Frame{{}, {}}
+	table, _ := catalog.Kind("table")
+	if err := table.Accepts(two); err == nil || err.Error() != "2 queries; a table shows one" {
+		t.Errorf("table: %v", err)
+	}
+	line, _ := catalog.Kind("line")
+	if err := line.Accepts([]frame.Frame{{Fields: []frame.Field{{Name: "n", Type: frame.Number}}}}); err == nil {
+		t.Error("line takes time series only")
+	}
+}

@@ -37,6 +37,9 @@ type Change struct {
 type Editor struct {
 	Path    string
 	History *history.Store
+	// PaneSchema is one pane's JSON Schema (catalog.PaneSchema), so the
+	// tools take exactly the file format.
+	PaneSchema json.RawMessage
 	// OnChange is called after a change is saved (the app applies it and
 	// flashes the pane).
 	OnChange func(d *config.Dashboard, c Change)
@@ -123,36 +126,22 @@ func decode(args json.RawMessage, v any) error {
 
 // ---------- schemas ----------
 
-const paneSchema = `{
-  "type": "object",
-  "additionalProperties": false,
-  "properties": {
-    "title": {"type": "string"},
-    "type": {"enum": ["line", "table"]},
-    "width": {"enum": ["", "full"]},
-    "height": {"type": "integer", "minimum": 0},
-    "style": {"enum": ["", "pixels", "blocks", "hd", "glow", "braille", "sextant"]},
-    "theme": {"enum": ["", "ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"]},
-    "metric": {
-      "type": "object", "additionalProperties": false,
-      "properties": {
-        "resource": {"type": "string", "description": "Azure resource ID"},
-        "name": {"type": "string"},
-        "aggregation": {"enum": ["sum", "avg", "min", "max", "count"]},
-        "split": {"type": "string"},
-        "unit": {"enum": ["", "count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"]}
-      }
-    },
-    "query": {
-      "type": "object", "additionalProperties": false,
-      "properties": {"resource": {"type": "string"}, "kql": {"type": "string"}}
-    }
-  }
-}`
+func (e *Editor) paneSchema() string {
+	if len(e.PaneSchema) == 0 {
+		return `{"type":"object"}`
+	}
+	return string(e.PaneSchema)
+}
 
 // rangeEnum is the JSON list of range labels, kept in step with the file format.
 func rangeEnum() string {
 	b, _ := json.Marshal(config.Ranges)
+	return string(b)
+}
+
+// themeEnum is the JSON list of theme names.
+func themeEnum() string {
+	b, _ := json.Marshal(config.Themes)
 	return string(b)
 }
 
@@ -188,8 +177,8 @@ func Config(e *Editor) []Tool {
 		},
 		{
 			Name:        "add_pane",
-			Description: "Add a pane. A line pane needs metric {resource, name, aggregation, split?, unit?}; a table pane needs query {resource, kql}. position is 1-based (default: last).",
-			Schema:      schema(`"pane":`+paneSchema+`,"position":{"type":"integer","minimum":1}`, "pane"),
+			Description: "Add a pane: title, type, and its data as query {connection?, kind, …the connector's keys} (or queries: a list); options and fields are optional. position is 1-based (default: last).",
+			Schema:      schema(`"pane":`+e.paneSchema()+`,"position":{"type":"integer","minimum":1}`, "pane"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Pane     json.RawMessage `json:"pane"`
@@ -214,7 +203,7 @@ func Config(e *Editor) []Tool {
 		},
 		{
 			Name:        "update_pane",
-			Description: "Change a pane, found by title. changes holds only the fields to change (same shape as a pane; nested metric/query fields merge). Set a field to null to remove it.",
+			Description: "Change a pane, found by title. changes holds only the keys to change (same shape as a pane). A query's keys merge, except that setting its kind replaces the query whole; lists (queries, fields.overrides) are replaced whole. Set a key to null to remove it.",
 			Schema:      schema(`"title":{"type":"string"},"changes":{"type":"object"}`, "title", "changes"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
@@ -304,7 +293,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "set_theme",
 			Description: "Set the dashboard's theme, or one pane's (by title) when pane is given.",
-			Schema:      schema(`"theme":{"enum":["ember","tide","dusk","lagoon","neon","steel","copper","orchid","azure"]},"pane":{"type":"string"}`, "theme"),
+			Schema:      schema(`"theme":{"enum":`+themeEnum()+`},"pane":{"type":"string"}`, "theme"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Theme string `json:"theme"`
@@ -330,20 +319,102 @@ func Config(e *Editor) []Tool {
 	}
 }
 
-// merge applies a JSON merge patch to a pane and decodes it strictly.
+// merge applies a JSON merge patch to a pane and decodes it strictly. A
+// query merges key by key in place (keeping the file's order) unless the
+// change sets its kind, which replaces it whole; lists such as queries and
+// fields.overrides are replaced whole. null removes a key.
 func merge(p config.Pane, patch json.RawMessage) (config.Pane, error) {
-	base, _ := json.Marshal(p)
-	var a, b map[string]any
-	json.Unmarshal(base, &a)
+	var b map[string]any
+	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(patch, &b); err != nil {
 		return p, fmt.Errorf("bad changes: %v", err)
 	}
+	json.Unmarshal(patch, &raw)
+	base, _ := json.Marshal(p)
+	var a map[string]any
+	json.Unmarshal(base, &a)
+	// queries keep their key order: they're merged apart from the map
+	delete(a, "query")
+	delete(a, "queries")
+	delete(b, "query")
+	delete(b, "queries")
 	out, _ := json.Marshal(mergeMap(a, b))
 	var np config.Pane
 	if err := decode(out, &np); err != nil {
 		return p, err
 	}
+	np.Query, np.Queries = p.Query, p.Queries
+	if r, ok := raw["query"]; ok {
+		q, err := mergeQuery(p.Query, r)
+		if err != nil {
+			return p, err
+		}
+		np.Query = q
+	}
+	if r, ok := raw["queries"]; ok {
+		np.Queries = nil
+		if string(bytes.TrimSpace(r)) != "null" {
+			if err := json.Unmarshal(r, &np.Queries); err != nil {
+				return p, fmt.Errorf("bad changes: queries: %v", err)
+			}
+		}
+	}
 	return np, nil
+}
+
+// mergeQuery applies changes to a query (nil = none yet).
+func mergeQuery(old *config.Query, patch json.RawMessage) (*config.Query, error) {
+	if string(bytes.TrimSpace(patch)) == "null" {
+		return nil, nil
+	}
+	type kv struct {
+		k string
+		v any
+	}
+	var kvs []kv
+	dec := json.NewDecoder(bytes.NewReader(patch))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("bad changes: query is an object of keys (kind, resource, …)")
+	}
+	replace := old == nil
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("bad changes: query: %v", err)
+		}
+		var v any
+		if err := dec.Decode(&v); err != nil {
+			return nil, fmt.Errorf("bad changes: query: %v", err)
+		}
+		k, _ := t.(string)
+		if k == "kind" && v != nil {
+			replace = true
+		}
+		kvs = append(kvs, kv{k, v})
+	}
+	q := config.Query{}
+	if !replace {
+		q = old.Clone()
+	}
+	for _, e := range kvs {
+		switch {
+		case e.k == "connection" || e.k == "kind":
+			s, ok := e.v.(string)
+			if e.v != nil && !ok {
+				return nil, fmt.Errorf("bad changes: query %s must be text", e.k)
+			}
+			if e.k == "connection" {
+				q.Connection = s
+			} else {
+				q.Kind = s
+			}
+		case e.v == nil:
+			q.Delete(e.k)
+		default:
+			q.Set(e.k, e.v)
+		}
+	}
+	return &q, nil
 }
 
 func mergeMap(a, b map[string]any) map[string]any {

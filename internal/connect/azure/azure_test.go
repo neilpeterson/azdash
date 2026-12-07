@@ -16,6 +16,22 @@ import (
 
 func pt(t time.Time, v float64) az.Point { return az.Point{Time: t, Value: v} }
 
+// metrics and logs build queries as a dashboard file would.
+func metrics(resource, metric, agg, split string) connect.Query {
+	q := config.Query{Kind: "metrics", Params: []config.Param{{Key: "resource", Value: resource}, {Key: "metric", Value: metric}}}
+	if agg != "" {
+		q.Set("aggregation", agg)
+	}
+	if split != "" {
+		q.Set("split", split)
+	}
+	return connect.FromConfig(q)
+}
+
+func logs(resource, kql string) connect.Query {
+	return connect.FromConfig(config.Query{Kind: "logs", Params: []config.Param{{Key: "resource", Value: resource}, {Key: "kql", Value: kql}}})
+}
+
 func open(c az.Clients) connect.Connection {
 	conn, err := (&Connector{Clients: &c}).Open(Type, nil, connect.Env{})
 	if err != nil {
@@ -35,8 +51,8 @@ func TestMetricsFrame(t *testing.T) {
 		{Dim: "4XX", Points: []az.Point{pt(w.Start.Add(time.Minute), 2)}},
 		{Dim: "2xx", Points: []az.Point{pt(w.Start, 1), pt(w.Start.Add(-time.Hour), 99)}},
 	}}}
-	p := config.Pane{Type: "line", Metric: &config.MetricSpec{Resource: "/subscriptions/s/resourceGroups/g/providers/P/x/y", Name: "Requests", Aggregation: "avg", Split: "GatewayResponseCodeCategory"}}
-	fs, err := open(az.Clients{Metrics: f}).Query(context.Background(), connect.LegacyQuery(p), w)
+	p := metrics("/subscriptions/s/resourceGroups/g/providers/P/x/y", "Requests", "avg", "GatewayResponseCodeCategory")
+	fs, err := open(az.Clients{Metrics: f}).Query(context.Background(), p, w)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +69,7 @@ func TestMetricsFrame(t *testing.T) {
 	}
 	byLabel := map[string]frame.Field{}
 	for _, fl := range fr.Fields[1:] {
-		if fl.Type != frame.Number || fl.Config.Unit != "Count" || fl.Name != "Requests" {
+		if fl.Type != frame.Number || fl.Config.Unit != "Count" || fl.Config.Aggregation != "avg" || fl.Name != "Requests" {
 			t.Errorf("field %+v", fl)
 		}
 		byLabel[fl.Labels["GatewayResponseCodeCategory"]] = fl
@@ -67,10 +83,10 @@ func TestMetricsFrame(t *testing.T) {
 	}
 
 	// not split: one unlabeled field
-	p.Metric.Split = ""
+	p = metrics("/subscriptions/s/resourceGroups/g/providers/P/x/y", "Requests", "", "")
 	f.Resp = az.MetricResponse{Unit: "Count", Series: []az.MetricSeries{{Points: []az.Point{pt(w.Start, 3)}}}}
-	fs, _ = open(az.Clients{Metrics: f}).Query(context.Background(), connect.LegacyQuery(p), w)
-	if len(fs[0].Fields) != 2 || fs[0].Fields[1].Labels != nil || fs[0].Len() != 1 {
+	fs, _ = open(az.Clients{Metrics: f}).Query(context.Background(), p, w)
+	if len(fs[0].Fields) != 2 || fs[0].Fields[1].Labels != nil || fs[0].Len() != 1 || fs[0].Fields[1].Config.Aggregation != "sum" {
 		t.Errorf("unsplit %+v", fs[0])
 	}
 }
@@ -82,8 +98,8 @@ func TestLogsFrame(t *testing.T) {
 		Cols: []az.Column{{Name: "t", Type: "datetime"}, {Name: "d", Type: "long"}, {Name: "ok", Type: "bool"}, {Name: "id", Type: "guid"}},
 		Rows: [][]any{{"2026-12-05T10:00:00Z", 12.0, true, "abc"}, {"2026-12-05T10:01:00Z", nil, false, nil}},
 	}}
-	p := config.Pane{Type: "table", Query: &config.QuerySpec{Resource: "r", KQL: "T | sort by x\n"}}
-	fs, err := open(az.Clients{Logs: f}).Query(context.Background(), connect.LegacyQuery(p), data.PresetWindow("4h", time.Now()))
+	p := logs("r", "T | sort by x\n")
+	fs, err := open(az.Clients{Logs: f}).Query(context.Background(), p, data.PresetWindow("4h", time.Now()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +117,7 @@ func TestLogsFrame(t *testing.T) {
 		t.Errorf("%+v", fr)
 	}
 	f.Resp = az.LogResponse{Cols: []az.Column{{Name: "a", Type: "string"}}, Rows: make([][]any, RowCap)}
-	fs, _ = open(az.Clients{Logs: f}).Query(context.Background(), connect.LegacyQuery(p), data.PresetWindow("4h", time.Now()))
+	fs, _ = open(az.Clients{Logs: f}).Query(context.Background(), p, data.PresetWindow("4h", time.Now()))
 	if fs[0].Meta.Capped != RowCap {
 		t.Error("the cap should be reported")
 	}
@@ -110,9 +126,9 @@ func TestLogsFrame(t *testing.T) {
 // TestQueryErrors: failures come back explained, a 429 asks the loader to
 // wait, and unknown kinds are refused.
 func TestQueryErrors(t *testing.T) {
-	p := config.Pane{Type: "line", Metric: &config.MetricSpec{Resource: "r", Name: "M"}}
+	p := metrics("r", "M", "", "")
 	f := &az.FakeMetrics{Err: &az.Error{Kind: az.KindThrottled, Msg: "refresh delayed", RetryAfter: time.Minute}}
-	_, err := open(az.Clients{Metrics: f}).Query(context.Background(), connect.LegacyQuery(p), data.PresetWindow("1h", time.Now()))
+	_, err := open(az.Clients{Metrics: f}).Query(context.Background(), p, data.PresetWindow("1h", time.Now()))
 	if data.DelayOf(err) != time.Minute {
 		t.Errorf("throttle: %v", err)
 	}
@@ -120,7 +136,7 @@ func TestQueryErrors(t *testing.T) {
 	if _, err := open(az.Clients{}).Query(context.Background(), connect.Query{Fields: bad}, data.PresetWindow("1h", time.Now())); err == nil {
 		t.Error("unknown kind accepted")
 	}
-	if _, err := Offline().Query(context.Background(), connect.LegacyQuery(p), data.PresetWindow("1h", time.Now())); err == nil {
+	if _, err := Offline().Query(context.Background(), p, data.PresetWindow("1h", time.Now())); err == nil {
 		t.Error("offline connection answered")
 	}
 }
@@ -152,5 +168,53 @@ func TestSchemas(t *testing.T) {
 	}
 	if c.Type() != "azure" {
 		t.Error(c.Type())
+	}
+}
+
+// TestCheck: queries are checked key by key with messages for the user,
+// and an azure connection takes no settings.
+func TestCheck(t *testing.T) {
+	const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.Web/sites/app"
+	c := &Connector{}
+	ok := []connect.Query{metrics(res, "Requests", "avg", "Code"), logs(res, "T"), metrics("/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<app>", "M", "", "")}
+	for _, q := range ok {
+		if err := c.CheckQuery(q.Fields); err != nil {
+			t.Errorf("%s: %v", q.Fields, err)
+		}
+	}
+	bad := map[string]string{
+		`{"kind":"traces"}`:                           "kind",
+		`{"kind":"metrics","resource":"` + res + `"}`: "metric",
+		`{"kind":"metrics","resource":"` + res + `","metric":"M","aggregation":"total"}`: "aggregation",
+		`{"kind":"metrics","resource":"nope","metric":"M"}`:                              "resource",
+		`{"kind":"logs","resource":"` + res + `","kql":"T","split":"x"}`:                 "split",
+		`{"kind":"logs","resource":"` + res + `","kql":5}`:                               "kql",
+		`{"kind":"logs","resource":"` + res + `"}`:                                       "kql",
+	}
+	for q, want := range bad {
+		if err := c.CheckQuery(json.RawMessage(q)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want an error naming %s, got %v", q, want, err)
+		}
+	}
+	if err := c.CheckConfig(nil); err != nil {
+		t.Error(err)
+	}
+	if err := c.CheckConfig(json.RawMessage(`{"tenant":"t"}`)); err == nil {
+		t.Error("settings accepted")
+	}
+}
+
+// TestDescribe: the title name is the resource's, the caption says what
+// the query reads, and an empty log table asks about diagnostic logging.
+func TestDescribe(t *testing.T) {
+	conn := open(az.Clients{}).(*Connection)
+	const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
+	d := conn.Describe(metrics(res, "Requests", "", "GatewayResponseCodeCategory"))
+	if d != (connect.Description{Name: "apim", Caption: "Requests (sum) by GatewayResponseCodeCategory", From: "Azure Monitor"}) {
+		t.Errorf("%+v", d)
+	}
+	d = conn.Describe(logs(res, "  AzureDiagnostics | take 5"))
+	if d.Name != "apim" || d.Caption != "logs · AzureDiagnostics" || d.From != "Log Analytics" || !strings.Contains(d.Empty, "diagnostic logging on for apim") {
+		t.Errorf("%+v", d)
 	}
 }

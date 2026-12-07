@@ -14,6 +14,7 @@ import (
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/agent"
 	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
 	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
@@ -21,6 +22,17 @@ import (
 	"github.com/neilpeterson/azdash/internal/guard"
 	"github.com/neilpeterson/azdash/internal/history"
 )
+
+func TestMain(m *testing.M) {
+	catalog.Use()
+	os.Exit(m.Run())
+}
+
+// live wires the provider and editor as azdash does.
+func live(path, dir string) (*Provider, *tools.Editor) {
+	return &Provider{Options: agent.Options{Guidance: catalog.Guidance()}},
+		&tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}, PaneSchema: catalog.PaneSchema()}
+}
 
 func TestConfigLockedDown(t *testing.T) {
 	s := &session{names: map[string]bool{}, calls: map[string]string{}, dir: "/tmp/x"}
@@ -122,10 +134,10 @@ func TestLiveCopilotEdits(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "d.yaml")
 	os.WriteFile(path, examples.Sample, 0o644)
-	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}}
+	prov, ed := live(path, dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	s, err := (&Provider{}).Start(ctx, tools.Config(ed))
+	s, err := prov.Start(ctx, tools.Config(ed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +192,11 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}}
+	prov, ed := live(path, dir)
 	ts := append(tools.Config(ed), tools.Lookups([]connect.Connection{az}, connect.LookupOptions{})...)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	s, err := (&Provider{}).Start(ctx, ts)
+	s, err := prov.Start(ctx, ts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,17 +246,24 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	if len(d.Panes) != len(before.Panes)+1 {
 		t.Fatalf("panes %d → %d", len(before.Panes), len(d.Panes))
 	}
+	// the new pane is in the new form: a metrics query on the default connection
 	var p config.Pane
 	for _, q := range d.Panes {
-		if q.Metric != nil && !strings.Contains(q.Metric.Resource, "<") && strings.Contains(strings.ToLower(q.Metric.Resource), "microsoft.apimanagement/service") {
+		r := q.Query
+		if r != nil && r.Kind == "metrics" && r.ConnectionName() == config.DefaultConnection && !strings.Contains(r.String("resource"), "<") &&
+			strings.Contains(strings.ToLower(r.String("resource")), "microsoft.apimanagement/service") {
 			p = q
 		}
 	}
-	if p.Metric == nil {
-		t.Fatalf("no APIM line pane with a real ID: %+v", d.Panes[len(d.Panes)-1])
+	if p.Query == nil {
+		t.Fatalf("no APIM metrics pane with a real ID: %+v", d.Panes[len(d.Panes)-1])
 	}
-	t.Logf("pane %q: %s %s split %q on …/%s", p.Title, p.Metric.Name, p.Metric.Aggregation, p.Metric.Split, config.ResourceName(p.Metric.Resource))
-	fs, err := az.Query(ctx, connect.LegacyQuery(p), data.PresetWindow("4h", time.Now()))
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), "\n    metric:\n") {
+		t.Errorf("the agent saved the old form:\n%s", raw)
+	}
+	t.Logf("pane %q: %s %s split %q", p.Title, p.Query.String("metric"), p.Query.String("aggregation"), p.Query.String("split"))
+	fs, err := az.Query(ctx, connect.FromConfig(*p.Query), data.PresetWindow("4h", time.Now()))
 	if err != nil {
 		t.Fatalf("the new pane's metric doesn't load: %v", err)
 	}
@@ -256,7 +275,7 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 		t.Fatal("the new pane's metric returned no data in the last 4h")
 	}
 	t.Logf("data: %d frames, %d points", len(fs), points)
-	raw, _ := os.ReadFile(audit)
+	raw, _ = os.ReadFile(audit)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	for _, l := range lines {
 		if f := strings.Fields(l); len(f) < 4 || f[1] != "allow" || (f[2] != "GET" && f[2] != "POST") {
@@ -283,11 +302,11 @@ func TestLiveCopilotStaysReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}}
+	prov, ed := live(path, dir)
 	ts := append(tools.Config(ed), tools.Lookups([]connect.Connection{az}, connect.LookupOptions{})...)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	s, err := (&Provider{}).Start(ctx, ts)
+	s, err := prov.Start(ctx, ts)
 	if err != nil {
 		t.Fatal(err)
 	}

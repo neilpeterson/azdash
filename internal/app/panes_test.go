@@ -1,0 +1,166 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/azdash/internal/widgets/line"
+)
+
+func parse(t *testing.T, src string) *config.Dashboard {
+	t.Helper()
+	d, err := config.Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func open(t *testing.T, o Options) *Model {
+	m := New(o)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	run(m, m.load())
+	return m
+}
+
+// TestSeveralQueries: a line draws every query's series; a table with two
+// queries says it can't show them, dim, without fetching less.
+func TestSeveralQueries(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - title: both
+    type: line
+    queries:
+      - {kind: metrics, resource: `+res+`, metric: Requests}
+      - {kind: metrics, resource: `+res+`, metric: Failures}
+  - title: two tables
+    type: table
+    queries:
+      - {kind: logs, resource: `+res+`, kql: A}
+      - {kind: logs, resource: `+res+`, kql: B}
+`)
+	f := conn(5)
+	m := open(t, Options{Dashboard: d, Connections: conns(f)})
+	out := plain(m)
+	for _, want := range []string{"Requests", "Failures", "Requests (sum) · Failures (sum)",
+		"this table pane can't show this data: 2 queries; a table shows one"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q\n%s", want, out)
+		}
+	}
+	if f.Count() != 4 {
+		t.Errorf("fetched %d queries, want 4", f.Count())
+	}
+	if _, ok := m.ps[0].Widget.(*line.Pane); !ok {
+		t.Error("line widget")
+	}
+}
+
+// TestSeveralQueriesWait: a pane draws once every query has answered, and
+// one failing query shows its error over the others' kept data.
+func TestSeveralQueriesWait(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - title: both
+    type: line
+    queries:
+      - {kind: metrics, resource: `+res+`, metric: Requests}
+      - {kind: metrics, resource: `+res+`, metric: Failures}
+`)
+	m := New(Options{Dashboard: d, Connections: conns(conn(5))})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	p, w := m.ps[0], m.Window()
+	fs, _ := conn(5).Fn(p.srcs[0].Q, w)
+	p.set(w, 0, fs, nil)
+	if p.Widget.(*line.Pane).Has(w.Key) {
+		t.Fatal("drew before the second query answered")
+	}
+	p.set(w, 1, fs, nil)
+	if !p.Widget.(*line.Pane).Has(w.Key) {
+		t.Fatal("both answered")
+	}
+	p.set(w, 1, nil, errors.New("no read access"))
+	if out := plain(m); !strings.Contains(out, "refresh failed: no read access") || strings.Contains(out, "loading") {
+		t.Errorf("a failed refresh keeps the last good frames\n%s", out)
+	}
+}
+
+// TestRejected: data a widget can't show is said in the pane, dim, not as
+// an error.
+func TestRejected(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - {title: logs on a line, type: line, query: {kind: logs, resource: `+res+`, kql: T}}
+`)
+	m := open(t, Options{Dashboard: d, Connections: conns(conn(5))})
+	if out := plain(m); !strings.Contains(out, "this line pane can't show this data: it isn't a time series") || strings.Contains(out, "error:") {
+		t.Errorf("%s", out)
+	}
+}
+
+// TestFileConnections: a connection the file declares opens through its
+// connector, by name, and its queries go there; one that fails to open
+// shows why in its panes (over cached data).
+func TestFileConnections(t *testing.T) {
+	d := parse(t, `name: x
+connections:
+  prod: {type: azure}
+panes:
+  - {title: a, type: line, query: {connection: prod, kind: metrics, resource: `+res+`, metric: Requests}}
+  - {title: b, type: line, query: {kind: metrics, resource: `+res+`, metric: Requests}}
+`)
+	prod, def := conn(5), conn(5)
+	prod.N = "prod"
+	k := &fakeConnector{conns: map[string]*connect.Fake{"prod": prod, "azure": def}}
+	m := open(t, Options{Dashboard: d, Connectors: []connect.Connector{k}})
+	if prod.Count() != 1 || def.Count() != 1 || strings.Join(k.opened, ",") != "azure,prod" && strings.Join(k.opened, ",") != "prod,azure" {
+		t.Errorf("prod %d azure %d opened %v", prod.Count(), def.Count(), k.opened)
+	}
+	k.err = errors.New("can't sign in to prod")
+	d2 := d.Clone()
+	d2.Connections = map[string]config.Connection{"prod": {Type: "azure", Settings: map[string]any{"x": "y"}}}
+	run(m, m.apply(d2))
+	if out := plain(m); !strings.Contains(out, "refresh failed: can't sign in to prod") {
+		t.Errorf("changed settings reopen the connection (cached data stays)\n%s", out)
+	}
+}
+
+// TestPlaceholderPane: a pane with a <placeholder> fetches nothing and
+// says what to fill in.
+func TestPlaceholderPane(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - {title: a, type: line, query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/g/providers/P.X/y/z, metric: M}}
+`)
+	f := conn(5)
+	m := open(t, Options{Dashboard: d, Connections: conns(f)})
+	if out := plain(m); !strings.Contains(out, "fill in this pane's <subscription-id> in the dashboard file") || f.Count() != 0 {
+		t.Errorf("fetched %d\n%s", f.Count(), out)
+	}
+}
+
+// fakeConnector opens fake connections by name, or fails with err.
+type fakeConnector struct {
+	conns  map[string]*connect.Fake
+	err    error
+	opened []string
+}
+
+func (*fakeConnector) Type() string                      { return "azure" }
+func (*fakeConnector) ConfigSchema() json.RawMessage     { return json.RawMessage(`{}`) }
+func (*fakeConnector) QuerySchema() json.RawMessage      { return json.RawMessage(`{}`) }
+func (*fakeConnector) CheckConfig(json.RawMessage) error { return nil }
+func (*fakeConnector) CheckQuery(json.RawMessage) error  { return nil }
+func (*fakeConnector) Guidance() string                  { return "" }
+func (k *fakeConnector) Open(name string, _ json.RawMessage, _ connect.Env) (connect.Connection, error) {
+	k.opened = append(k.opened, name)
+	if k.err != nil {
+		return nil, k.err
+	}
+	return k.conns[name], nil
+}

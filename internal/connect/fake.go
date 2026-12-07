@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
 )
@@ -11,8 +12,10 @@ import (
 // Fake is a Connection for tests: Fn answers each query, and calls are
 // counted.
 type Fake struct {
-	N  string // name; "" = Default
+	N  string // name; "" = config.DefaultConnection
 	Fn func(q Query, w data.Window) ([]frame.Frame, error)
+	// Desc describes queries; nil = by kind, as for any connection.
+	Desc func(q Query) Description
 
 	mu    sync.Mutex
 	calls int
@@ -20,7 +23,7 @@ type Fake struct {
 
 func (f *Fake) Name() string {
 	if f.N == "" {
-		return Default
+		return config.DefaultConnection
 	}
 	return f.N
 }
@@ -34,6 +37,13 @@ func (f *Fake) Query(_ context.Context, q Query, w data.Window) ([]frame.Frame, 
 		return []frame.Frame{}, nil
 	}
 	return fn(q, w)
+}
+
+func (f *Fake) Describe(q Query) Description {
+	if f.Desc != nil {
+		return f.Desc(q)
+	}
+	return describeKind(f, q)
 }
 
 // SetFn replaces Fn safely while fetches may be running.

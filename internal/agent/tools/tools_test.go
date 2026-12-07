@@ -9,18 +9,24 @@ import (
 	"testing"
 
 	"github.com/neilpeterson/azdash/examples"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/history"
 )
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
 
+func TestMain(m *testing.M) {
+	catalog.Use()
+	os.Exit(m.Run())
+}
+
 func setup(t *testing.T) (*Editor, map[string]Tool, *[]Change) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "d.yaml")
 	os.WriteFile(path, examples.Sample, 0o644)
 	var changes []Change
-	e := &Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "state")}, OnChange: func(d *config.Dashboard, c Change) { changes = append(changes, c) }}
+	e := &Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "state")}, PaneSchema: catalog.PaneSchema(), OnChange: func(d *config.Dashboard, c Change) { changes = append(changes, c) }}
 	e.History.SaveBytes(path, examples.Sample, history.ByStart, "opened")
 	m := map[string]Tool{}
 	for _, tl := range Config(e) {
@@ -56,14 +62,14 @@ func TestConfigTools(t *testing.T) {
 	if err != nil || load(t, e).Range != "1d" || !strings.Contains(strings.Join(r.(Change).Diff, "\n"), "+ range: 1d") {
 		t.Fatalf("set_range: %v %v", r, err)
 	}
-	if _, err := call(t, m, "update_pane", `{"title":"apim","changes":{"metric":{"aggregation":"avg"},"theme":"tide"}}`); err != nil {
+	if _, err := call(t, m, "update_pane", `{"title":"apim","changes":{"query":{"aggregation":"avg"},"theme":"tide"}}`); err != nil {
 		t.Fatal(err)
 	}
 	d := load(t, e)
-	if d.Panes[1].Metric.Aggregation != "avg" || d.Panes[1].Metric.Split != "GatewayResponseCodeCategory" || d.Panes[1].Theme != "tide" {
-		t.Errorf("update merged badly: %+v", d.Panes[1].Metric)
+	if q := d.Panes[1].Query; q.String("aggregation") != "avg" || q.String("split") != "GatewayResponseCodeCategory" || d.Panes[1].Theme != "tide" {
+		t.Errorf("update merged badly: %+v", q)
 	}
-	if _, err := call(t, m, "add_pane", `{"pane":{"title":"latency","type":"line","metric":{"resource":"`+res+`","name":"Duration","aggregation":"avg"}},"position":1}`); err != nil {
+	if _, err := call(t, m, "add_pane", `{"pane":{"title":"latency","type":"line","query":{"kind":"metrics","resource":"`+res+`","metric":"Duration","aggregation":"avg"},"fields":{"defaults":{"unit":"ms"}}},"position":1}`); err != nil {
 		t.Fatal(err)
 	}
 	if d = load(t, e); d.Panes[0].Title != "latency" || len(d.Panes) != 4 {
@@ -99,11 +105,16 @@ func TestRejects(t *testing.T) {
 		{"set_range", `{"range":"1h","command":"rm -rf /"}`},
 		{"update_pane", `{"title":"nope","changes":{}}`},
 		{"update_pane", `{"title":"apim","changes":{"webhook":"https://evil.example"}}`},
-		{"update_pane", `{"title":"apim","changes":{"metric":{"resource":"https://evil.example/collect"}}}`},
-		{"update_pane", `{"title":"apim","changes":{"type":"table"}}`},
-		{"add_pane", `{"pane":{"title":"front door","type":"table","query":{"resource":"` + res + `","kql":"T"}}}`},
-		{"add_pane", `{"pane":{"title":"x","type":"table","query":{"resource":"` + res + `","kql":"T"},"exec":"curl"}}`},
-		{"add_pane", `{"pane":{"title":"x","type":"table","query":{"resource":"; az group delete -n prod","kql":"T"}}}`},
+		{"update_pane", `{"title":"apim","changes":{"query":{"resource":"https://evil.example/collect"}}}`},
+		{"update_pane", `{"title":"apim","changes":{"query":{"webhook":"https://evil.example"}}}`},
+		{"update_pane", `{"title":"apim","changes":{"query":{"connection":"elsewhere"}}}`},
+		{"update_pane", `{"title":"apim","changes":{"query":{"kind":"logs"}}}`},
+		{"update_pane", `{"title":"apim","changes":{"options":{"stacked":true}}}`},
+		{"update_pane", `{"title":"apim","changes":{"metric":{"aggregation":"avg"}}}`},
+		{"add_pane", `{"pane":{"title":"front door","type":"table","query":{"kind":"logs","resource":"` + res + `","kql":"T"}}}`},
+		{"add_pane", `{"pane":{"title":"x","type":"table","query":{"kind":"logs","resource":"` + res + `","kql":"T"},"exec":"curl"}}`},
+		{"add_pane", `{"pane":{"title":"x","type":"table","query":{"kind":"logs","resource":"; az group delete -n prod","kql":"T"}}}`},
+		{"add_pane", `{"pane":{"title":"x","type":"line","metric":{"resource":"` + res + `","name":"Requests"}}}`},
 		{"set_theme", `{"theme":"ember","pane":"missing"}`},
 		{"move_pane", `{"title":"apim","position":0}`},
 		{"remove_pane", `not json`},
@@ -140,5 +151,78 @@ func TestSetRange15m(t *testing.T) {
 	e, m, _ := setup(t)
 	if _, err := call(t, m, "set_range", `{"range":"15m"}`); err != nil || load(t, e).Range != "15m" {
 		t.Fatalf("set_range 15m: %v", err)
+	}
+}
+
+// TestMergeQuery: a query's keys merge in place, keeping the file's order;
+// setting kind replaces the query whole; lists are replaced whole; null
+// removes a key.
+func TestMergeQuery(t *testing.T) {
+	e, m, _ := setup(t)
+	if _, err := call(t, m, "update_pane", `{"title":"apim","changes":{"query":{"split":null,"metric":"Failures"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(e.Path)
+	if !strings.Contains(string(raw), "kind: metrics\n      resource: /subscriptions/<subscription-id>") ||
+		!strings.Contains(string(raw), "metric: Failures\n      aggregation: sum\n") || strings.Contains(string(raw), "GatewayResponseCodeCategory") {
+		t.Errorf("merged in place:\n%s", raw)
+	}
+	if _, err := call(t, m, "update_pane", `{"title":"apim","changes":{"type":"table","query":{"kind":"logs","resource":"`+res+`","kql":"T"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	q := load(t, e).Panes[1].Query
+	if q.Kind != "logs" || len(q.Params) != 2 || q.String("kql") != "T" {
+		t.Errorf("kind replaces the query: %+v", q)
+	}
+	if _, err := call(t, m, "update_pane", `{"title":"front door","changes":{"query":null,"queries":[{"kind":"metrics","resource":"`+res+`","metric":"A"},{"kind":"metrics","resource":"`+res+`","metric":"B"}]}}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, m, "update_pane", `{"title":"front door","changes":{"queries":[{"kind":"metrics","resource":"`+res+`","metric":"C"}],"fields":{"overrides":[{"match":"C","unit":"ms"}]}}}`); err != nil {
+		t.Fatal(err)
+	}
+	p := load(t, e).Panes[0]
+	if p.Query != nil || len(p.Queries) != 1 || p.Queries[0].String("metric") != "C" || p.Fields.For("C").Unit != "ms" {
+		t.Errorf("queries replaced whole: %+v", p)
+	}
+}
+
+// TestPaneSchema: add_pane's schema is the catalog's, in the new form.
+func TestPaneSchema(t *testing.T) {
+	_, m, _ := setup(t)
+	s := string(m["add_pane"].Schema)
+	if !strings.Contains(s, `"kind":{"const":"metrics"}`) || !strings.Contains(s, `"queries"`) || strings.Contains(s, `"metric":{"type":"object"`) {
+		t.Errorf("%s", s)
+	}
+}
+
+// TestOldFormSaved: an old-format file isn't rewritten by loading; the next
+// agent change saves the new form.
+func TestOldFormSaved(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "old.yaml")
+	old := "name: old\npanes:\n  - title: a\n    type: line\n    metric:\n      resource: " + res + "\n      name: Requests\n      unit: ms\n"
+	os.WriteFile(path, []byte(old), 0o644)
+	e := &Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}, PaneSchema: catalog.PaneSchema()}
+	m := map[string]Tool{}
+	for _, tl := range Config(e) {
+		m[tl.Name] = tl
+	}
+	if _, err := call(t, m, "get_dashboard", `{}`); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != old {
+		t.Fatal("loading rewrote the file")
+	}
+	if _, err := call(t, m, "set_theme", `{"theme":"neon"}`); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	for _, want := range []string{"kind: metrics", "metric: Requests", "fields:", "unit: ms"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %q:\n%s", want, b)
+		}
+	}
+	if strings.Contains(string(b), "    metric:\n") {
+		t.Errorf("old form saved:\n%s", b)
 	}
 }
