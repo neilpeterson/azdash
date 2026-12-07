@@ -33,7 +33,8 @@ func TestSchemaFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got, want) {
+	// a Windows checkout may turn the file's line endings into CRLF
+	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), want) {
 		t.Error("schema/dashboard.schema.json is out of date: run go test ./internal/catalog -update")
 	}
 }
