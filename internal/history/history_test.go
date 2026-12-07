@@ -9,9 +9,28 @@ import (
 	"github.com/neilpeterson/azdash/internal/config"
 )
 
-const src = `name: h
+const src = `name: h # a comment undo keeps
 range: 4h
 panes:
+  - title: a
+    type: table
+    query:
+      kind: logs
+      resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z
+      kql: T
+`
+
+// oldSrc is the old file format: a metric block and a query without kind.
+const oldSrc = `name: h
+range: 4h
+panes:
+  - title: m
+    type: line
+    metric:
+      resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z
+      name: Requests
+      aggregation: sum
+      unit: count
   - title: a
     type: table
     query:
@@ -81,6 +100,75 @@ func TestUndoRedoRestore(t *testing.T) {
 	// a new change clears redo
 	if _, _, err := s.Redo(path); err != ErrNothingRedo {
 		t.Errorf("redo after a new version: %v", err)
+	}
+}
+
+// Undo, redo and restore to a version saved in the old format write the
+// new form, and the dashboard is the same as that version.
+func TestUndoRedoRestoreOldFormat(t *testing.T) {
+	dir := t.TempDir()
+	s := &Store{Dir: filepath.Join(dir, "state")}
+	path := filepath.Join(dir, "h.yaml")
+	os.WriteFile(path, []byte(oldSrc), 0o644)
+	s.SaveBytes(path, []byte(oldSrc), ByStart, "opened")
+	old, err := config.Parse([]byte(oldSrc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != oldSrc {
+		t.Fatal("opening must not rewrite the file")
+	}
+	newForm, _ := config.Marshal(old)
+	isNew := func(step string) {
+		t.Helper()
+		b, _ := os.ReadFile(path)
+		if config.IsOld(b) || strings.Contains(string(b), "metric:\n") {
+			t.Fatalf("%s: file is in the old format:\n%s", step, b)
+		}
+	}
+
+	d2 := old.Clone()
+	d2.Range = "1d"
+	s.Save(path, d2, ByAgent, Summarize(old, d2))
+	isNew("agent change")
+
+	got, _, err := s.Undo(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	isNew("undo")
+	if b, _ := os.ReadFile(path); string(b) != string(newForm) {
+		t.Errorf("undo wrote:\n%s\nwant:\n%s", b, newForm)
+	}
+	if raw(got.Panes[0]) != raw(old.Panes[0]) || got.Range != "4h" {
+		t.Errorf("undo: dashboard differs from the old version: %+v", got.Panes[0])
+	}
+	// the file reloading (as the watcher does) is not a new version
+	b, _ := os.ReadFile(path)
+	if _, added, _ := s.SaveBytes(path, b, ByFile, "reload"); added {
+		t.Error("reloading the upgraded file added a version")
+	}
+
+	got, _, err = s.Redo(path)
+	if err != nil || got.Range != "1d" {
+		t.Fatalf("redo: %+v %v", got, err)
+	}
+	isNew("redo")
+	s.Undo(path)
+	isNew("undo again")
+	s.Redo(path)
+
+	vs, _, _ := s.List(path)
+	got, err = s.Restore(path, vs[len(vs)-1])
+	if err != nil || got.Range != "4h" {
+		t.Fatalf("restore: %+v %v", got, err)
+	}
+	isNew("restore")
+	if raw(got.Panes[0]) != raw(old.Panes[0]) {
+		t.Errorf("restore: dashboard differs from the old version")
+	}
+	if vs, cur, _ := s.List(path); len(vs) != 3 || cur != 3 {
+		t.Errorf("after restore: %+v cur %d", vs, cur)
 	}
 }
 

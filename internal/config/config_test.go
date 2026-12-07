@@ -245,3 +245,19 @@ func TestFind(t *testing.T) {
 		t.Errorf("list: %v", got)
 	}
 }
+
+func TestIsOld(t *testing.T) {
+	for _, c := range []struct {
+		src string
+		old bool
+	}{
+		{"name: x\npanes:\n  - title: a\n    type: line\n    metric: { resource: r, name: n }\n", true},
+		{"name: x\npanes:\n  - title: a\n    type: table\n    query: { resource: r, kql: T }\n", true},
+		{"name: x\npanes:\n  - title: a\n    type: table\n    query: { kind: logs, resource: r, kql: T }\n", false},
+		{"name: x\npanes: [", false},
+	} {
+		if got := config.IsOld([]byte(c.src)); got != c.old {
+			t.Errorf("IsOld(%q) = %v", c.src, got)
+		}
+	}
+}
