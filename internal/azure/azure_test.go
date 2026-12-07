@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -140,35 +141,102 @@ func TestISOGrain(t *testing.T) {
 // TestClientsUseGuard fails if any Azure SDK client is built outside this
 // package, or inside it without ClientOptions (which carries the guard).
 func TestClientsUseGuard(t *testing.T) {
-	ctor := regexp.MustCompile(`\b(azlogs|armmonitor|armresourcegraph|azmetrics|arm[a-z]+)\.New[A-Za-z]*Client\(`)
-	root := filepath.Join("..", "..")
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == ".git") {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
-			return nil
-		}
-		src, _ := os.ReadFile(p)
-		for i, line := range strings.Split(string(src), "\n") {
-			if !ctor.MatchString(line) {
-				continue
-			}
-			inAzure := filepath.Dir(p) == filepath.Join(root, "internal", "azure")
-			if !inAzure || !strings.Contains(line, "ClientOptions(") {
-				t.Errorf("%s:%d builds an Azure client without the guard: %s", p, i+1, strings.TrimSpace(line))
-			}
-		}
-		return nil
-	})
+	for _, f := range unguardedClients(t, filepath.Join("..", "..")) {
+		t.Errorf("builds an Azure client without the guard: %s", f)
+	}
 	// And the options themselves carry the guard.
 	o := ClientOptions(nil)
 	if len(o.PerCallPolicies) == 0 || len(o.PerRetryPolicies) == 0 {
 		t.Fatal("ClientOptions lost the guard policy")
 	}
+}
+
+// TestUnguardedClientsWalk: the scan covers only this checkout. It finds a
+// client built outside internal/azure or without ClientOptions, and skips
+// hidden folders (.git, .claude) and nested checkouts such as worktrees.
+func TestUnguardedClientsWalk(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := "c, _ := armmonitor.NewMetricsClient(sub, cred, nil)\n"
+	good := "c, _ := armmonitor.NewMetricsClient(sub, cred, &arm.ClientOptions{ClientOptions: ClientOptions(t)})\n"
+	write("internal/azure/ok.go", good)
+	write("internal/azure/noopts.go", bad)
+	write("internal/app/outside.go", good)
+	write("internal/azure/skip_test.go", bad)
+	write(".claude/worktrees/w/internal/azure/azure.go", good)
+	write(".claude/worktrees/w/internal/app/x.go", bad)
+	write("nested/.git", "gitdir: /elsewhere\n")
+	write("nested/internal/app/x.go", bad)
+
+	got := unguardedClients(t, root)
+	want := []string{
+		filepath.Join(root, "internal", "app", "outside.go") + ":1",
+		filepath.Join(root, "internal", "azure", "noopts.go") + ":1",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("found %d, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]+" ") {
+			t.Errorf("finding %d = %q, want %s", i, got[i], want[i])
+		}
+	}
+}
+
+// unguardedClients lists, as "path:line code", every Azure SDK client built
+// under root outside internal/azure or without ClientOptions. It reads only
+// this checkout: hidden folders (.git, .claude, …) and any folder that is its
+// own checkout (it has a .git file or folder, like a worktree) are skipped.
+func unguardedClients(t *testing.T, root string) []string {
+	t.Helper()
+	ctor := regexp.MustCompile(`\b(azlogs|armmonitor|armresourcegraph|azmetrics|arm[a-z]+)\.New[A-Za-z]*Client\(`)
+	azure := filepath.Join(root, "internal", "azure")
+	var found []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if p == root {
+				return nil
+			}
+			if strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if !ctor.MatchString(line) {
+				continue
+			}
+			if filepath.Dir(p) != azure || !strings.Contains(line, "ClientOptions(") {
+				found = append(found, fmt.Sprintf("%s:%d %s", p, i+1, strings.TrimSpace(line)))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
 }
 
 // TestBlockedNeverSent drives a client whose request the guard refuses.
