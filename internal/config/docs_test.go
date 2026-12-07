@@ -28,7 +28,8 @@ func TestDocExamples(t *testing.T) {
 	}
 	n := 0
 	for _, f := range files {
-		src := string(mustRead(t, f))
+		// A Windows checkout may have CRLF line endings.
+		src := strings.ReplaceAll(string(mustRead(t, f)), "\r\n", "\n")
 		if realID.MatchString(src) {
 			t.Errorf("%s: a real subscription ID; use <placeholders>", filepath.Base(f))
 		}
