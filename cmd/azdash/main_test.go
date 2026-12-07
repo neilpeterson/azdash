@@ -92,6 +92,14 @@ func TestNewFrom(t *testing.T) {
 	if code := run([]string{"new", "-from", "aks"}, &out, &errb); code != 2 {
 		t.Errorf("no name: %d", code)
 	}
+	// a CRLF checkout (Windows) keeps its line endings
+	crlf := examples.Named{Name: "edge", File: "sample.yaml", YAML: bytes.ReplaceAll(examples.Sample, []byte("\n"), []byte("\r\n"))}
+	if code := newDashboard("crlf", crlf, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	if got, _ := os.ReadFile("crlf.yaml"); !bytes.Contains(got, []byte("\nname: crlf\r\n")) {
+		t.Errorf("the name line lost its CRLF:\n%q", got)
+	}
 	// plain new is the edge sample
 	if code := run([]string{"new", "plain"}, &out, &errb); code != 0 {
 		t.Fatal(errb.String())

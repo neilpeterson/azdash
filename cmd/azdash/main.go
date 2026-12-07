@@ -229,7 +229,7 @@ func newCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 // topName is the dashboard's name line (panes' keys are indented).
-var topName = regexp.MustCompile(`(?m)^name: .*$`)
+var topName = regexp.MustCompile(`(?m)^name: [^\r\n]*`)
 
 // newDashboard writes sample s as <name>.yaml in the current folder.
 func newDashboard(name string, s examples.Named, stdout, stderr io.Writer) int {
