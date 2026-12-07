@@ -188,7 +188,7 @@ func Discovery(a Azure) []Tool {
 			Name: "test_query",
 			Description: fmt.Sprintf("Run a KQL query against a resource's logs to check it before adding a table pane (at most %d rows are read). "+
 				"Returns the columns and how many rows came back%s. Errors come back with Log Analytics' message.", testQueryCap, sampleNote(a.SendData)),
-			Schema: schema(`"resource":{"type":"string","description":"Azure resource ID"},"kql":{"type":"string"},"range":{"enum":["1h","4h","1d","7d","30d"]}`, "resource", "kql"),
+			Schema: schema(`"resource":{"type":"string","description":"Azure resource ID"},"kql":{"type":"string"},"range":{"enum":`+rangeEnum()+`}`, "resource", "kql"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Resource string `json:"resource"`
@@ -208,7 +208,7 @@ func Discovery(a Azure) []Tool {
 					return nil, errors.New("Azure isn't available")
 				}
 				if in.Range == "" {
-					in.Range = "4h"
+					in.Range = data.DefaultRange
 				}
 				w := data.PresetWindow(in.Range, a.now())
 				kql := strings.TrimRight(strings.TrimSpace(in.KQL), ";") + fmt.Sprintf("\n| take %d", testQueryCap)

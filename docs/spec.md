@@ -12,6 +12,7 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
 
 1. **Navigation**
    - Explored: time-range presets `1h 4h 1d 7d 30d` (4h by default) via `1-5` and `←→`, `r` refresh, `q` quit.
+   - Decided (#26): a 15-minute range, `15m`, comes first. The presets are `15m 1h 4h 1d 7d 30d` on keys `1`–`6`, in the same order as the header's range tabs and the `←→` cycle (so every other range moves up one key). 4h stays the default. `15m` uses a 1-minute grain (15 points; 1 minute is the finest Azure Monitor metric grain) and the same 60s auto-refresh as every live range. It is accepted wherever a range is named: the file's `range:`, `-range`, and the agent's `set_range` and `test_query`. The `?` fly-out shows `1-6  15m 1h 4h 1d 7d 30d`.
    - Explored: key hints moved from a footer into the header, showing only `? commands` plus hints that apply right now (`y/n` for a pending change, `esc` when zoomed or full screen, `u` after a change, `↑↓` when the view scrolls); hints are clipped so they never run into the status or range tabs.
    - Decided (#15): `.` hides the header's key hints, leaving only `? commands`, and shows them again. The chat and the history list keep their own hints while they have focus. It lasts for the session (not saved, no YAML key) and starts with the hints shown. The `?` fly-out lists it in the app group as `. key hints on / off`.
    - Explored: a command fly-out (`?`) that slides in from the right and lists every key by group (time, move, panes, inspect, agent, colors, app); `?` or `esc` closes it.
@@ -24,7 +25,7 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
 
      | Key | Action | Context |
      |---|---|---|
-     | `1`–`5` | Range 1h, 4h, 1d, 7d, 30d | Always |
+     | `1`–`6` | Range 15m, 1h, 4h, 1d, 7d, 30d | Always |
      | `←` `→`, `h` `l` | Previous / next range | Always (`t`, `tab` also next range) |
      | drag | Zoom every pane to the dragged window | Over a chart |
      | `esc`, `z`, `backspace` | Back out one level: closes `?`, cancels a drag, leaves full screen (not `z`), pops a zoom, closes the chat, then quits | Dashboard |
@@ -87,7 +88,7 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
      - `sextant`: 2×3 solid sub-cells (Unicode 13 legacy computing); bolder and less dotted than braille.
    - Explored: a draw-in animation (series grow up from the axis over 650ms, ease-out) when a pane's data first arrives.
    - Explored (data rules, as built):
-     - Grain per preset range, matching the Azure portal's automatic grain so a point means the same thing at any terminal width: 1h → 1 min, 4h → 5 min, 1d → 15 min, 7d → 1 h, 30d → 6 h.
+     - Grain per preset range, matching the Azure portal's automatic grain so a point means the same thing at any terminal width: 15m → 1 min, 1h → 1 min, 4h → 5 min, 1d → 15 min, 7d → 1 h, 30d → 6 h.
      - Grain for a zoomed window: the finest of 1 min, 5 min, 15 min, 30 min, 1 h, 6 h, 12 h, 1 day that gives at most 240 points. The zoomed window starts at a grain boundary.
      - The end of a preset range is now, truncated to the minute. Trailing buckets with no data yet are trimmed so lines don't dive to 0.
      - Split series are keyed by status class (`1xx`–`5xx`, other values as `None`), so 2xx/4xx/5xx keep their colors.
@@ -204,7 +205,7 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
 
      ```yaml
      name: edge-prod              # header breadcrumb; also the file name (edge-prod.yaml)
-     range: 4h                    # default range: 1h, 4h, 1d, 7d or 30d
+     range: 4h                    # default range: 15m, 1h, 4h, 1d, 7d or 30d
      theme: ember
      panes:
        - title: front door
@@ -255,7 +256,7 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
       - `azdash audit`: print the path of the request audit log.
       - `azdash login`: sign azdash's Copilot agent in. It runs `copilot login` against azdash's own Copilot home (see Agent), not the user's `~/.copilot`.
       - `azdash mcp <name or path>`: serve that dashboard's config tools over MCP on stdio, for an agent running outside azdash (bring your own agent). It opens no network port.
-    - Flags for opening a dashboard: `-style <name>` and `-pixels auto|on|off` (see Chart styles), `-range <1h…30d>` to override the default range, `-model <name>` for the agent's model.
+    - Flags for opening a dashboard: `-style <name>` and `-pixels auto|on|off` (see Chart styles), `-range <15m…30d>` to override the default range, `-model <name>` for the agent's model.
     - Open: install method (`go install`, Homebrew, winget), a `--version` flag.
 
 11. **Platforms & requirements**

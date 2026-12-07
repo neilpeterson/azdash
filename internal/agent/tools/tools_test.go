@@ -135,3 +135,10 @@ func TestOnlyConfigTools(t *testing.T) {
 		}
 	}
 }
+
+func TestSetRange15m(t *testing.T) {
+	e, m, _ := setup(t)
+	if _, err := call(t, m, "set_range", `{"range":"15m"}`); err != nil || load(t, e).Range != "15m" {
+		t.Fatalf("set_range 15m: %v", err)
+	}
+}

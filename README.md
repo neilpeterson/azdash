@@ -39,7 +39,7 @@ Press `?` in azdash for the full list.
 
 | Option | Key | What it does |
 |---|---|---|
-| Time range | `1`–`5`, `←` `→` | 1h, 4h, 1d, 7d, 30d |
+| Time range | `1`–`6`, `←` `→` | 15m, 1h, 4h, 1d, 7d, 30d |
 | Zoom | drag, `esc` / `z` | Zoom all panes to a window; step back one level |
 | Scroll | `↑` `↓` `j` `k`, wheel, `pgup` `pgdn`, `g` `G` | Move through the pane grid |
 | Select pane | click, `[` `]` | Highlight a pane |

@@ -148,6 +148,12 @@ const paneSchema = `{
   }
 }`
 
+// rangeEnum is the JSON list of range labels, kept in step with the file format.
+func rangeEnum() string {
+	b, _ := json.Marshal(config.Ranges)
+	return string(b)
+}
+
 func schema(props string, required ...string) json.RawMessage {
 	req, _ := json.Marshal(required)
 	if required == nil {
@@ -282,7 +288,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "set_range",
 			Description: "Set the dashboard's default time range.",
-			Schema:      schema(`"range":{"enum":["1h","4h","1d","7d","30d"]}`, "range"),
+			Schema:      schema(`"range":{"enum":`+rangeEnum()+`}`, "range"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Range string `json:"range"`

@@ -37,6 +37,7 @@ var Presets = []struct {
 	Span  time.Duration
 	Grain time.Duration
 }{
+	{"15m", 15 * time.Minute, time.Minute},
 	{"1h", time.Hour, time.Minute},
 	{"4h", 4 * time.Hour, 5 * time.Minute},
 	{"1d", 24 * time.Hour, 15 * time.Minute},
@@ -51,8 +52,11 @@ func PresetIndex(label string) int {
 			return i
 		}
 	}
-	return 1
+	return PresetIndex(DefaultRange)
 }
+
+// DefaultRange is used when a dashboard sets none (or an unknown one).
+const DefaultRange = "4h"
 
 // PresetWindow ends now, truncated to the minute.
 func PresetWindow(label string, now time.Time) Window {
