@@ -448,15 +448,15 @@ func (m *Model) toggleDisco(ball bool) tea.Cmd {
 	return tea.Batch(discoTick(m.discoGen), m.ensureTick())
 }
 
-// ballPane is the chart the disco ball hangs in: always the first chart in
-// the file (tables and other panes are skipped), so it never moves with the
-// selection; -1 for none.
+// ballPane is the pane the disco ball hangs in: always the first line pane
+// in the file (every other pane type is skipped), so it never moves with
+// the selection; -1 when the ball is off or there is no line pane.
 func (m *Model) ballPane() int {
 	if !m.disco || !m.discoBall {
 		return -1
 	}
 	for i, p := range m.ps {
-		if _, ok := p.Widget.(widgets.Chart); ok {
+		if p.spec.Type == "line" {
 			return i
 		}
 	}

@@ -14,8 +14,9 @@ func DiscoBall(c *Canvas, area Rect, t, hue float64) Rect {
 		return Rect{}
 	}
 	// Half-block pixels: one cell is one pixel wide and two tall, so pixels
-	// are roughly square and the ball is D cells wide and D/2 rows tall.
-	d := min(18, max(8, min(inner.W/5, (inner.H-3)*2)))
+	// are roughly square and the ball is D cells wide and D/2 rows tall:
+	// 3/20 of the pane's width, 6 to 14 cells.
+	d := min(14, max(6, min(inner.W*3/20, (inner.H-3)*3/2)))
 	d -= d % 2
 	rows := d / 2
 	cx := inner.X + inner.W*2/3 // right of center, clear of the legend
@@ -40,9 +41,11 @@ func DiscoBall(c *Canvas, area Rect, t, hue float64) Rect {
 		nz := math.Sqrt(1 - q)
 		lon := math.Atan2(fx, nz) + spin // the ball turns about its vertical axis
 		lat := math.Asin(-fy)
-		const bands, slices = 7, 14
-		fi := int(math.Floor(lon / (2 * math.Pi / slices)))
-		fj := int(math.Floor((lat + math.Pi/2) / (math.Pi / bands)))
+		// fewer, larger tiles on a small ball, so it still reads as tiled
+		bands := min(7, max(4, d/2))
+		slices := 2 * bands
+		fi := int(math.Floor(lon / (2 * math.Pi / float64(slices))))
+		fj := int(math.Floor((lat + math.Pi/2) / (math.Pi / float64(bands))))
 		h := hash(fi, fj)
 		// silver tiles: a base shade per tile, a checker, light from the upper left
 		base := 0.35 + 0.35*h
@@ -90,8 +93,10 @@ func DiscoBall(c *Canvas, area Rect, t, hue float64) Rect {
 // DiscoLight throws the ball's reflections over area (the whole dashboard):
 // faint beams turning with the ball from its center, and sparkles drifting
 // across every pane. Nothing is drawn inside ball.
+// A ball with no area (W and H zero) is a bare origin: the light is thrown
+// from that point with nothing skipped, for a dashboard with no ball.
 func DiscoLight(c *Canvas, area, ball Rect, t, hue float64) {
-	if ball.Empty() || area.Empty() {
+	if area.Empty() {
 		return
 	}
 	spin := t * discoSpin

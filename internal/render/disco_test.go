@@ -30,6 +30,15 @@ func TestDiscoBall(t *testing.T) {
 	if changed == 0 {
 		t.Error("no light thrown")
 	}
+	for _, w := range []int{22, 60, 80, 200} { // 6 to 14 cells, scaling with the pane
+		c := NewCanvas(w, 40)
+		b := DiscoBall(c, Rect{W: w, H: 40}, 0, 0)
+		want := min(14, max(6, (w-2)*3/20))
+		want -= want % 2
+		if b.W != want {
+			t.Errorf("pane %d wide: ball %d cells, want %d", w, b.W, want)
+		}
+	}
 	if DiscoBall(NewCanvas(10, 5), Rect{W: 10, H: 5}, 0, 0) != (Rect{}) {
 		t.Error("too small for a ball")
 	}
