@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -47,8 +48,21 @@ type Editor struct {
 	mu sync.Mutex
 }
 
+// load reads the dashboard through the history store, so a store that
+// keeps everything in memory (demo mode) edits its in-memory copy.
 func (e *Editor) load() (*config.Dashboard, error) {
-	d, err := config.Load(e.Path)
+	var d *config.Dashboard
+	var err error
+	if e.History != nil {
+		var raw []byte
+		if raw, err = e.History.ReadFile(e.Path); err == nil {
+			if d, err = config.Parse(raw); err != nil {
+				err = fmt.Errorf("%s: %w", filepath.Base(e.Path), err)
+			}
+		}
+	} else {
+		d, err = config.Load(e.Path)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the dashboard file doesn't load (fix it by hand first): %v", err)
 	}

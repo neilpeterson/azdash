@@ -126,3 +126,48 @@ func TestSummarizeConnections(t *testing.T) {
 		t.Errorf("summary %q", s)
 	}
 }
+
+// TestMemory: a memory store keeps the file and its versions in memory:
+// save, undo, redo and restore work, and nothing reaches the disk.
+func TestMemory(t *testing.T) {
+	dir := t.TempDir()
+	wd, _ := os.Getwd()
+	defer os.Chdir(wd)
+	os.Chdir(dir)
+	s := Memory()
+	path := "demo.yaml"
+	if err := s.WriteFile(path, []byte(src)); err != nil {
+		t.Fatal(err)
+	}
+	s.SaveBytes(path, []byte(src), ByStart, "opened")
+	d, _ := config.Parse([]byte(src))
+	d.Range = "1d"
+	if _, err := s.Save(path, d, ByAgent, "range 1d"); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := s.ReadFile(path); !strings.Contains(string(raw), "range: 1d") {
+		t.Errorf("file after save:\n%s", raw)
+	}
+	if u, _, err := s.Undo(path); err != nil || u.Range != "4h" {
+		t.Errorf("undo: %v %v", u, err)
+	}
+	if r, _, err := s.Redo(path); err != nil || r.Range != "1d" {
+		t.Errorf("redo: %v %v", r, err)
+	}
+	vs, _, _ := s.List(path)
+	if len(vs) != 2 {
+		t.Errorf("%d versions", len(vs))
+	}
+	if _, err := s.Restore(path, vs[1]); err != nil {
+		t.Error(err)
+	}
+	if raw, _ := s.ReadFile(path); !strings.Contains(string(raw), "range: 4h") {
+		t.Errorf("file after restore:\n%s", raw)
+	}
+	if es, _ := os.ReadDir(dir); len(es) > 0 {
+		t.Errorf("a memory store wrote %v", es)
+	}
+	if _, err := Memory().ReadFile(path); !os.IsNotExist(err) {
+		t.Errorf("a new store starts empty: %v", err)
+	}
+}
