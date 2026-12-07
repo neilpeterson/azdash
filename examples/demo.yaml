@@ -104,3 +104,40 @@ panes:
         AzureDiagnostics
         | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio, clientIp_s
         | take 30
+
+  # ---------- stat ----------
+  - title: edge requests
+    type: stat
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+      aggregation: sum
+
+  - title: failed requests
+    type: stat
+    height: 9
+    theme: lagoon
+    fields:
+      defaults:
+        unit: percent
+        decimals: 2
+        thresholds: { warn: 1, critical: 5 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize failed_pct = 100.0 * countif(Success == false) / count()
+
+  - title: regions
+    type: stat
+    width: full
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
