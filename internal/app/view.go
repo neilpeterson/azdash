@@ -401,7 +401,7 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 			break
 		}
 		c.Text(r.X+3, y, s.title, g[1], true)
-		y++
+		y += 2 // a blank row under the group title
 		for _, k := range s.keys {
 			c.Text(r.X+5, y, k[0], render.Accent, true)
 			c.Text(r.X+19, y, k[1], render.Text, false)
