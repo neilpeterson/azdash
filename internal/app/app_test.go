@@ -147,6 +147,30 @@ func TestHintsToggle(t *testing.T) {
 	}
 }
 
+// TestHelpSpacing: the ? fly-out leaves a blank row under each group title.
+func TestHelpSpacing(t *testing.T) {
+	m := newModel(t, 160, 60, 10)
+	m.help.open, m.help.t = true, 1
+	var panel []string // the fly-out's 44 columns, inside its border
+	for _, l := range strings.Split(plain(m), "\n") {
+		r := []rune(l)
+		if len(r) < 44 {
+			panel = append(panel, "")
+			continue
+		}
+		panel = append(panel, strings.TrimSpace(string(r[len(r)-43:len(r)-1])))
+	}
+	for i, l := range panel[:len(panel)-2] {
+		if l == "time" {
+			if panel[i+1] != "" || !strings.HasPrefix(panel[i+2], "1-5") {
+				t.Errorf("want a blank row then 1-5: %q %q %q", l, panel[i+1], panel[i+2])
+			}
+			return
+		}
+	}
+	t.Errorf("time group not found: %q", panel)
+}
+
 func TestTooSmall(t *testing.T) {
 	m := newModel(t, 80, 20, 5)
 	if !strings.Contains(plain(m), "terminal too small") {
