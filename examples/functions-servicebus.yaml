@@ -84,7 +84,6 @@ panes:
   - title: messages in and out
     type: line
     width: 2/3
-    style: hd
     queries:
       - kind: metrics
         label: incoming

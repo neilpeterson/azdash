@@ -87,7 +87,6 @@ panes:
   - title: app service cpu
     type: line
     width: 1/3
-    style: hd
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<app-service-plan>

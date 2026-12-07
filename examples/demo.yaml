@@ -1,4 +1,4 @@
-# Demo dashboard: every widget type with realistic variants, on built-in
+# Demo dashboard: every widget type but text, with realistic variants, on built-in
 # data. Run it with: azdash demo (no Azure, no sign-in, nothing saved).
 # Every widget's PR adds its examples here and its entry to the README's
 # Widget types section.
@@ -6,33 +6,50 @@ name: demo
 range: 4h
 theme: ember
 panes:
-  # ---------- line ----------
-  # Mixed widths: a 2/3 chart beside a 1/3 one, then three in a row.
-  - title: requests by status
+  - title: requests by operation
     type: line
-    width: 2/3
-    query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
-      metric: Requests
-      aggregation: sum
-      split: GatewayResponseCodeCategory
-
-  - title: edge traffic
-    type: line
-    width: 1/3
+    width: 1/2
     theme: lagoon
     query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
-      metric: RequestCount
-      aggregation: sum
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count() by bin(TimeGenerated, _grain), OperationName
+
+  - title: bytes in and out
+    type: line
+    width: 1/2
+    queries:
+      - kind: metrics
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
+        metric: BytesSent
+        aggregation: sum
+      - kind: metrics
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
+        metric: BytesReceived
+        aggregation: sum
+
+  - title: slowest operations
+    type: table
+    width: full
+    theme: lagoon
+    fields:
+      overrides:
+        - { match: avg_ms, unit: ms }
+        - { match: p95_ms, display: meter }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count(), avg_ms = avg(DurationMs), p95_ms = percentile(DurationMs, 95) by OperationName
+        | sort by p95_ms desc
 
   # Two labeled resources on one chart, against a latency SLO.
   - title: latency
     type: line
     width: 1/3
-    style: glow
     fields:
       defaults:
         thresholds: { warn: 300, critical: 600 }
@@ -51,7 +68,6 @@ panes:
   - title: cpu
     type: line
     width: 1/3
-    style: hd
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<app-service-plan>
@@ -68,60 +84,9 @@ panes:
       aggregation: count
       split: Region
 
-  - title: requests by operation
-    type: line
-    width: 1/2
-    theme: lagoon
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize count() by bin(TimeGenerated, _grain), OperationName
-
-  - title: bytes in and out
-    type: line
-    width: 1/2
-    style: braille
-    queries:
-      - kind: metrics
-        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
-        metric: BytesSent
-        aggregation: sum
-      - kind: metrics
-        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
-        metric: BytesReceived
-        aggregation: sum
-
-  # ---------- table ----------
-  - title: apim requests
-    type: table
-    width: full
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
-      kql: |
-        AzureDiagnostics
-        | project TimeGenerated, url_s, method_s, responseCode_d, DurationMs, responseSize_d
-        | sort by TimeGenerated desc
-
-  - title: slowest operations
-    type: table
-    theme: lagoon
-    fields:
-      overrides:
-        - { match: avg_ms, unit: ms }
-        - { match: p95_ms, display: meter }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize requests = count(), avg_ms = avg(DurationMs), p95_ms = percentile(DurationMs, 95) by OperationName
-        | sort by p95_ms desc
-
   - title: edge cache
     type: table
+    width: full
     fields:
       overrides:
         - { match: status, mapping: http-status }
@@ -248,24 +213,3 @@ panes:
       kql: |
         AppRequests
         | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
-
-  # ---------- text ----------
-  - title: on call
-    type: text
-    width: full
-    options:
-      content: "# Edge · production"
-
-  - title: runbook
-    type: text
-    width: full
-    options:
-      content: |
-        ## When 5xx climbs
-        1. Check **requests by status** and the `apim requests` table for the failing API.
-        2. Compare *edge traffic*: a drop alongside 5xx points at the origin, not the edge.
-           - Purge the cache only if `edge cache` hit ratio is falling.
-        > Page the API team after 15 minutes of 5xx above 1%.
-
-        ---
-        Runbook: [edge runbook](https://wiki.example/runbooks/edge) · escalation in `#edge-oncall`
