@@ -15,13 +15,23 @@ Every example here is a whole dashboard that passes `azdash validate`. Resource 
 
 A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `azdash list` shows what it can find.
 
-Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. `azdash demo` opens a dashboard with every widget type on built-in data, without Azure, so you can see what each pane looks like before writing your own.
+Start one from a sample with `azdash new [-from <sample>] <name>`. The samples, all with `<placeholder>` IDs:
+
+| Sample | What it shows |
+|---|---|
+| `edge` (default) | Front Door requests, API Management requests by status class, and an API Management log table |
+| `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; a failed-requests table |
+| `aks` | AKS node CPU and memory, pod count, log volume by namespace and a container log table |
+| `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
+| `demo` | Every widget type (the demo dashboard) |
+
+`azdash demo <sample>` opens one on built-in data, so you can see it before filling it in. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `azdash demo` opens a dashboard with every widget type on built-in data, without Azure, so you can see what each pane looks like before writing your own.
 
 ## The parts
 
 A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
 
-- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value), `bar` (horizontal bars by category) or `pie` (shares, as a donut or pie).
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value), `bar` (horizontal bars by category), `heatmap` (a distribution over time) or `pie` (shares, as a donut or pie).
 - **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: today, `azure`.
 - **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
 
@@ -78,13 +88,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line`, `table`, `stat`, `bar`, `pie` or `text`. Required. |
+| `type` | The widget: `line`, `table`, `stat`, `bar`, `pie`, `heatmap` or `text`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s, [Pie panes](#pie-panes) for `pie`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
+| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s, [Pie panes](#pie-panes) for `pie`'s, [Heatmap panes](#heatmap-panes) for `heatmap`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar` and `pie`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, `pie` and `heatmap`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -216,7 +226,7 @@ panes:
 
 On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
 
-Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars and pies, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
+Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `heatmap`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars and pies, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
 ### Line charts from KQL
 
 A `line` pane can chart a `logs` query that bins time by `_grain`:
@@ -563,6 +573,40 @@ panes:
       kql: |
         AppRequests
         | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
+```
+
+## Heatmap panes
+
+A `heatmap` pane draws a distribution over time, such as request latency: time runs across on the same axis as a line chart, buckets go up the side, and each cell's color says how many fell in that bucket at that time. It reads either kind of data:
+
+- **A KQL count by time and bucket**: a `logs` query with a time column binned by `_grain`, a bucket column (a number or text) and a count, as in `summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)`. The first column after the time is the bucket and the next number column the count.
+- **A metrics split**: each series is one bucket, labeled by its split value.
+
+Numeric buckets go up from the bottom, with missing steps of a regular bin shown empty; text buckets are ordered by total, largest at the bottom. Gaps in time are 0. Several queries' buckets are joined. Data without a time, a bucket and a count shows `it needs a time, a bucket and a count`; a query that bins time by a literal (`5m`) shows `bin the time column by _grain`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `color` | `log` | How counts map to color: `log` (small counts stay visible beside large ones) or `linear`. |
+| `buckets` | `24` | The most bucket rows, 1 or more. Neighboring buckets are added together above it. |
+
+Cells are half blocks, two buckets to a row; in a short pane buckets merge to fit (the pane needs 8 rows inside, 10 with borders). When there are more time buckets than columns, neighbors are added together. Color runs from the background (no count) through the theme's bottom color, faint, to its top color at the busiest cell; the legend shows the scale. The count field's `min` and `max` (`fields:`) pin the color range, and the bucket field's `unit` formats the labels on the left (`100ms`). Under 40 columns the labels drop. Thresholds don't apply. In the `pixels` style the cells are crisp rounded squares with a 1-pixel gap. Hover a cell for its time, bucket range and count; drag across to zoom, as on a line chart.
+
+```yaml
+name: heatmap-example
+panes:
+  - title: latency distribution
+    type: heatmap
+    height: 16
+    options: { color: log, buckets: 20 }
+    fields:
+      overrides:
+        - { match: bucket, unit: ms }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
 ```
 
 ## Connections

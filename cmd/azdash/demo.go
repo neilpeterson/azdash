@@ -64,18 +64,23 @@ func (dm *demoMode) options(f flags) app.Options {
 	}
 }
 
+// findSample finds the sample called name; an unknown name lists the
+// samples on stderr.
+func findSample(name string, stderr io.Writer) (examples.Named, bool) {
+	s, ok := examples.Find(name)
+	if !ok {
+		fmt.Fprintf(stderr, "no sample named %q; samples: %s\n", name, strings.Join(examples.Names(), ", "))
+	}
+	return s, ok
+}
+
 // openDemo runs `azdash demo [sample]`.
 func openDemo(name string, f flags, stderr io.Writer) int {
-	raw, ok := examples.Find(name)
+	s, ok := findSample(name, stderr)
 	if !ok {
-		var names []string
-		for _, s := range examples.Samples {
-			names = append(names, s.Name)
-		}
-		fmt.Fprintf(stderr, "no sample named %q; samples: %s\n", name, strings.Join(names, ", "))
 		return 1
 	}
-	dm, err := newDemo(name, raw)
+	dm, err := newDemo(name, s.YAML)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

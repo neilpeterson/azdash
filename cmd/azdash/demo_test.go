@@ -62,8 +62,14 @@ func files(t *testing.T, dir string) []string {
 // time, size, style and range, with every pane's data loaded.
 func demoModel(t *testing.T) (*demoMode, *app.Model) {
 	t.Helper()
+	return sampleModel(t, "demo", examples.Demo)
+}
+
+// sampleModel opens sample raw, called name, like demoModel.
+func sampleModel(t *testing.T, name string, raw []byte) (*demoMode, *app.Model) {
+	t.Helper()
 	catalog.Use()
-	dm, err := newDemo("demo", examples.Demo)
+	dm, err := newDemo(name, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,21 +182,41 @@ func TestDemoCoverage(t *testing.T) {
 	isolate(t)
 	dm, m := demoModel(t)
 	out := screen(m)
-	for _, bad := range []string{"error", "can't show this data", "fill in", "loading", "no data", "no rows", "<", "isn't available", "az login"} {
-		if strings.Contains(out, bad) {
-			t.Errorf("a demo pane shows %q:\n%s", bad, out)
-		}
-	}
-	for _, p := range dm.dash.Panes {
-		if !strings.Contains(out, p.Title) {
-			t.Errorf("pane %q isn't on screen at %dx%d", p.Title, demoW, demoH)
-		}
-	}
+	checkSampleScreen(t, "demo", dm, out)
 	if header := strings.SplitN(out, "\n", 2)[0]; !strings.Contains(header, "›  demo   demo ") {
 		t.Errorf("the header has no demo badge: %q", header)
 	}
 	if !strings.Contains(out, "demo data") {
 		t.Error("captions should say demo data")
+	}
+}
+
+// checkSampleScreen fails if a pane of sample name shows an error, a
+// placeholder, a loading or empty state, or data its widget can't show, or
+// isn't on screen.
+func checkSampleScreen(t *testing.T, name string, dm *demoMode, out string) {
+	t.Helper()
+	for _, bad := range []string{"error:", "refresh failed", "not found", "can't show this data", "fill in", "loading", "no data", "no rows", "<", "isn't available", "az login"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("a %s pane shows %q:\n%s", name, bad, out)
+		}
+	}
+	for _, p := range dm.dash.Panes {
+		if !strings.Contains(out, p.Title) {
+			t.Errorf("%s: pane %q isn't on screen at %dx%d", name, p.Title, demoW, demoH)
+		}
+	}
+}
+
+// TestSamplesInDemo: every sample opens in demo mode and every pane of it
+// shows data.
+func TestSamplesInDemo(t *testing.T) {
+	isolate(t)
+	for _, s := range examples.Samples {
+		t.Run(s.Name, func(t *testing.T) {
+			dm, m := sampleModel(t, s.Name, s.YAML)
+			checkSampleScreen(t, s.Name, dm, screen(m))
+		})
 	}
 }
 
@@ -290,7 +316,7 @@ func TestDemoLookups(t *testing.T) {
 func TestDemoCommand(t *testing.T) {
 	isolate(t)
 	var out, errb bytes.Buffer
-	if code := run([]string{"demo", "nope"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: demo`) {
+	if code := run([]string{"demo", "nope"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, demo`) {
 		t.Errorf("unknown sample: %d %s", code, errb.String())
 	}
 	if code := run([]string{"demo", "a", "b"}, &out, &errb); code != 2 {

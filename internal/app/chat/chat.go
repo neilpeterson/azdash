@@ -22,7 +22,7 @@ var Examples = []string{
 	"use the lagoon theme",
 	"make the first pane full width",
 	"move the last pane to the top",
-	"add a table of the slowest APIM requests",
+	"add a table of the slowest requests",
 }
 
 var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")

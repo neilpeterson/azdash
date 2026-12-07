@@ -11,10 +11,24 @@ It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/b
 
 ## Getting started
 
-You need Go, the Azure CLI signed in (`az login`), and a truecolor terminal at least 100×18 cells. From a clone of this repo, start a dashboard from the sample:
+You need Go, the Azure CLI signed in (`az login`), and a truecolor terminal at least 100×18 cells. From a clone of this repo, start a dashboard from a sample:
 
 ```bash
 go run ./cmd/azdash new mydash
+```
+
+That writes the `edge` sample (Front Door and API Management). `-from` starts from another one that fits your architecture:
+
+| Sample | What it shows |
+|---|---|
+| `edge` (default) | Front Door requests, API Management requests by status class, and an API Management log table |
+| `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; a failed-requests table |
+| `aks` | AKS node CPU and memory, pod count, log volume by namespace and a container log table |
+| `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
+| `demo` | Every widget type (the demo dashboard) |
+
+```bash
+go run ./cmd/azdash new -from aks mydash
 ```
 
 Fill in its `<placeholders>` with your resource IDs (`mydash.yaml`), then open it:
@@ -25,10 +39,14 @@ go run ./cmd/azdash mydash
 
 Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.yml` out of git, except the placeholder samples and GitHub's own config.
 
-To look around without Azure, run the demo: a dashboard with every widget type, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing; the agent's changes are kept in memory and dropped when you quit.
+To look around without Azure, run the demo: a dashboard with every widget type, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing; the agent's changes are kept in memory and dropped when you quit. Name a sample to see it on built-in data first:
 
 ```bash
 go run ./cmd/azdash demo
+```
+
+```bash
+go run ./cmd/azdash demo webapp-sql
 ```
 
 ## Dashboards: widgets and connections
@@ -176,6 +194,29 @@ panes:
         | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
 ```
 
+### `heatmap`
+
+A distribution over time, such as request latency: time runs across, buckets go up the side, and each cell's color says how many fell in that bucket then, from the background (none) through the theme's bottom color to its top color at the busiest cell. Hover a cell for its time, bucket range and count; the crosshair and drag-to-zoom work as on a line chart.
+
+- **Data**: a `logs` query that counts by time and a bucket, `summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)` (a number bucket or a text one), or a `metrics` query with a `split` (one row per value). Numeric buckets go up from the bottom; text buckets are ordered by total, largest at the bottom. Gaps in time are 0.
+- **Options**: `color` (`log`, the default, or `linear`) and `buckets` (default 24, the most rows; neighboring buckets merge above it, and in a short pane). `fields:` sets the bucket field's unit for the labels; the count field's `min`/`max` pin the color range.
+
+```yaml
+name: heatmap-example
+panes:
+  - title: latency distribution
+    type: heatmap
+    fields:
+      overrides:
+        - { match: bucket, unit: ms }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
+```
+
 ### `text`
 
 Markdown notes with no query: section headers, runbook and on-call notes, links. The pane fits its content (at most half the screen) and scrolls when selected if it overflows.
@@ -204,12 +245,12 @@ panes:
 |---|---|
 | `azdash <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/azdash/dashboards/` (Windows: `%APPDATA%\azdash\dashboards\`) |
 | `azdash list` | Show the dashboards azdash can find |
-| `azdash new <name>` | Write a starter dashboard in this folder |
+| `azdash new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
 | `azdash edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `azdash validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
 | `azdash login` | Sign azdash's agent in to GitHub Copilot |
 | `azdash mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
-| `azdash demo [sample]` | Open the demo dashboard (every widget type) on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
+| `azdash demo [sample]` | Open the demo dashboard (every widget type), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `azdash audit` | Print where the request audit log is |
 
 Flags when opening a dashboard (`azdash demo` takes them too):

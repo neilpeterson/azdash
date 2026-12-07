@@ -3,7 +3,7 @@
 //	azdash <name or path>      open a dashboard
 //	azdash list                dashboards in this folder and the config folder
 //	azdash validate <name>     check a file; non-zero exit on errors
-//	azdash new <name>          write a starter dashboard here
+//	azdash new [-from <sample>] <name>  write a starter dashboard here
 //	azdash edit <name>         open the file in $EDITOR
 //	azdash audit               print the audit log's path
 //	azdash login               sign the Copilot agent in
@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -42,7 +43,7 @@ const usage = `usage:
   azdash [flags] <name or path>   open a dashboard
   azdash list                     show the dashboards azdash can find
   azdash validate <name or path>  check a dashboard file (non-zero exit on errors)
-  azdash new <name>               write a starter dashboard in this folder
+  azdash new [-from <sample>] <name>  write a starter dashboard in this folder
   azdash edit <name or path>      open a dashboard file in $EDITOR
   azdash audit                    print the path of the request audit log
   azdash login                     sign azdash's Copilot agent in (its own Copilot home)
@@ -128,7 +129,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "validate":
 		return need(rest, stderr, func(n string) int { return validate(n, stdout, stderr) })
 	case "new":
-		return need(rest, stderr, func(n string) int { return newDashboard(n, stdout, stderr) })
+		return newCommand(rest[1:], stdout, stderr)
 	case "edit":
 		return need(rest, stderr, func(n string) int { return edit(n, stderr) })
 	case "login":
@@ -150,7 +151,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if code := checkFlags(f, stderr); code != 0 {
 			return code
 		}
-		name := examples.Samples[0].Name
+		name := examples.DefaultDemo
 		if len(rest) == 2 {
 			name = rest[1]
 		}
@@ -240,15 +241,48 @@ func validate(name string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func newDashboard(name string, stdout, stderr io.Writer) int {
+// newFlags are `azdash new`'s flags.
+func newFlags(stderr io.Writer) (*flag.FlagSet, *string) {
+	fs := flag.NewFlagSet("azdash new", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	from := fs.String("from", examples.DefaultNew, "the sample to start from: "+strings.Join(examples.Names(), ", "))
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: azdash new [-from <sample>] <name>")
+		fs.PrintDefaults()
+	}
+	return fs, from
+}
+
+// newCommand runs `azdash new [-from <sample>] <name>`.
+func newCommand(args []string, stdout, stderr io.Writer) int {
+	fs, from := newFlags(stderr)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return 2
+	}
+	s, ok := findSample(*from, stderr)
+	if !ok {
+		return 1
+	}
+	return newDashboard(fs.Arg(0), s, stdout, stderr)
+}
+
+// topName is the dashboard's name line (panes' keys are indented).
+var topName = regexp.MustCompile(`(?m)^name: [^\r\n]*`)
+
+// newDashboard writes sample s as <name>.yaml in the current folder.
+func newDashboard(name string, s examples.Named, stdout, stderr io.Writer) int {
 	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(name), ".yaml"), ".yml")
 	path := base + ".yaml"
 	if _, err := os.Stat(path); err == nil {
 		fmt.Fprintf(stderr, "%s already exists\n", path)
 		return 1
 	}
-	src := bytes.Replace(examples.Sample, []byte("name: sample"), []byte("name: "+base), 1)
-	src = bytes.Replace(src, []byte("azdash examples/sample.yaml"), []byte("azdash "+base), 1)
+	src := topName.ReplaceAll(s.YAML, []byte("name: "+base))
+	src = bytes.Replace(src, []byte("azdash examples/"+s.File), []byte("azdash "+base), 1)
 	if err := os.WriteFile(path, src, 0o644); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
