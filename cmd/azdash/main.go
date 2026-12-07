@@ -8,6 +8,7 @@
 //	azdash audit               print the audit log's path
 //	azdash login               sign the Copilot agent in
 //	azdash mcp <name>          serve the config tools over MCP on stdio
+//	azdash demo [sample]       open the demo dashboard on built-in data
 package main
 
 import (
@@ -46,6 +47,7 @@ const usage = `usage:
   azdash audit                    print the path of the request audit log
   azdash login                     sign azdash's Copilot agent in (its own Copilot home)
   azdash mcp <name or path>       serve the dashboard's config tools over MCP on stdio
+  azdash demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
 
 flags (when opening):
 `
@@ -95,11 +97,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "audit":
 		fmt.Fprintln(stdout, guard.AuditPath())
 		return 0
+	case "demo":
+		if len(rest) > 2 {
+			fmt.Fprintln(stderr, "usage: azdash demo [sample]")
+			return 2
+		}
+		if code := checkFlags(f, stderr); code != 0 {
+			return code
+		}
+		name := examples.Samples[0].Name
+		if len(rest) == 2 {
+			name = rest[1]
+		}
+		return openDemo(name, f, stderr)
 	}
 	if len(rest) > 1 {
 		fs.Usage()
 		return 2
 	}
+	if code := checkFlags(f, stderr); code != 0 {
+		return code
+	}
+	return open(rest[0], f, stderr)
+}
+
+// checkFlags checks the flags for opening a dashboard.
+func checkFlags(f flags, stderr io.Writer) int {
 	if f.style != "" && !chart.Valid(f.style) {
 		fmt.Fprintf(stderr, "-style %q: use one of %s\n", f.style, strings.Join(chart.Names, ", "))
 		return 2
@@ -112,7 +135,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-pixels: use auto, on or off")
 		return 2
 	}
-	return open(rest[0], f, stderr)
+	return 0
 }
 
 func indexOf(set []string, v string) int {
@@ -241,10 +264,7 @@ func open(name string, f flags, stderr io.Writer) int {
 	hist := history.Default()
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
-	on := f.pixels == "on" || (f.pixels == "auto" && pixels.Detect(os.Getenv))
-	cw, ch := pixels.CellSize()
-	comp := pixels.New(on, cw, ch)
-
+	comp := compositor(f)
 	chatPanel, bindChat := newChat(path, hist, settings, conns)
 	m := app.New(app.Options{
 		Path:        path,
@@ -258,9 +278,7 @@ func open(name string, f flags, stderr io.Writer) int {
 		History:     hist,
 		Chat:        chatPanel,
 	})
-	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
-	comp.Send = prog.Send
-	bindChat(prog)
+	prog := program(m, comp, bindChat)
 
 	prev := d
 	stop, err := config.Watch(path, func(nd *config.Dashboard, raw []byte, err error) {
@@ -275,7 +293,27 @@ func open(name string, f flags, stderr io.Writer) int {
 	if err == nil {
 		defer stop()
 	}
-	_, err = prog.Run()
+	return runProgram(prog, comp, stderr)
+}
+
+// compositor is the pixels compositor the -pixels flag asks for.
+func compositor(f flags) *pixels.Compositor {
+	on := f.pixels == "on" || (f.pixels == "auto" && pixels.Detect(os.Getenv))
+	cw, ch := pixels.CellSize()
+	return pixels.New(on, cw, ch)
+}
+
+// program is the full-screen program for m, wired to the compositor and
+// the chat.
+func program(m tea.Model, comp *pixels.Compositor, bindChat func(*tea.Program)) *tea.Program {
+	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	comp.Send = prog.Send
+	bindChat(prog)
+	return prog
+}
+
+func runProgram(prog *tea.Program, comp *pixels.Compositor, stderr io.Writer) int {
+	_, err := prog.Run()
 	if comp.Enabled {
 		fmt.Print(pixels.Cleanup)
 	}

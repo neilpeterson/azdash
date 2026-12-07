@@ -242,6 +242,13 @@ func (m *Model) header(c *render.Canvas, dw int) {
 	x := c.Text(2, 0, "azdash", render.Title, true)
 	x = c.Text(x, 0, "  ›  ", render.Dim, false)
 	x = c.Text(x, 0, m.dash.Name, render.Text, false)
+	if m.o.Demo != nil { // demo mode: built-in data, nothing saved
+		x += 2
+		for i := range len(" demo ") {
+			c.Paint(x+i, 0, render.Lerp(render.Bg, m.baseTheme().G[1], 0.55))
+		}
+		x = c.Text(x, 0, " demo ", render.Title, true)
+	}
 	if p := m.selectedPane(); m.sel.full && p != nil {
 		x = c.Text(x, 0, "  ›  ", render.Dim, false)
 		x = c.Text(x, 0, p.name(), render.Title, true)

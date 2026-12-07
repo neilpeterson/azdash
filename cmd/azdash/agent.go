@@ -27,20 +27,28 @@ var version = "dev"
 func newChat(path string, hist *history.Store, s config.Settings, conns map[string]connect.Connection) (c app.Chat, bind func(*tea.Program)) {
 	var mu sync.Mutex
 	var prog *tea.Program
-	ed := &tools.Editor{Path: path, History: hist, PaneSchema: catalog.PaneSchema(), OnChange: func(d *config.Dashboard, ch tools.Change) {
+	ed := editor(path, hist, func(msg app.ApplyMsg) {
 		mu.Lock()
 		p := prog
 		mu.Unlock()
 		if p != nil {
-			p.Send(app.ApplyMsg{Dashboard: d, Note: "agent: " + ch.Summary})
+			p.Send(msg)
 		}
-	}}
+	})
 	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData, Guidance: catalog.Guidance()}}
 	return chat.New(prov, agentTools(ed, conns, s.Agent.SendData)), func(p *tea.Program) {
 		mu.Lock()
 		prog = p
 		mu.Unlock()
 	}
+}
+
+// editor is the agent's editor for the dashboard at path; each saved
+// change reaches the app through send.
+func editor(path string, hist *history.Store, send func(app.ApplyMsg)) *tools.Editor {
+	return &tools.Editor{Path: path, History: hist, PaneSchema: catalog.PaneSchema(), OnChange: func(d *config.Dashboard, ch tools.Change) {
+		send(app.ApplyMsg{Dashboard: d, Note: "agent: " + ch.Summary})
+	}}
 }
 
 // agentTools are the config tools for ed's dashboard plus the connections'
