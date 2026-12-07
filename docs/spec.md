@@ -8,6 +8,44 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
 Decided (#44): azdash is a general Azure Monitor dashboard for any resource type, architecture and support or SRE scenario, in the way native Azure dashboards are. Front Door plus APIM was the first dashboard, not the model: no pane, format or default may assume a resource type. HTTP status coloring is one formatting option among others. The work to get there is tracked in #44; each child issue is designed on its own.
 
+### Widgets and data connections
+
+Decided (#44): azdash is built so new kinds of data and new kinds of panes are added without touching each other, in the way Grafana separates data sources from panels. The aim is to stay an Azure dashboard while keeping the option of a general terminal telemetry dashboard later: the same core with other connectors. The code shape is in [architecture.md](architecture.md) (Widgets and data connections).
+
+- **Frames are the one data shape.** Every connection returns frames and every widget reads frames. A frame is a set of equal-length columns (fields), each typed (time, number, string, bool), with optional labels and field settings. A time series is a frame with a time field and one numeric field per series, the split value carried in the field's labels; a table is a frame; a single value is a one-row frame. The cache, stale-while-revalidate, failed-refresh handling and the zoom preview work on frames, once, for every widget.
+- **Connectors and connections.** A connector is a kind of data source compiled into the binary; a connection is a named, configured instance of one. Connectors are read-only by contract: each declares its request policy, and the Azure connector uses the read-only guard (component 16). Secrets never live in a dashboard file: Azure uses `az login`; a future connector reads credentials from settings or the environment.
+  - The **`azure`** connector (one connector with several query kinds, as Grafana's Azure Monitor data source has):
+
+    | Query kind | Reads | Status |
+    |---|---|---|
+    | `metrics` | Azure Monitor platform metrics | exists (today's `metric:`) |
+    | `logs` | KQL scoped to a resource | exists (today's `query:`) |
+    | `logs` | KQL against a Log Analytics workspace or Application Insights | #34 |
+    | `resource-graph` | Resource Graph queries (inventory) | new |
+    | `health` | Resource Health status and fired alerts | #40 |
+
+  - Other connectors (Prometheus, OpenTelemetry, Loki, SQL, an MCP server as a source) are out of scope for #44; the interfaces must allow them without changing widgets.
+- **Widgets.** A widget is a kind of pane (Grafana's panel types), named by the pane's `type:`. Each declares its options (decoded from the pane's `options:`) and which frame shapes it accepts; a pane whose data doesn't fit says so in the pane instead of drawing nonsense. In scope for #44:
+
+  | Widget | Shows | Status |
+  |---|---|---|
+  | `line` | time series from metrics or KQL, several series, threshold lines | exists; #35, #37 |
+  | `table` | any frame, per-column formatting | exists; #38 |
+  | `stat` | one big value, trend, thresholds | #36 |
+  | `state` | health and alert state as a list or tile strip | #40 |
+  | `text` | Markdown notes and links (no data) | #41 |
+  | `bar` | horizontal bars by category | #42 |
+  | `pie` | shares, as a pie or donut | #42 |
+  | `heatmap` | a distribution over time | #42 |
+
+  `gauge` (component 3) stays planned for later.
+- **Field settings are shared by every widget.** Unit, decimals, display name, color, thresholds and value mappings are set the same way for any widget, as Grafana's field config: defaults for the pane plus overrides matched by field name. HTTP status coloring becomes one built-in mapping rather than a rule inside the line and table panes. The exact keys are designed with #38 (table formatting) and #36 (thresholds).
+- **Several queries per pane.** A pane has a list of queries (`queries:`); `query:` is shorthand for a list of one. Each query names its connection (default `azure`). #37 builds on this.
+- **Parameters (#39)** are Grafana-style variables: resolved before queries run, part of the cache key; a connection can list a parameter's choices.
+- **Layout (#31)** is designed separately but must place any widget, including short ones (`stat`, `text`).
+- **The agent** learns widgets and connections from the same declarations: the pane tools' schemas come from the widget options, and the lookup tools come from what a connection offers (for Azure: today's `find_resources`, `list_metrics`, `list_tables`, `test_query`).
+- **Order of work:** first a refactor with no visible change: frames, the connection and widget lists, field settings and the new file format, with `line` and `table` ported onto them. Then each child issue is mostly a new connector query kind or a new widget package.
+
 ## Components
 
 1. **Navigation**
@@ -243,6 +281,22 @@ Decided (#44): azdash is a general Azure Monitor dashboard for any resource type
    - Decided: `azdash <name>` looks for `<name>.yaml` in the current folder first, then in `~/.config/azdash/dashboards/` (on Windows, `%APPDATA%\azdash\dashboards\`). A path to a file also works. Teams can keep dashboards in a repo; personal ones live in the config folder.
    - Decided: per-pane `style` and `theme` keys (see Chart styles and Theme), plus a dashboard-level `style`.
    - Decided: the draft keys above are the file format for the first release (`name`, `range`, `theme`, `style`, `panes` with `title`, `type`, `width`, `height`, `style`, `theme`, `metric` {`resource`, `name`, `aggregation`, `split`, `unit`} or `query` {`resource`, `kql`}). Unknown keys are errors.
+   - Decided (#44): the file format changes for widgets and connections, before the first release. A pane's data is `query:` (or a list, `queries:`) naming a connection and that connector's query fields; widget settings go under `options:`; field settings under `fields:`. Named connections are declared in a top-level `connections:` map or in `settings.yaml` (shared across dashboards); an `azure` connection always exists. Today's `metric:` and `query:` {`resource`, `kql`} keys are upgraded when a file is loaded, and the agent and history save the new form, so existing files keep working. Example:
+
+     ```yaml
+     connections:
+       ops-logs: { type: azure, workspace: <workspace resource ID> }   # #34
+     panes:
+       - title: apim
+         type: line
+         query: { kind: metrics, resource: <resource ID>, metric: Requests, aggregation: sum, split: GatewayResponseCodeCategory }
+       - title: errors by api
+         type: table
+         query: { connection: ops-logs, kind: logs, kql: "ApiManagementGatewayLogs | where ResponseCode >= 500 | summarize count() by ApiId" }
+         fields: { overrides: [ { match: count_, unit: count } ] }
+     ```
+
+     Exact query keys per kind and the field setting keys are settled in the refactor issue and #38; the shape above is fixed.
    - Decided: a sample dashboard ships in the repo at `examples/sample.yaml`: the prototype's top two charts (Front Door `RequestCount` (sum) and APIM `Requests` (sum) split by `GatewayResponseCodeCategory`, side by side) and the APIM log table as a full-width row below them. Resource IDs are placeholders. `azdash new <name>` writes this sample as the starter file, and the phase 1 parity check runs it against real resources.
    - Decided: azdash's own state lives in the user state folder: `$XDG_STATE_HOME/azdash`, else `~/.local/state/azdash` (Windows `%LOCALAPPDATA%\azdash\state`). It holds the request audit log (`audit.log`), azdash's Copilot home (`copilot/`) and the dashboard history (one folder per dashboard, keyed by the file's absolute path; never next to the file). The data cache is separate, in the user cache folder (see component 14).
    - Decided: user settings (not per dashboard) live in `~/.config/azdash/settings.yaml` (Windows `%APPDATA%\azdash\settings.yaml`): the agent's `model` and the `sendData` opt-in.
