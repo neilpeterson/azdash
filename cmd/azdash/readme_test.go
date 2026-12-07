@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/neilpeterson/azdash/internal/catalog"
 )
 
 // TestReadmeCommands: every command and flag in azdash -h is in the README.
@@ -31,6 +33,37 @@ func TestReadmeCommands(t *testing.T) {
 	for _, m := range flags {
 		if !strings.Contains(readme, "`"+m[1]+"`") {
 			t.Errorf("README doesn't list the %s flag", m[1])
+		}
+	}
+}
+
+// TestReadmeWidgetTypes: every widget type in the catalog has an entry in
+// the README's Widget types section.
+func TestReadmeWidgetTypes(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
+	_, section, ok := strings.Cut(readme, "\n## Widget types\n")
+	if !ok {
+		t.Fatal("README has no Widget types section")
+	}
+	if i := strings.Index(section, "\n## "); i >= 0 {
+		section = section[:i]
+	}
+	for _, k := range catalog.Kinds() {
+		entry := "\n### `" + k.Type + "`\n"
+		if !strings.Contains(section, entry) {
+			t.Errorf("README's Widget types section has no entry for %s (a ### `%s` heading)", k.Type, k.Type)
+			continue
+		}
+		_, body, _ := strings.Cut(section, entry)
+		if i := strings.Index(body, "\n### "); i >= 0 {
+			body = body[:i]
+		}
+		if !strings.Contains(body, "type: "+k.Type) {
+			t.Errorf("README's %s entry has no whole-dashboard example (type: %s)", k.Type, k.Type)
 		}
 	}
 }

@@ -38,7 +38,14 @@ type Options struct {
 	// History keeps the dashboard file's versions; nil = no undo.
 	History *history.Store
 	Now     func() time.Time
+	// Demo, when set, is demo mode: this connection stands in for every
+	// connection, <placeholders> don't block fetching, data refreshes every
+	// DemoRefresh and the header shows a demo badge.
+	Demo connect.Connection
 }
+
+// DemoRefresh is how often demo mode refreshes, so it looks alive.
+const DemoRefresh = 5 * time.Second
 
 // Model is the app state.
 type Model struct {
@@ -186,13 +193,23 @@ type ApplyMsg struct {
 	Note      string
 }
 
-func every() tea.Cmd {
-	return tea.Tick(data.RefreshEvery, func(time.Time) tea.Msg { return refreshMsg{} })
+// RefreshEvery is how often live ranges refresh: every 60s, or
+// DemoRefresh in demo mode.
+func (m *Model) RefreshEvery() time.Duration {
+	if m.o.Demo != nil {
+		return DemoRefresh
+	}
+	return data.RefreshEvery
+}
+
+// every schedules the next auto-refresh.
+func (m *Model) every() tea.Cmd {
+	return tea.Tick(m.RefreshEvery(), func(time.Time) tea.Msg { return refreshMsg{} })
 }
 
 // Init starts the refresh timer and the first load.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{every(), m.load()}
+	cmds := []tea.Cmd{m.every(), m.load()}
 	if m.o.Chat != nil {
 		cmds = append(cmds, m.o.Chat.Init())
 	}

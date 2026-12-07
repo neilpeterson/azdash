@@ -25,6 +25,7 @@ internal/azure/             credential and guarded Azure clients (metrics, logs,
 internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
 internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, a fake for tests
 internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
+internal/connect/demo/      the demo connection (azdash demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
 internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay

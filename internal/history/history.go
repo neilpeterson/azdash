@@ -57,10 +57,77 @@ var ErrNothingRedo = errors.New("nothing to redo")
 type Store struct {
 	Dir string
 	mu  sync.Mutex
+
+	// mem holds every file in memory instead of on disk, the dashboard
+	// file included (demo mode); nil = disk.
+	mem   map[string][]byte
+	memMu sync.Mutex
 }
 
 // Default is the store in the user state folder.
 func Default() *Store { return &Store{Dir: filepath.Join(config.StateDir(), "history")} }
+
+// Memory is a store that writes nothing to disk: its versions and the
+// dashboard file it saves live in memory and are gone when azdash exits
+// (demo mode). Seed the dashboard with WriteFile.
+func Memory() *Store { return &Store{Dir: "history", mem: map[string][]byte{}} }
+
+// ReadFile reads the dashboard file at path (from memory for a Memory store).
+func (s *Store) ReadFile(path string) ([]byte, error) {
+	if s.mem != nil {
+		return s.memRead(abs(path))
+	}
+	return os.ReadFile(path)
+}
+
+// WriteFile writes the dashboard file at path (to memory for a Memory
+// store), replacing it whole.
+func (s *Store) WriteFile(path string, raw []byte) error {
+	if s.mem != nil {
+		s.memWrite(abs(path), raw)
+		return nil
+	}
+	return writeFile(path, raw)
+}
+
+func (s *Store) memRead(name string) ([]byte, error) {
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	b, ok := s.mem[name]
+	if !ok {
+		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
+	}
+	return append([]byte(nil), b...), nil
+}
+
+func (s *Store) memWrite(name string, b []byte) {
+	s.memMu.Lock()
+	s.mem[name] = append([]byte(nil), b...)
+	s.memMu.Unlock()
+}
+
+// readState and putState read and write a file in a history folder.
+func (s *Store) readState(name string) ([]byte, error) {
+	if s.mem != nil {
+		return s.memRead(name)
+	}
+	return os.ReadFile(name)
+}
+
+func (s *Store) putState(name string, b []byte) error {
+	if s.mem != nil {
+		s.memWrite(name, b)
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	tmp := name + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, name)
+}
 
 func abs(path string) string {
 	a, err := filepath.Abs(path)
@@ -76,7 +143,7 @@ func (s *Store) folder(path string) string {
 }
 
 func (s *Store) load(path string) (*index, error) {
-	b, err := os.ReadFile(filepath.Join(s.folder(path), "index.json"))
+	b, err := s.readState(filepath.Join(s.folder(path), "index.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return &index{Path: abs(path)}, nil
 	}
@@ -91,20 +158,12 @@ func (s *Store) load(path string) (*index, error) {
 }
 
 func (s *Store) store(path string, ix *index) error {
-	dir := s.folder(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	b, _ := json.MarshalIndent(ix, "", "  ")
-	tmp := filepath.Join(dir, "index.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, "index.json"))
+	return s.putState(filepath.Join(s.folder(path), "index.json"), b)
 }
 
 func (s *Store) content(path string, id int) ([]byte, error) {
-	return os.ReadFile(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id)))
+	return s.readState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id)))
 }
 
 func hash(b []byte) string {
@@ -136,10 +195,7 @@ func (s *Store) SaveBytes(path string, raw []byte, who, summary string) (Version
 		return cur, false, nil
 	}
 	v := Version{ID: len(ix.Versions) + 1, Parent: ix.Cur, When: time.Now(), Who: who, Summary: summary, Hash: h}
-	if err := os.MkdirAll(s.folder(path), 0o700); err != nil {
-		return v, false, err
-	}
-	if err := os.WriteFile(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", v.ID)), raw, 0o600); err != nil {
+	if err := s.putState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", v.ID)), raw); err != nil {
 		return v, false, err
 	}
 	ix.Versions = append(ix.Versions, v)
@@ -153,7 +209,7 @@ func (s *Store) Save(path string, d *config.Dashboard, who, summary string) (Ver
 	if err != nil {
 		return Version{}, err
 	}
-	if err := writeFile(path, raw); err != nil {
+	if err := s.WriteFile(path, raw); err != nil {
 		return Version{}, err
 	}
 	v, _, err := s.SaveBytes(path, raw, who, summary)
@@ -182,7 +238,7 @@ func (s *Store) switchTo(path string, ix *index, id int) (*config.Dashboard, err
 	if err != nil {
 		return nil, err
 	}
-	if err := writeFile(path, raw); err != nil {
+	if err := s.WriteFile(path, raw); err != nil {
 		return nil, err
 	}
 	ix.Cur = id
@@ -253,7 +309,7 @@ func (s *Store) Restore(path string, v Version) (*config.Dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := writeFile(path, raw); err != nil {
+	if err := s.WriteFile(path, raw); err != nil {
 		return nil, err
 	}
 	if _, _, err := s.SaveBytes(path, raw, ByRestore, fmt.Sprintf("back to #%d (%s)", v.ID, v.Summary)); err != nil {

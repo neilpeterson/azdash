@@ -30,9 +30,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.o.Pixels.OnReady(msg)
 	case refreshMsg:
 		if len(m.zooms) > 0 {
-			return m, every() // a zoomed window is fixed
+			return m, m.every() // a zoomed window is fixed
 		}
-		return m, tea.Batch(m.load(), every())
+		return m, tea.Batch(m.load(), m.every())
 	case animMsg:
 		return m, m.onAnim()
 	case discoMsg:

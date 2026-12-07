@@ -58,7 +58,7 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 		w = unknown{spec, fmt.Sprintf("no widget for type %q", spec.Type)}
 	}
 	p := &pane{Widget: w, spec: spec, accepts: accepts, got: map[string][]outcome{}, rejected: map[string]error{}}
-	p.placeholder = d.Placeholder(spec)
+	p.placeholder = m.placeholder(d, spec)
 	for _, q := range spec.AllQueries() {
 		conn := m.connection(d, q.ConnectionName())
 		cq := connect.FromConfig(q)
@@ -73,7 +73,7 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 // same reports whether p can stand for spec in d unchanged: the same spec,
 // reading through the same connections.
 func (p *pane) same(m *Model, d *config.Dashboard, spec config.Pane) bool {
-	if p == nil || !reflect.DeepEqual(p.spec, spec) || p.placeholder != d.Placeholder(spec) {
+	if p == nil || !reflect.DeepEqual(p.spec, spec) || p.placeholder != m.placeholder(d, spec) {
 		return false
 	}
 	for i, q := range spec.AllQueries() {
@@ -172,12 +172,24 @@ func (unknown) Key(string) bool         { return false }
 func (unknown) Mouse(tea.MouseMsg) bool { return false }
 func (unknown) Hints() []widgets.Hint   { return nil }
 
+// placeholder is the <placeholder> that keeps spec from fetching: the
+// first one left in it, except in demo mode, where demo data fills them.
+func (m *Model) placeholder(d *config.Dashboard, spec config.Pane) string {
+	if m.o.Demo != nil {
+		return ""
+	}
+	return d.Placeholder(spec)
+}
+
 // ---------- connections ----------
 
 // connection is the open connection called name in d (opened on first
 // use, and again when its settings change). One that can't open, or that
 // d doesn't declare, fails every query with why, so its panes say so.
 func (m *Model) connection(d *config.Dashboard, name string) connect.Connection {
+	if m.o.Demo != nil {
+		return m.o.Demo
+	}
 	if c, ok := m.o.Connections[name]; ok {
 		return c
 	}
