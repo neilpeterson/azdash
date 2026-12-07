@@ -26,7 +26,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
     | `logs` | KQL scoped to a resource | exists (today's `query:`) |
     | `logs` | KQL against a Log Analytics workspace or Application Insights | #34 |
     | `resource-graph` | Resource Graph queries (inventory) | new |
-    | `health` | Resource Health status and fired alerts | #40 |
+    | `health` | Resource Health status and fired alerts | set aside (#40) |
 
   - Other connectors (Prometheus, OpenTelemetry, Loki, SQL, an MCP server as a source) are out of scope for #44; the interfaces must allow them without changing widgets.
 - **Widgets.** A widget is a kind of pane (Grafana's panel types), named by the pane's `type:`. Each declares its options (decoded from the pane's `options:`) and which frame shapes it accepts; a pane whose data doesn't fit says so in the pane instead of drawing nonsense. In scope for #44:
@@ -36,14 +36,15 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
   | `line` | time series from metrics or KQL, several series, threshold lines | exists; #35, #37 |
   | `table` | any frame, per-column formatting | exists; #38 |
   | `stat` | one big value, trend, thresholds | #36 |
-  | `state` | health and alert state as a list or tile strip | #40 |
   | `text` | Markdown notes and links (no data) | #41 |
   | `bar` | horizontal bars by category | #42 |
-  | `pie` | shares, as a pie or donut | #42 |
-  | `heatmap` | a distribution over time | #42 |
+  | `pie` | shares, as a donut or pie | #66 |
+  | `heatmap` | a distribution over time | #67 |
+
+  Health and alert state (`health` query kind, `state` widget, #40) is set aside for now: the focus is widgets that present query data. Each widget is specified in Pane types (component 3).
 
   `gauge` (component 3) stays planned for later.
-- **Field settings are shared by every widget.** Unit, decimals, display name, color, thresholds and value mappings are set the same way for any widget, as Grafana's field config: defaults for the pane plus overrides matched by field name. HTTP status coloring becomes one built-in mapping rather than a rule inside the line and table panes. The first keys (`unit`, `display`, `mapping`) are decided for #57 (see Configuration); thresholds and decimals are designed with #36 (thresholds) and #38 (table formatting).
+- **Field settings are shared by every widget.** Unit, decimals, display name, color, thresholds and value mappings are set the same way for any widget, as Grafana's field config: defaults for the pane plus overrides matched by field name. HTTP status coloring becomes one built-in mapping rather than a rule inside the line and table panes. The first keys (`unit`, `display`, `mapping`) are decided for #57, and `decimals`, `min`, `max` and `thresholds` for #65 (see Configuration).
 - **Several queries per pane.** A pane has a list of queries (`queries:`); `query:` is shorthand for a list of one. Each query names its connection (default `azure`). #37 builds on this.
 - **Parameters (#39)** are Grafana-style variables: resolved before queries run, part of the cache key; a connection can list a parameter's choices.
 - **Layout (#31)** is designed separately but must place any widget, including short ones (`stat`, `text`).
@@ -91,6 +92,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      | `u` / `U` | Undo / redo the last dashboard change (repeatable) | Dashboard |
      | `H` | Change history: pick any earlier version to go back to | Dashboard |
      | `r` | Refresh now | Always |
+     | `p` | Dashboard parameters: pick a value (#39) | Dashboard, when it has parameters |
      | `?` | Command fly-out | Always |
      | `.` | Key hints in the header on / off | Dashboard |
      | `q`, `ctrl+c` | Quit | `ctrl+c` always; `q` when the chat isn't focused |
@@ -113,11 +115,48 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - Selection with `[ ]` or a click (the border lights in the theme's mid color), full screen with `enter`/`f` or double-click, `esc` back.
      - A color theme from the dashboard's themes.
      - Its own keys only while it's selected (for example a table's `o` sort and row scrolling); the header hints show them.
-   - **Types so far**:
-     - `line`: a time-series line chart of one metric, optionally split by a dimension (see Chart styles).
-     - `table`: the rows of a KQL query (see Table pane).
-   - **Planned**: more chart types (stat/KPI tiles, bar charts, sparklines, heatmaps, gauges and meters, mirrored up/down graphs, if they come back) and more table types (aggregated top-N tables, tables with inline sparklines and meters).
-   - Open: how a pane's type and options are declared in the dashboard file; whether a pane can mix types (for example a stat strip above a chart).
+   - **Widget types** (decided, #44): `line` (Chart styles), `table` (Table pane), `stat`, `text`, `bar`, `pie` and `heatmap` (below). The pane's `type:` picks the widget and `options:` holds its own settings (decided in #57); field settings (`fields:`) are shared by every widget (Configuration).
+   - **Planned later**: gauges, sparklines as their own widget, aggregated top-N tables, tables with inline sparklines.
+   - Open: whether a pane can mix types (for example a stat strip above a chart).
+   - Decided (#65): every widget declares, besides its type, summary, options and the frames it accepts:
+     - `MinHeight`, the fewest rows it draws in, borders included: `line` and `table` 16 (today's minimum), `bar`, `pie` and `heatmap` 10, `stat` 7, `text` 3. A pane's `height:` must be at least its widget's `MinHeight`; the error names both.
+     - `MinWidth`, the fewest columns, borders included: `line` and `table` 48, `bar`, `pie` and `heatmap` 32, `text` 20, `stat` 16. Layout uses it (component 8).
+     - `Data`: whether it reads a query. `text` doesn't: a `text` pane with `query:` or `queries:` is an error (`a text pane has no query`), and it never fetches, waits or shows a placeholder message.
+     - `Fit`: optionally, the height its content needs at a given width (only `text` uses it).
+   - Decided (#11): every widget type has an entry in the README's **Widget types** section (what it shows, the data it takes, its options, a short whole-dashboard example) and examples on the demo dashboard (`examples/demo.yaml`, component 10). Tests fail when a widget type in the catalog has no README entry or is missing from the demo dashboard. A widget's PR adds both.
+   - Decided (#36): **`stat`**, one big value.
+     - Data: a time series or a one-row frame. A multi-row frame with no time field shows `this stat pane can't show this data: <n> rows; summarize to one row`; a frame with no number field, `it has no number field`.
+     - Options: `reduce` (`auto` default, `last`, `total`, `avg`, `min`, `max`); `auto` totals over the range for `sum` and `count` aggregations and takes the last bucket otherwise (the line legend's rule). `sparkline` (default `true`, drawn only for a time series). `delta` (`previous` default, or `none`). `field` (default empty: every number field).
+     - Several values (a split, several queries, several number fields) draw a row of tiles, largest first, each at least 18 columns; tiles that don't fit are counted in the caption as `+N more`. `field` pins one.
+     - The value: 3-row half-block digits with a vertical theme gradient; the unit dim beside it. At warn or critical (thresholds) it is drawn flat in the theme's warn or critical color. When the pane has fewer than 7 rows inside, it falls back to one bold line (compact mode).
+     - The sparkline: one row of `▁`–`█` under the value, per-cell gradient color; cells at warn or critical take the level color.
+     - The delta compares the reduced value with the same reduction over the previous window (same length, ending where the current one starts; zooms too): `▲ 12.4%` or `▼ 3.1%`, then a dim `vs prev 4h`. A change in the bad direction (per `thresholds.good`, default `low`) is in the warn color; a good one bright; with no thresholds, dim. A previous value of 0 or none shows `new`; a failed previous fetch hides only the delta. The previous window is fetched and cached like any window, with its own key; widgets that compare (only `stat`) say so in their declaration, so no other pane pays for the extra query.
+     - Text styles only; `style:` and `pixels` don't apply. The crosshair doesn't apply.
+   - Decided (#41): **`text`**, Markdown notes.
+     - Options: `content`, required: a Markdown subset. `#`, `##`, `###` headings (theme top color bold, title color bold, dim bold); paragraphs, word-wrapped; `**bold**`; `*italic*` shown as plain bright text; `` `code` `` on the tooltip background; `-`, `*` and `1.` lists, one level of nesting, with `•`; `>` quotes with a `│` bar in the theme's mid color; `---` as a hairline; links. Anything else (HTML, images, tables) shows as literal text.
+     - Links: `[text](https://…)` is an OSC 8 hyperlink for `https:` only, drawn in the theme's mid color and always followed by the dim host (`edge runbook (wiki.example)`), so a link can't hide where it goes. Other schemes are plain text. azdash never opens a URL; the terminal opens it (cmd/ctrl-click; some terminals need shift-click while mouse reporting is on, which docs/keys.md notes).
+     - Height: with no `height:`, the pane fits its content (lines plus borders and padding), at most half the pane area; `height:` may go down to 3. When content overflows and the pane is selected, `↑↓`/`j k`, `pgup`/`pgdn`, `g`/`G` and the wheel scroll it, the bottom border shows `↓ N more`.
+     - Sides padded 3 columns, like a line pane. `C` and disco recolor headings and links.
+   - Decided (#42): **`bar`**, horizontal bars by category.
+     - Data (shared with `pie`): a table frame (the first string field gives the labels, the first number field the values, one bar per row; for example `summarize count() by ApiId`), or a time series (each number field is one category, labeled by its split value, reduced as the line legend does: total for `sum`/`count`, else the last value). Several queries' categories are joined. Duplicate labels are summed; missing values skipped. Errors: `it needs a text column and a number column`, `it has no number field`.
+     - Options: `sort` (`value` default, largest first; `name`; `query` keeps the frame's order) and `limit` (default 10, 1–50; the rest are summed into a muted `other` bar).
+     - Look: one bar per row, with a blank row between bars when the height allows; a dim label column on the left, at most 35% of the width, clipped with `…`; the bar is a per-cell gradient along its length with an eighth-block partial cell and a dim `·` track (as the table meter); the value bright and right-aligned. The scale starts at 0 (nice round top); field `min`/`max` fix it. Negative values grow left from a zero column. Under 30 columns, labels move onto the track.
+     - Color: with thresholds, a bar at warn or critical is flat in that color; categories that read as HTTP status classes take their class colors; otherwise the theme gradient.
+     - `pixels`: anti-aliased bars with rounded ends, the same gradient and a soft glow, under text labels and values. The other styles look the same, so the title shows no style name.
+     - Overflow: bars that don't fit are counted as `+k more` in the bottom border; with the pane selected, `↑↓`/`j k`, `pgup`/`pgdn`, `g`/`G` and the wheel scroll them (hint `↑↓ bars`). Hover shows the exact value and its share of the total. Bars grow in from 0 when data first arrives (text styles).
+     - It brings the groundwork `pie` and `heatmap` reuse: reading categories from frames, the categorical palette (the #32 spread, largest first, with a muted `other`, moved out of the line widget so line, bar and pie color the same way), and drawing any widget's image in `pixels` (today only the line chart can).
+   - Decided (#66): **`pie`**, shares.
+     - Data: the `bar` category shapes. A negative value shows `a pie can't show negative values`.
+     - Options: `shape` (`donut` default, with the total in the center; `pie`) and `limit` (default 5, 2–8; the rest go into a muted `other` slice).
+     - Look: in every text style, half-block pixels (`▀`, top and bottom pixel as foreground and background) with 4×4 supersampled anti-aliasing, aspect-corrected to a true circle; in `pixels`, a real anti-aliased disc or ring with a 1-pixel gap between slices and a faint glow. The legend sits to the right (below when narrow): swatch, label, value, percent, largest first. Colors come from the categorical palette, or the class colors for status categories; thresholds don't apply.
+     - The circle is at least 6 rows tall; below that, a one-row 100% stacked bar plus the legend. Under 40 columns the legend drops labels. A slice under 1% still gets a 2° minimum wedge; one category is a full ring; a total of 0 shows `no data for this range`.
+     - Hover lights a slice and its legend row and shows its value and percent. No keys.
+   - Decided (#67): **`heatmap`**, a distribution over time.
+     - Data: a time series whose number fields are buckets (a metrics split), or a long KQL frame with a time field, a bucket field (string or number) and a number field (the count), for example `summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)`. Error: `it needs a time, a bucket and a count`. Gaps in time are 0.
+     - Options: `color` (`log` default, `linear`) and `buckets` (default 24, the most rows; neighboring buckets merge above it).
+     - Look: time across (the line chart's time axis), buckets up the side: numeric buckets ascending from the bottom, text buckets by total with the largest at the bottom; y labels use the bucket field's unit. Half-block cells, two buckets per row. Color runs from the background (0) through the theme's bottom color, faint, to its top color at the max; field `min`/`max` pin the range. Time buckets are summed when they outnumber the columns. `pixels`: crisp cells with 1-pixel gaps and lightly rounded corners, no blur. Thresholds don't apply.
+     - At least 8 rows inside; fewer merges buckets. Under 40 columns, y labels drop.
+     - It is a chart: the shared crosshair, hover tooltip (time, bucket range, count) and drag-to-zoom work, and a zoom previews by slicing the frames.
 
 4. **Chart styles** (the `line` pane)
    - Explored: braille line charts (2×4 dots per cell, smooth curves that don't overshoot, min/max envelope when points are dense); gradient area fill from background colors (no glyph texture); multi-series lines with errors drawn in front; last-value tags; 0-based "nice" y-axis matching Azure; clock-aligned time axis with the timezone.
@@ -142,7 +181,25 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Decided: aggregations `sum`, `avg`, `min`, `max` and `count` (mapped to Azure's Total, Average, Minimum, Maximum and Count). The caption shows the aggregation (`RequestCount (sum)`).
    - Decided: units come from Azure (the unit the metric reports: count, milliseconds, percent, bytes, bytes per second, seconds); a pane can override with `unit:`. Values and axis labels are formatted for the unit (`182 ms`, `1.2 s`, `99.5%`, `3.4 MB`, `12k`).
    - Decided: the y-axis starts at 0 for counts, sums and bytes. For `avg`, `min` and `max` of time and percent metrics (latency, CPU), the axis fits the data's range with round steps instead of starting at 0; percent axes never go below 0 or above 100.
-   - Open: percentiles (p95) where Azure offers them, several metrics or resources in one chart, line charts from KQL (`bin(TimeGenerated, …)`), whether the themes' 4xx/5xx colors become general warning and error colors (#44).
+   - Open: percentiles (p95) where Azure offers them.
+   - Decided (#65): the themes' general warning and error colors are the new `Warn` and `Crit` colors (component 7); 4xx/5xx stay the status colors.
+   - Decided (#35): **line charts from KQL.** A `line` pane takes a `logs` query.
+     - The grain reaches the query as a KQL variable: before running any logs query, the azure connector puts `let _grain = <grain>;` in front of it (a KQL timespan, for example `5m`), using the window's grain (the preset grains above, or a zoom's grain). The query writes `bin(TimeGenerated, _grain)`. So zoom refetches at a finer grain automatically, the cache key stays the query plus the window, and the query still pastes into the portal once `_grain` is defined. A user's own `let _grain` comes after azdash's, so theirs wins.
+     - Only a query that uses `_grain` is a time series: the connector marks such a frame with its grain. A query that bins by a literal (`bin(TimeGenerated, 5m)`) has no grain, and the pane shows `this line pane can't show this data: it isn't a time series: bin the time column by _grain`. azdash never guesses a grain from row spacing.
+     - Columns: the first datetime column is time; every number column is a series; every string column is a split, its values joined `a, b` as series labels; bool columns are ignored; a `dynamic` column (`make-series` output) is rejected with `use summarize … by bin(TimeGenerated, _grain)`. Rows with the same time and labels are summed. The grid starts at the window start truncated to the grain; trailing empty buckets are trimmed as for metrics. Missing buckets are 0 for count and sum aggregations; for others, the last value carries forward so an average doesn't dive to 0.
+     - With more than one number column and a split, series are keyed and labeled `<column> · <value>`.
+     - Aggregation from the column name: `count_` is count, `sum_*` sum, `avg_*` avg, `min_*` min, `max_*` max, `percentile*` avg. Any other name is treated as `last`: the legend shows the last value and the axis isn't forced to 0. Units come from `fields:`.
+     - Row cap: a logs query that uses `_grain` gets `| take 10000` instead of 200; when hit, the caption ends `(truncated)`.
+     - Turning rows into series is shared code (a frame pivot) that `bar` and `heatmap` reuse; the connector returns the raw table, so a `table` pane over the same query still shows rows.
+     - The agent's `test_query` defines `_grain` the same way (from its range) and, for a query that uses it, reports whether it fits a line chart (time, values, split, points and series, or the reason it doesn't). The same code builds the `let` for panes and `test_query`.
+     - Statuses and colors follow #32 unchanged; zero rows show `no data for this range`.
+   - Decided (#37): **several series in one chart.**
+     - Series come from `queries:` (a list). A query may set `label:`, an azdash key like `connection`, not sent to the connector and not part of the cache key. Without a split the series is named by its label; with a split, `<label> · <value>`.
+     - Without `label`, a series whose name collides with another's gets the query's short name (for azure, the resource name) appended, then `#2` if it still collides.
+     - Series are laid on one shared time grid (padded, not cut to the shortest); each keeps its own aggregation for its legend value; `other` only merges series from the same query's split. A status split keeps its status colors when it is the chart's only split. Colors otherwise follow #32 across all series.
+     - One y-axis. Series with different units are drawn on it, labeled with the first series' unit.
+     - **Threshold lines**: when a drawn field has `thresholds` (component 9), its `warn` and `critical` values draw as dotted horizontal rules (braille, every other dot) in the theme's `Warn` and `Crit` colors dimmed about 50%, behind the series and over the fill, in every style (over `pixels` too). Each has a dim value tag in the right gutter (`1 s`); a last-value tag wins a collision. Thresholds don't stretch the y-axis: a rule above the axis isn't drawn, and its tag sits at the top edge with `↑`. Thresholds from `defaults` and matching overrides are deduplicated by value and have no legend entry. When a series' last value is at warn or critical, its legend value and last-value tag take that color; the line keeps its color.
+     - Batching metrics requests (`metrics:getBatch`) across panes is a loader optimization, tracked separately.
    - Research: terminal chart libraries all build on the same few techniques. Braille 2×4 is the default nearly everywhere (ntcharts, Pulse, ploot, termplot-rs, pi-sysmon). Pulse smooths with Catmull-Rom splines. UnicodePlots.jl offers octant canvases (Unicode 16, 2×4 solid). ntcharts and superlighttui fall back to half-blocks. ntcharts and TuiMon render real pixels through the Kitty graphics protocol, which Ghostty, Kitty and WezTerm support (Ghostty 1.4 covers the full spec).
    - Explored: `pixels`, a Kitty graphics image at the terminal's real cell size. It has an anti-aliased stroke built from a distance field, a Gaussian glow and a gradient fill with a soft top edge. It sits under the text layer (z=-1), so axes, tags, the crosshair and the tooltip stay as text. The escapes ride inside Bubble Tea's frame: each image is transmitted when its content changes (not on hover) and re-placed per frame, cropped when partly scrolled away; off-screen images are deleted. Images render in the background (only panes on screen), so keys never wait on rasterizing. Decided (#33): when a pane's size changes (full screen, the chat opening, a terminal resize), the old image is never stretched over the new area: the plot area stays blank, with axes, labels, legend and tags drawn at once as text, until the right-size image lands (about 45 ms for a half-width pane, up to 250 ms full screen at retina size). An image of the same size with older data or colors stays up until its replacement is ready. All transmits, placements and deletes ride on the header row with absolute cursor moves, because Bubble Tea skips unchanged lines and re-sending an image drops its placements (this made lines vanish in disco mode until a pane was selected). Text panels drawn over a chart (the `?` fly-out and the hover tooltip) cut holes in the image placement, so they read as solid instead of showing the chart through their background. It's detected from the environment (`-pixels auto|on|off`) and falls back to `blocks` elsewhere (see Terminal support below; the prototype falls back to `hd`). Cost is about 200 KB per pane image at retina size, resent only on change.
    - Terminal support (decided for the prototype):
@@ -183,6 +240,12 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      | number | type `int`, `long`, `real` or `decimal` | Right-aligned, bright; whole numbers without decimals, others to one decimal |
      | text | anything else | Left-aligned, truncated with `…`. URLs show only the path and query (the host is the same on every row) |
 
+   - Decided (#38): columns format through the shared field settings (component 9); there are no table-only options.
+     - `number` and `meter` cells format by `unit` and `decimals` (`3.4 MB`, `99.52%`, `1.2 s`); a string that parses as a number is formatted too, one that doesn't shows as is.
+     - With `thresholds`, a `number` value at warn or critical is drawn in the theme's `Warn` or `Crit` color; a `meter` keeps its gradient when ok and turns flat warn or critical at that level. Only the value and meter are colored, never the row.
+     - A meter scales from `min` (default 0) to `max` (default the largest value loaded). Every value at or below `min` draws an empty track.
+     - A `unit` on a text column and thresholds on a time column are ignored. Name inference (status, duration) stays as decided in #57; choosing, ordering and naming columns stays with KQL (`project`, `project-rename`).
+
    - **Scrolling rows**
      - When rows don't fit, the table scrolls on its own, separately from the page.
      - With the table selected: `↑↓`/`j k` one row, `pgup`/`pgdn`/space one page, `g`/`G` top and bottom. These keys act on the table instead of the page; the header hint reads `↑↓ rows`.
@@ -200,7 +263,6 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Open:
      - Server-side sorting: re-query with `| sort by <column>` so a sort covers the whole range, not just the newest 200 rows.
      - Selecting a row and acting on it (details view, syncing with the chart crosshair by time).
-     - Column config in the dashboard file (which columns, labels, kinds, widths) instead of only name-based guessing.
      - Aggregated tables (top-N by count, p95 by operation), inline sparklines and meters per row, filtering.
 
 6. **Interaction & inspection**
@@ -232,6 +294,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      | copper | `#b4532a` → `#e08d3c` → `#ffd6a0` | `#c084fc` | `#ff4d4d` |
      | orchid | `#7c3aed` → `#d946ef` → `#f9a8d4` | `#fbbf24` | `#f43f5e` |
      | azure | `#0078d4` → `#50e6ff` → `#e3f6ff` | `#ffb900` | `#e81123` |
+   - Decided (#65): every theme also has a `Warn` and a `Crit` color, used for threshold levels in every widget. They equal the theme's 4xx and 5xx colors, except ember and copper, whose 4xx colors are purple: ember's warn is `#ffb020` and copper's `#ffc857`. Disco derives warn and crit as it derives 4xx and 5xx.
    - Decided: `C` cycles the named themes live across the whole dashboard, in the order above, and the header shows `theme: <name> n/9`. It doesn't change the file; the dashboard's `theme:` sets the starting theme. (`C` was "curated themes" in the prototype; random colors on `c` stay dropped.)
    - Open: light mode.
 
@@ -241,7 +304,13 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Decided (outer spacing, #10): a blank row between the header and the first pane row; one blank column at the left and right screen edges (the right one holds the scrollbar); a two-column gap between side-by-side panes; a blank row between pane rows. The gaps come out of the space the rows share, so rows still fill the screen. Full screen uses the whole area below the header with no margins.
    - Explored: a minimum pane height (16 rows). Rows fill the screen when they fit; otherwise each row is fixed (two per screen) and the pane area scrolls. Short panes drop their spacer rows.
    - Learned: shrinking 10 panes into one screen makes the charts useless; scrolling keeps them readable.
-   - Open: grid layout definition in config, tile sizing rules (spans, fixed heights), responsive behavior.
+   - Decided (#31): **fractional widths.**
+     - A pane's `width:` is `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. Any other value is an error listing these. Files with no width or `width: full` lay out exactly as before.
+     - Panes are packed into rows in file order: a row closes when the next pane would take it past the full width; `full` always has a row of its own. A row that isn't full stretches its panes in proportion to fill the width (generalizing "a short last row spans the width"). Example: `2/3` then `1/2` closes the row after the `2/3` pane, which stretches to full.
+     - Narrow screens: before packing, each pane's fraction is widened one step at a time (`1/4 → 1/3 → 1/2 → 2/3 → full`) until the pane is at least its widget's `MinWidth` (component 3) at the current pane-area width. With the 48-column minimum, line and table panes go to one per row below 100 columns, as today, while `1/4` stat tiles stay side by side. Widening is never saved.
+     - Heights: a row whose panes set `height:` takes the largest. A row with no `height:` in which every widget's `MinHeight` is under 16 is a compact row: it takes the largest `MinHeight` of its panes (7 for a row of stats; a text pane its fitted height) and doesn't share the screen. Every other row shares the screen; when that would leave a row below the largest `MinHeight` of its panes, rows are fixed at that height and the pane area scrolls. A shorter widget in a taller row is centered vertically.
+     - The spacing (#10) applies between every pair of panes in a row. Pane order, `[` `]` and the hotkey numbers stay in file order. Full screen is unchanged.
+     - The agent's pane schema lists the widths and says fractions pack left to right in file order ("three in a row" is three consecutive `1/3` panes).
 
 9. **Configuration**
    - Prototype-only: resource IDs passed by flags or environment variables (`-afd`/`AZDASH_AFD`, `-apim`/`AZDASH_APIM`), and the hardcoded panes.
@@ -300,7 +369,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
          fields: { overrides: [ { match: count_, unit: count } ] }
      ```
 
-     The shape above is fixed; the keys are decided below (#57), and #38 adds table formatting keys.
+     The shape above is fixed; the keys are decided below (#57), with more field-setting keys for #65.
    - Decided (#57): the keys of the new format.
      - **Queries.** A metrics query is `{ connection, kind: metrics, resource, metric, aggregation, split }`; a logs query is `{ connection, kind: logs, resource, kql }`. `connection` is optional and defaults to `azure`; `aggregation` defaults to `sum`; `split` is optional. Unknown query keys are errors. The old `metric:` block's `name` becomes `metric`.
      - **Pane keys.** `title`, `type`, `width`, `height`, `style` and `theme` stay on the pane, because they apply to every widget. `options:` holds only a widget's own settings; `line` and `table` have none yet, so `options:` is accepted and empty for them.
@@ -315,6 +384,31 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - **Placeholders.** A pane whose query, or whose connection's settings, has any string value containing a `<placeholder>` fetches nothing and shows `fill in this pane's <placeholder> in the dashboard file` (naming the first one found, e.g. `<subscription-id>`). This replaces the resource-ID-only check; `azdash validate` lists such panes and still exits 0.
      - **Data a widget can't show.** When a pane's frames don't fit its widget, the pane shows `this <type> pane can't show this data: <reason>`, centered and dim like `no data for this range` (not in the error color: the query worked, the pane is set up wrong). Example reason: `2 queries; a table shows one`.
      - **Upgrading.** An old file (`metric:`, `query: { resource, kql }`) is upgraded in memory when it loads and is never rewritten just by loading; the next agent change, undo/redo or history restore saves the new form. `azdash validate` accepts both forms. `azdash new` writes the new form and `examples/sample.yaml` uses it. There is no separate migrate command.
+   - Decided (#65): more field-setting keys, shared by every widget:
+     - `decimals`: 0–6; default automatic (today's formatting rules).
+     - `min`, `max`: fix a scale (a meter, a bar, a heatmap's color range); default automatic. `min` must be less than `max`.
+     - `unit` gains `ratio`: a 0–1 value shown as a percent.
+     - `thresholds: { good, warn, critical }`. `good` is `low` (the default: higher is worse) or `high`. With `good: low`, a value at or above `critical` is critical, else at or above `warn` is warn; `good: high` reverses this (at or below). At least one of `warn` and `critical`; with `good: low`, `warn` must be less than `critical`, with `good: high`, greater. A missing or non-numeric value has no level.
+     - Colors come from the theme only (component 7: `Warn`, `Crit`); a value with no level keeps its widget's normal color. The file never names colors.
+     - An override replaces `thresholds` whole; other keys merge one by one, and `decimals: 0` is a real value.
+     - A file without these keys renders exactly as before.
+   - Decided (#34): **logs from a workspace.**
+     - A logs query takes `resource` or `workspace`, not both. `workspace` is the workspace's ARM ID or its Workspace ID GUID: an address, not a credential (see Sign-in belongs to other tools).
+     - A connection may set a default `workspace`: `connections: { ops-logs: { type: azure, workspace: <workspace ID> } }`. A logs query with neither key uses its connection's workspace; with none at all the error is `a logs query needs resource or workspace (or a connection with workspace)`. Metrics queries ignore it.
+     - Application Insights (workspace-based) is queried by passing the component as `resource`; its tables are `AppRequests`, `AppDependencies`, `AppExceptions` and `AppTraces`. Classic Application Insights and `api.applicationinsights.io` are not supported.
+     - Cross-workspace KQL (`workspace("…")`) works as written: it is the same read-only query, and Log Analytics enforces access.
+     - `settings.yaml` gains `connections:`, the same shape as the file's, shared by every dashboard; when both declare a name, the dashboard file wins.
+     - Describe: the title name is the workspace or component name (the first 8 characters for a GUID); the caption stays `logs · <table>`; a workspace with no rows shows `no rows for this range` (the diagnostic-logging hint is for resources).
+     - The cache key of a query includes a hash of its connection's type and resolved settings, so two dashboards with a connection of the same name pointing at different workspaces never share cached data.
+   - Decided (#39): **dashboard parameters.**
+     - `parameters:` is an ordered list. Each has `name` (an identifier), `type` (`choice`, `text`, `subscription` or `resource-group`), an optional `label`, `choices` (required for `choice`), `default` (required for `text` and the discovered types; for `choice` the first choice), `subscription` (for `resource-group`) and `connection` (for the discovered types; default `azure`). Unknown keys are errors.
+     - `${name}` in any string of a query, a connection's settings or a pane's `title` is replaced by the parameter's value; `$${` writes a literal `${`. A parameter may refer only to earlier parameters. An unknown `${x}` is a load error. The `<placeholder>` check runs after substitution, so a default of `<subscription-id>` asks to be filled in as usual. Titles must be unique after substitution.
+     - A value must match `^[A-Za-z0-9._()\-]{1,90}$` (subscription GUIDs and Azure names), so no value can become KQL or path text, whether it came from a choice, `-param` or the agent.
+     - `subscription` and `resource-group` list their choices from the connection (ARM `GET /subscriptions` and `GET /subscriptions/{id}/resourcegroups`, reads the guard already allows). A list that fails marks the parameter with `!` and keeps the default; a default missing from the list is still allowed.
+     - Choosing: the header shows each parameter as a chip (`env prod`), left of the range tabs and clipped first. `p` opens a fly-out listing the parameters; `enter` opens one's choices with type-to-filter, `enter` applies, `esc` backs out. `-param name=value` (repeatable) sets a starting value, checked against the value rule and the choices.
+     - Selections last for the session; they are never written to the file. Changing one rebuilds the panes that use it, keeps the zoom, and shows cached data first. Resolved values are part of every cache key, the stat previous window's included.
+     - The agent: `get_dashboard` returns the parameters and their current values; `add_parameter`, `update_parameter` and `remove_parameter` edit them (removing one that is still referenced fails); pane tools accept `${…}` only for declared parameters; `test_query`, `list_metrics` and `list_tables` resolve `${…}` with the current values. The agent never changes the live selection. Remembering the last selection is for later.
+   - Decided (#43): **sample dashboards.** Embedded samples: `edge` (today's `examples/sample.yaml`, still the default for `azdash new`), `webapp-sql` (App Service requests, response time and CPU; SQL DTU and deadlocks; a failed-requests table), `aks` (node CPU and memory, pod count, a container log table), `functions-servicebus` (executions and errors, active and dead-letter messages, an exceptions table) and `demo` (the demo dashboard). All use `<placeholder>` IDs and pass `azdash validate`, and every pane of every sample renders data in demo mode (a test). The chat's example requests are neutral (not tied to APIM).
    - Decided: a sample dashboard ships in the repo at `examples/sample.yaml`: the prototype's top two charts (Front Door `RequestCount` (sum) and APIM `Requests` (sum) split by `GatewayResponseCodeCategory`, side by side) and the APIM log table as a full-width row below them. Resource IDs are placeholders. `azdash new <name>` writes this sample as the starter file, and the phase 1 parity check runs it against real resources.
    - Decided: azdash's own state lives in the user state folder: `$XDG_STATE_HOME/azdash`, else `~/.local/state/azdash` (Windows `%LOCALAPPDATA%\azdash\state`). It holds the request audit log (`audit.log`), azdash's Copilot home (`copilot/`) and the dashboard history (one folder per dashboard, keyed by the file's absolute path; never next to the file). The data cache is separate, in the user cache folder (see component 14).
    - Decided: user settings (not per dashboard) live in `~/.config/azdash/settings.yaml` (Windows `%APPDATA%\azdash\settings.yaml`): the agent's `model` and the `sendData` opt-in.
@@ -329,8 +423,17 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
       - `azdash edit <name>`: open the file in `$EDITOR`; a running dashboard hot-reloads when it's saved.
       - `azdash audit`: print the path of the request audit log.
       - `azdash login`: sign azdash's Copilot agent in. It runs `copilot login` against azdash's own Copilot home (see Agent), not the user's `~/.copilot`.
+      - Decided (#11): `azdash demo [sample]`: open the demo dashboard (`examples/demo.yaml`, embedded), or a named sample (#43), on built-in data. Unknown names list the samples. See Demo mode below.
+      - Decided (#43): `azdash new [-from <sample>] <name>` writes that sample (default `edge`); an unknown sample lists the choices.
       - `azdash mcp <name or path>`: serve that dashboard's config tools over MCP on stdio, for an agent running outside azdash (bring your own agent). It opens no network port.
-    - Flags for opening a dashboard: `-style <name>` and `-pixels auto|on|off` (see Chart styles), `-range <15m…30d>` to override the default range, `-model <name>` for the agent's model.
+    - Flags for opening a dashboard: `-style <name>` and `-pixels auto|on|off` (see Chart styles), `-range <15m…30d>` to override the default range, `-model <name>` for the agent's model, and `-param name=value` (repeatable, #39).
+    - Decided (#11): **demo mode** (`azdash demo`).
+      - Data comes from a built-in demo connection used in place of every connection; it is not a connector type in the file format, the schema or the agent's guidance. It answers azure-shaped queries and ignores keys it doesn't know.
+      - Deterministic: each value is a function of the query and the time bucket, never of the clock or a random seed, so refresh, zoom, the stat previous window and tests all see the same numbers. The newest bucket moves as time passes, and demo refreshes every 5s, so it looks alive.
+      - Realistic shapes chosen from the metric name and split: counts and requests with a daily cycle and spikes; percentages, CPU and memory in 0–100; latency and duration in ms with a long tail; bytes; status-class splits at about 90/5/4/1% for 2xx/3xx/4xx/5xx; region names for region splits; `a b c` otherwise. Logs queries are read loosely from the KQL: `project` columns get values by name; `summarize … by X` gives one row per category; `summarize` with no `by` gives one row; `bin(TimeGenerated, _grain)` gives a time series; anything else a generic table. Placeholders don't block fetching; names show without the brackets, and captions say `demo data`.
+      - Nothing touches Azure or disk: no sign-in, no Azure calls, no audit entries, an in-memory cache only, no history. The header shows a `demo` badge.
+      - The agent works on an in-memory copy of the dashboard: edits apply live and `u`/`U` undo them, and everything is discarded when demo exits. Its Azure lookup tools (find resources, list metrics and tables, test a query) answer `not in demo`.
+      - The demo dashboard shows every widget type with realistic variants (component 3). A test renders it at a fixed time, size, style and range and compares the screen with a golden file; it fails if any demo pane shows an error or `can't show this data`.
     - Open: install method (`go install`, Homebrew, winget), a `--version` flag.
 
 11. **Platforms & requirements**
@@ -344,7 +447,8 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Explored: Azure Monitor Metrics, read-only (Front Door `RequestCount`; APIM `Requests` split by `GatewayResponseCodeCategory`); several subscriptions; fixed Azure-style grains per range, with screen-independent values that match the portal.
    - Explored: Log Analytics KQL through `azlogs.Client.QueryResource` (resource-centric query: a read-only POST to the Log Analytics query API scoped to the resource ID, using the resource's diagnostic settings, so no workspace ID is configured). Timespan from the view; row cap appended.
    - Endpoints used (all reads): Azure Monitor metrics list `GET {resourceId}/providers/Microsoft.Insights/metrics` on ARM; Log Analytics `POST https://api.loganalytics.io/v1/{resourceId}/query`. The agent's discovery tools (component 15) add metric definitions `GET {resourceId}/providers/Microsoft.Insights/metricDefinitions` on ARM and Resource Graph `POST https://management.azure.com/providers/Microsoft.ResourceGraph/resources`; both were already within the guard's allowlist, so it didn't change.
-   - Open: workspace-scoped queries, KQL charts (`bin(TimeGenerated, range/N)`), metric batching, other resource types.
+   - Decided: workspace-scoped queries (#34, component 9) and KQL charts (#35, component 4).
+   - Open: metric batching across panes, other resource types.
 
 13. **Authentication**
     - Explored: Azure CLI credential (reuses `az login`).
@@ -439,6 +543,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
       5. Config writes are confined to the dashboard file being edited, schema-validated, diffed, shown to the user and versioned, so any change can be undone.
       6. A local audit log of every outbound request (method and URL).
       7. The agent's tool server (MCP) talks only over stdio to a process azdash starts; it never opens a network port, so nothing else on the machine can call it.
+      Decided (#34, #39): workspace and Application Insights queries and the parameter lists use endpoints already on the list (the resource-centric and `/v1/workspaces/{id}/query` POSTs, ARM GETs), so the list doesn't change; tests prove those paths pass and that `api.applicationinsights.io`, other verbs on the query paths, and PUT or DELETE on subscription and resource-group paths are blocked.
       8. Least privilege as the backstop: recommend a Reader-only identity, and warn at startup when the identity has write roles (the agent stays restricted either way).
 
 ## Build order
