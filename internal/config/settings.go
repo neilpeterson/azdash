@@ -12,7 +12,11 @@ import (
 
 // Settings are per-user, not per-dashboard (settings.yaml in ConfigDir).
 type Settings struct {
-	Agent AgentSettings `yaml:"agent"`
+	// Connections are shared by every dashboard, in the same shape as a
+	// dashboard file's connections:. A dashboard that declares the same
+	// name wins.
+	Connections map[string]Connection `yaml:"connections,omitempty"`
+	Agent       AgentSettings         `yaml:"agent"`
 }
 
 // AgentSettings configure the chat agent.
@@ -27,7 +31,9 @@ type AgentSettings struct {
 // SettingsPath is the user settings file.
 func SettingsPath() string { return filepath.Join(ConfigDir(), "settings.yaml") }
 
-// LoadSettings reads the settings file; a missing file gives defaults.
+// LoadSettings reads the settings file and checks its connections; a
+// missing file gives defaults. It doesn't share the connections: SetShared
+// does that.
 func LoadSettings() (Settings, error) {
 	var s Settings
 	data, err := os.ReadFile(SettingsPath())
@@ -42,5 +48,16 @@ func LoadSettings() (Settings, error) {
 	if err := dec.Decode(&s); err != nil && err.Error() != "EOF" {
 		return s, fmt.Errorf("%s: %v", SettingsPath(), err)
 	}
+	if errs := checkConnections(s.Connections); len(errs) > 0 {
+		return s, fmt.Errorf("%s: %w", SettingsPath(), errors.Join(errs...))
+	}
 	return s, nil
 }
+
+// shared are settings.yaml's connections, known to every dashboard.
+var shared map[string]Connection
+
+// SetShared makes connections (settings.yaml's) known to every dashboard:
+// Dashboard.Connection finds them when the file doesn't declare the name.
+// cmd/azdash calls it once at startup, before loading a dashboard.
+func SetShared(connections map[string]Connection) { shared = connections }

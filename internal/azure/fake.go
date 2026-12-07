@@ -31,18 +31,29 @@ func (f *FakeMetrics) List(_ context.Context, resource string, q MetricQuery) (M
 // Count returns how many calls were made.
 func (f *FakeMetrics) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.Calls) }
 
-// FakeLogs is a LogsAPI for tests.
+// FakeLogs is a LogsAPI for tests. Calls are the KQL of each query and
+// Targets what it ran against: "resource:<ID>" or "workspace:<GUID>".
 type FakeLogs struct {
-	mu    sync.Mutex
-	Resp  LogResponse
-	Err   error
-	Calls []string
+	mu      sync.Mutex
+	Resp    LogResponse
+	Err     error
+	Calls   []string
+	Targets []string
 }
 
 func (f *FakeLogs) QueryResource(_ context.Context, resource, kql string, start, end time.Time) (LogResponse, error) {
+	return f.record("resource:"+resource, kql)
+}
+
+func (f *FakeLogs) QueryWorkspace(_ context.Context, workspaceID, kql string, start, end time.Time) (LogResponse, error) {
+	return f.record("workspace:"+workspaceID, kql)
+}
+
+func (f *FakeLogs) record(target, kql string) (LogResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Calls = append(f.Calls, kql)
+	f.Targets = append(f.Targets, target)
 	return f.Resp, f.Err
 }
 

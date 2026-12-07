@@ -52,6 +52,37 @@ func needResource(r string) error {
 	return nil
 }
 
+// logsTarget is where a lookup's logs query runs: exactly one of resource
+// or workspace (a workspace's ARM ID or its Workspace ID GUID).
+func logsTarget(resource, workspace string) (id string, ws bool, err error) {
+	switch {
+	case resource != "" && workspace != "":
+		return "", false, errors.New("give resource or workspace, not both")
+	case resource != "":
+		return resource, az.IsWorkspaceID(resource), needResource(resource)
+	case workspace != "":
+		if !az.IsGUID(workspace) && !az.IsWorkspaceID(workspace) {
+			return "", false, fmt.Errorf("%q isn't a workspace ARM ID or Workspace ID (GUID); find a workspace with find_resources (type Microsoft.OperationalInsights/workspaces)", workspace)
+		}
+		return workspace, true, nil
+	}
+	return "", false, errors.New("give resource or workspace")
+}
+
+// targetSchema is the resource and workspace arguments of a logs lookup.
+const targetSchema = `"resource":{"type":"string","description":"Azure resource ID (a resource, or an Application Insights component); or give workspace"},` +
+	`"workspace":{"type":"string","description":"Log Analytics workspace: its ARM ID or Workspace ID (GUID); or give resource"}`
+
+// withTarget puts the target into a lookup's answer.
+func withTarget(out map[string]any, id string, ws bool) map[string]any {
+	if ws {
+		out["workspace"] = id
+	} else {
+		out["resource"] = id
+	}
+	return out
+}
+
 // Lookups are the read-only lookups for the agent: find_resources,
 // list_metrics, list_tables and test_query. SendData lets test_query return
 // sample rows; off, it returns only the shape (spec component 15).
@@ -131,18 +162,20 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 		},
 		{
 			Name: "list_tables",
-			Description: "List the Log Analytics tables that hold this resource's logs in the last day (through its diagnostic settings), or, with table, that table's columns and types. " +
+			Description: "List the Log Analytics tables with rows in the last day, for a resource (its logs, through its diagnostic settings; an Application Insights component's App* tables) or a whole workspace; give exactly one of resource or workspace. With table, list that table's columns and types instead. " +
 				"Use it to write the KQL for a table pane.",
-			Schema: schema(`"resource":{"type":"string","description":"Azure resource ID"},"table":{"type":"string"}`, "resource"),
+			Schema: schema(targetSchema + `,"table":{"type":"string"}`),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
-					Resource string `json:"resource"`
-					Table    string `json:"table"`
+					Resource  string `json:"resource"`
+					Workspace string `json:"workspace"`
+					Table     string `json:"table"`
 				}
 				if err := decode(args, &in); err != nil {
 					return nil, err
 				}
-				if err := needResource(in.Resource); err != nil {
+				id, ws, err := logsTarget(in.Resource, in.Workspace)
+				if err != nil {
 					return nil, err
 				}
 				if a.c.Logs == nil {
@@ -151,7 +184,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 				end := a.now().Truncate(time.Minute)
 				start := end.Add(-24 * time.Hour)
 				if in.Table == "" {
-					r, err := a.c.Logs.QueryResource(ctx, in.Resource, fmt.Sprintf("union withsource=_Table * | distinct _Table | order by _Table asc | take %d", maxTables), start, end)
+					r, err := c.runLogs(ctx, id, fmt.Sprintf("union withsource=_Table * | distinct _Table | order by _Table asc | take %d", maxTables), start, end)
 					if err != nil {
 						return nil, forModel(err)
 					}
@@ -163,16 +196,19 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 							}
 						}
 					}
-					out := map[string]any{"resource": in.Resource, "tables": ts}
+					out := withTarget(map[string]any{"tables": ts}, id, ws)
 					if len(ts) == 0 {
 						out["note"] = "no logs in the last day; is diagnostic logging to Log Analytics on for this resource?"
+						if ws {
+							out["note"] = "no logs in this workspace in the last day"
+						}
 					}
 					return out, nil
 				}
 				if !tableRE.MatchString(in.Table) {
 					return nil, fmt.Errorf("%q isn't a table name", in.Table)
 				}
-				r, err := a.c.Logs.QueryResource(ctx, in.Resource, in.Table+" | getschema | project ColumnName, ColumnType", start, end)
+				r, err := c.runLogs(ctx, id, in.Table+" | getschema | project ColumnName, ColumnType", start, end)
 				if err != nil {
 					return nil, forModel(err)
 				}
@@ -184,30 +220,36 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 						cols = append(cols, az.Column{Name: n, Type: t})
 					}
 				}
-				return map[string]any{"resource": in.Resource, "table": in.Table, "columns": columns(cols)}, nil
+				return withTarget(map[string]any{"table": in.Table, "columns": columns(cols)}, id, ws), nil
 			},
 		},
 		{
 			Name: "test_query",
-			Description: fmt.Sprintf("Run a KQL query against a resource's logs to check it before adding a table pane (at most %d rows are read). "+
+			Description: fmt.Sprintf("Run a KQL query against a resource's logs or a workspace (exactly one of resource or workspace) to check it before adding a table pane (at most %d rows are read). "+
 				"Returns the columns and how many rows came back%s. Errors come back with Log Analytics' message.", testQueryCap, sampleNote(a.SendData)),
-			Schema: schema(`"resource":{"type":"string","description":"Azure resource ID"},"kql":{"type":"string"},"range":{"enum":`+rangeEnum()+`}`, "resource", "kql"),
+			Schema: schema(targetSchema+`,"kql":{"type":"string"},"range":{"enum":`+rangeEnum()+`}`, "kql"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
-					Resource string `json:"resource"`
-					KQL      string `json:"kql"`
-					Range    string `json:"range"`
+					Resource  string `json:"resource"`
+					Workspace string `json:"workspace"`
+					KQL       string `json:"kql"`
+					Range     string `json:"range"`
 				}
 				if err := decode(args, &in); err != nil {
 					return nil, err
 				}
-				if err := needResource(in.Resource); err != nil {
+				id, _, err := logsTarget(in.Resource, in.Workspace)
+				if err != nil {
 					return nil, err
 				}
 				if in.Range == "" {
 					in.Range = data.DefaultRange
 				}
-				q, _ := json.Marshal(map[string]string{"kind": "logs", "resource": in.Resource, "kql": in.KQL})
+				key := "resource"
+				if in.Workspace != "" {
+					key = "workspace"
+				}
+				q, _ := json.Marshal(map[string]string{"kind": "logs", key: id, "kql": in.KQL})
 				out, err := c.Validate(ctx, connect.Query{Connection: c.name, Fields: q}, data.PresetWindow(in.Range, a.now()), o)
 				if err != nil {
 					return nil, err
@@ -236,8 +278,12 @@ func (c *Connection) Validate(ctx context.Context, q connect.Query, w data.Windo
 	if c.c.Logs == nil {
 		return nil, errors.New("Azure isn't available")
 	}
+	id, _, err := c.target(v)
+	if err != nil {
+		return nil, err
+	}
 	kql := strings.TrimRight(strings.TrimSpace(v.KQL), ";") + fmt.Sprintf("\n| take %d", testQueryCap)
-	r, err := c.c.Logs.QueryResource(ctx, v.Resource, kql, w.Start, w.End)
+	r, err := c.runLogs(ctx, id, kql, w.Start, w.End)
 	if err != nil {
 		return nil, forModel(err)
 	}

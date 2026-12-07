@@ -1,0 +1,16 @@
+{
+  "tables": [
+    {
+      "name": "PrimaryResult",
+      "columns": [
+        {"name": "Type", "type": "string"},
+        {"name": "count_", "type": "long"}
+      ],
+      "rows": [
+        ["AzureDiagnostics", 1200],
+        ["AppRequests", 340],
+        ["ContainerLogV2", 77]
+      ]
+    }
+  ]
+}

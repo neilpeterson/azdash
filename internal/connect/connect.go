@@ -8,6 +8,8 @@ package connect
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"time"
 
@@ -29,6 +31,14 @@ type Connector interface {
 	// this connector's queries and find what they need.
 	Guidance() string
 	Open(name string, cfg json.RawMessage, env Env) (Connection, error)
+}
+
+// ConnectionQueryChecker is a connector whose query check also reads the
+// settings of the connection the query runs on (azure: a logs query may
+// take its workspace from its connection). Validation calls it in place of
+// CheckQuery when the connector has it.
+type ConnectionQueryChecker interface {
+	CheckQueryOn(cfg, fields json.RawMessage) error
 }
 
 // Env is what azdash hands a connector when it opens a connection. Empty
@@ -110,6 +120,27 @@ type Lookup struct {
 	Run         func(ctx context.Context, args json.RawMessage) (any, error)
 }
 
+// Keyer is a connection that says what it reads from: its type and a hash
+// of its resolved settings (see SettingsKey). It goes into the cache key,
+// so two connections with the same name but different settings (two
+// dashboards whose ops-logs point at different workspaces) never share
+// cached data.
+type Keyer interface {
+	Key() string
+}
+
+// SettingsKey is a connection's type and a short hash of its resolved
+// settings (cfg is compacted first, so spacing doesn't matter).
+func SettingsKey(typ string, cfg json.RawMessage) string {
+	var b bytes.Buffer
+	if json.Compact(&b, cfg) != nil {
+		b.Reset()
+		b.Write(cfg)
+	}
+	sum := sha256.Sum256(append([]byte(typ+"\x00"), b.Bytes()...))
+	return typ + ":" + hex.EncodeToString(sum[:8])
+}
+
 // ---------- sources ----------
 
 // Source runs one query through its connection: it's what a pane hands the
@@ -119,14 +150,19 @@ type Source struct {
 	Q    Query
 }
 
-// ID is the connection and the query's fields, compacted (the cache key).
+// ID is the connection (its name and, when it says, its Key) and the
+// query's fields, compacted: the cache key.
 func (s Source) ID() string {
 	var b bytes.Buffer
 	if json.Compact(&b, s.Q.Fields) != nil {
 		b.Reset()
 		b.Write(s.Q.Fields)
 	}
-	return s.Conn.Name() + "|" + b.String()
+	name := s.Conn.Name()
+	if k, ok := s.Conn.(Keyer); ok && k.Key() != "" {
+		name += "@" + k.Key()
+	}
+	return name + "|" + b.String()
 }
 
 // Fetch runs the query for w.

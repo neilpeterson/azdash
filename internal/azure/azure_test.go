@@ -182,3 +182,63 @@ func TestBlockedNeverSent(t *testing.T) {
 		t.Fatalf("err %v, sent %d", err, len(tr.seen))
 	}
 }
+
+// Placeholder IDs: never real ones.
+const (
+	wsGUID      = "00000000-0000-0000-0000-000000000000"
+	wsARM       = "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws1"
+	appInsights = "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.Insights/components/app1"
+)
+
+// TestLogsWorkspaceRecorded: a Workspace ID (GUID) runs through the
+// workspace query, POST /v1/workspaces/{id}/query.
+func TestLogsWorkspaceRecorded(t *testing.T) {
+	tr := &replay{file: "logs_workspace.json"}
+	c, _ := NewWith(staticCred{}, tr)
+	r, err := c.Logs.QueryWorkspace(context.Background(), wsGUID, "union * | summarize count() by Type", time.Now().Add(-time.Hour), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Cols) != 2 || r.Cols[1].Name != "count_" || len(r.Rows) != 3 {
+		t.Fatalf("%+v", r)
+	}
+	req := tr.seen[0]
+	if req.Method != "POST" || req.URL.Host != "api.loganalytics.io" || req.URL.Path != "/v1/workspaces/"+wsGUID+"/query" {
+		t.Errorf("request %s %s", req.Method, req.URL)
+	}
+}
+
+// TestLogsResourceCentricTargets: a workspace's ARM ID and an Application
+// Insights component both run through the resource-centric query.
+func TestLogsResourceCentricTargets(t *testing.T) {
+	for id, file := range map[string]string{wsARM: "logs_workspace.json", appInsights: "logs_appinsights.json"} {
+		tr := &replay{file: file}
+		c, _ := NewWith(staticCred{}, tr)
+		r, err := c.Logs.QueryResource(context.Background(), id, "AppRequests | take 2", time.Now().Add(-time.Hour), time.Now())
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		if len(r.Rows) == 0 {
+			t.Errorf("%s: no rows", id)
+		}
+		req := tr.seen[0]
+		if req.Method != "POST" || req.URL.Host != "api.loganalytics.io" || req.URL.Path != "/v1"+id+"/query" {
+			t.Errorf("request %s %s", req.Method, req.URL)
+		}
+	}
+	tr := &replay{file: "logs_appinsights.json"}
+	c, _ := NewWith(staticCred{}, tr)
+	r, _ := c.Logs.QueryResource(context.Background(), appInsights, "AppRequests", time.Now().Add(-time.Hour), time.Now())
+	if r.Cols[4].Type != "bool" || r.Rows[1][2] != "500" {
+		t.Errorf("app insights rows: %+v", r)
+	}
+}
+
+func TestWorkspaceIDs(t *testing.T) {
+	if !IsGUID(wsGUID) || IsGUID("ws1") || IsGUID(wsGUID+"0") {
+		t.Error("IsGUID")
+	}
+	if !IsWorkspaceID(wsARM) || IsWorkspaceID(appInsights) || IsWorkspaceID(wsARM+"/tables/x") {
+		t.Error("IsWorkspaceID")
+	}
+}

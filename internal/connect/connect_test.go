@@ -45,3 +45,23 @@ func TestSource(t *testing.T) {
 		t.Errorf("%v %v %d", fs, err, f.Count())
 	}
 }
+
+// TestSourceKey: a connection's Key (its type and a hash of its settings)
+// is part of the ID, so two connections with the same name but different
+// settings never share cached data.
+func TestSourceKey(t *testing.T) {
+	q := Query{Fields: json.RawMessage(`{"kind":"logs","kql":"T"}`)}
+	k1 := SettingsKey("azure", json.RawMessage(`{"workspace":"00000000-0000-0000-0000-000000000000"}`))
+	k2 := SettingsKey("azure", json.RawMessage(`{"workspace":"11111111-1111-1111-1111-111111111111"}`))
+	if k1 == k2 || k1 != SettingsKey("azure", json.RawMessage(`{ "workspace": "00000000-0000-0000-0000-000000000000" }`)) {
+		t.Fatalf("%s %s", k1, k2)
+	}
+	if SettingsKey("azure", json.RawMessage(`{}`)) == SettingsKey("other", json.RawMessage(`{}`)) {
+		t.Error("the type should be part of the key")
+	}
+	a := Source{Conn: &Fake{N: "ops-logs", K: k1}, Q: q}
+	b := Source{Conn: &Fake{N: "ops-logs", K: k2}, Q: q}
+	if a.ID() == b.ID() || a.ID() != `ops-logs@`+k1+`|{"kind":"logs","kql":"T"}` {
+		t.Errorf("%q %q", a.ID(), b.ID())
+	}
+}
