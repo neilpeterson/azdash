@@ -46,10 +46,10 @@ func TestTimespan(t *testing.T) {
 
 func TestUsesGrain(t *testing.T) {
 	for kql, want := range map[string]bool{
-		"T | summarize count() by bin(TimeGenerated, _grain)": true,
+		"T | summarize count() by bin(TimeGenerated, _grain)":                 true,
 		"let _grain = 1h; T | summarize count() by bin(TimeGenerated,_grain)": true,
-		"T | summarize count() by bin(TimeGenerated, 5m)": false,
-		"T | project my_grain, _grains":                      false,
+		"T | summarize count() by bin(TimeGenerated, 5m)":                     false,
+		"T | project my_grain, _grains":                                       false,
 	} {
 		if UsesGrain(kql) != want {
 			t.Errorf("%q: want %v", kql, want)

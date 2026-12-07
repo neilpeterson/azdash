@@ -61,9 +61,9 @@ func Accepts(fs []frame.Frame) error {
 type Pane struct {
 	spec    config.Pane
 	results widgets.Results
-	conv    map[string]converted // frames read as series, per window
+	conv    map[string]converted   // frames read as series, per window
 	windows map[string]data.Window // each window's span, for the pivot's grid
-	arrived map[string]time.Time // first data per window, for the draw-in
+	arrived map[string]time.Time   // first data per window, for the draw-in
 
 	graph render.Rect
 	tm    chart.Time
