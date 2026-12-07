@@ -550,3 +550,31 @@ func TestDiscoBall(t *testing.T) {
 		}
 	}
 }
+
+// TestDiscoBallPinned: the ball stays on the first chart, whatever is
+// selected, and skips a table at the top.
+func TestDiscoBallPinned(t *testing.T) {
+	m := newModel(t, 140, 44, 10)
+	key(m, "b")
+	first := m.ballPane()
+	if first < 0 || m.ps[first].Spec().Type != "line" {
+		t.Fatalf("ball pane %d", first)
+	}
+	key(m, "]")
+	key(m, "]")
+	key(m, "enter")
+	if m.ballPane() != first {
+		t.Errorf("ball moved to %d with the selection", m.ballPane())
+	}
+	d := *m.dash
+	d.Panes = append([]config.Pane(nil), d.Panes...)
+	last := d.Panes[len(d.Panes)-1]
+	if last.Type == "line" {
+		t.Fatal("sample's last pane should be the table")
+	}
+	d.Panes = append([]config.Pane{last}, d.Panes[:len(d.Panes)-1]...)
+	run(m, m.apply(&d))
+	if i := m.ballPane(); i != 1 || m.ps[i].Spec().Type != "line" {
+		t.Errorf("with a table first, the ball should hang in pane 1, got %d", i)
+	}
+}
