@@ -24,13 +24,14 @@ const (
 	meterW = 12 // duration meter width
 )
 
-// Options are the table widget's own settings (none yet; #38 adds some).
+// Options are the table widget's own settings: none; columns format
+// through the shared field settings.
 type Options struct{}
 
 // Kind declares the table widget.
 var Kind = widgets.Kind{
 	Type:      "table",
-	Summary:   "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters",
+	Summary:   "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters; fields set units, meters and thresholds per column",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	Accepts:   Accepts,
@@ -307,7 +308,31 @@ func num(v any) (float64, bool) {
 	return 0, false
 }
 
-// Cell formats a value for its kind.
+// formats reports whether a column's field settings change how its
+// numbers look: a unit or decimals. Without them a table formats numbers
+// as it always has (whole numbers bare, others to one decimal).
+func formats(c config.FieldConfig) bool { return c.Unit != "" || c.Decimals != nil }
+
+// scaled reports whether a column's field settings fix or color its meter.
+func scaled(c config.FieldConfig) bool {
+	return c.Min != nil || c.Max != nil || c.Thresholds != nil || formats(c)
+}
+
+// CellFor formats a value for its column: number and meter cells by the
+// column's unit and decimals when set (a string that parses as a number is
+// formatted too, one that doesn't shows as is); everything else as Cell.
+func CellFor(v any, c Column, k ColKind, long bool) string {
+	if v == nil || (k != Number && k != Duration) || !formats(c.Settings) {
+		return Cell(v, k, long)
+	}
+	f, ok := widgets.Number(v)
+	if !ok {
+		return fmt.Sprint(v)
+	}
+	return widgets.Format(c.Settings, f)
+}
+
+// Cell formats a value for its kind, with no field settings.
 func Cell(v any, k ColKind, long bool) string {
 	if v == nil {
 		return ""
@@ -386,7 +411,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	long := ctx.Window.End.Sub(ctx.Window.Start) > 20*time.Hour
 	kinds := make([]ColKind, len(t.Cols))
 	widths := make([]int, len(t.Cols))
-	maxDur := 0.0
+	maxes := make([]float64, len(t.Cols)) // per meter column: the largest value loaded
 	for i, col := range t.Cols {
 		kinds[i] = KindOf(col)
 		widths[i] = render.Width(Header(col.Name)) + 2 // room for the sort arrow
@@ -396,10 +421,10 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			if i >= len(row) {
 				continue
 			}
-			widths[i] = max(widths[i], render.Width(Cell(row[i], kinds[i], long)))
+			widths[i] = max(widths[i], render.Width(CellFor(row[i], t.Cols[i], kinds[i], long)))
 			if kinds[i] == Duration {
 				if f, ok := num(row[i]); ok {
-					maxDur = max(maxDur, f)
+					maxes[i] = max(maxes[i], f)
 				}
 			}
 		}
@@ -429,9 +454,23 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		}
 	}
 
+	// columns that don't fit are left out (a text column is cut to the room
+	// left), so nothing draws past the border
+	shown := 0
+	for x, i := inner.X, 0; i < len(t.Cols); i++ {
+		room := inner.X + inner.W - x
+		if widths[i] > room {
+			if kinds[i] == Text && room >= 4 {
+				widths[i], shown = room, i+1
+			}
+			break
+		}
+		shown, x = i+1, x+widths[i]+gap
+	}
+
 	// header row
 	x := inner.X
-	for i, col := range t.Cols {
+	for i, col := range t.Cols[:shown] {
 		h, hc := Header(col.Name), render.Dim
 		if i == p.sortCol-1 {
 			hc = th.G[1]
@@ -473,11 +512,12 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			}
 		}
 		x := inner.X
-		for i := range t.Cols {
+		for i := range t.Cols[:shown] {
 			if i >= len(row) {
 				break
 			}
-			s, w := Cell(row[i], kinds[i], long), widths[i]
+			col := t.Cols[i]
+			s, w := CellFor(row[i], col, kinds[i], long), widths[i]
 			switch kinds[i] {
 			case Time:
 				c.Text(x, y, s, render.Dim, false)
@@ -489,11 +529,19 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			case Duration:
 				if f, ok := num(row[i]); ok { // blank when the log has no duration
 					vw := w - 1 - meterW
-					c.RightText(x+vw, y, s, render.Title, false)
-					c.Meter(x+vw+1, y, meterW, f/math.Max(maxDur, 1), th.G)
+					fg, g := render.Title, th.G
+					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+						fg, g = lc, render.Gradient{lc, lc, lc} // flat warn or critical
+					}
+					c.RightText(x+vw, y, s, fg, false)
+					c.Meter(x+vw+1, y, meterW, meterFrac(col.Settings, f, maxes[i]), g)
 				}
 			default:
-				c.RightText(x+w, y, s, render.Title, false)
+				fg := render.Title
+				if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+					fg = lc
+				}
+				c.RightText(x+w, y, s, fg, false)
 			}
 			x += w + gap
 		}
@@ -507,6 +555,16 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			c.Set(in.X+in.W, y, '┃', th.G[0], false)
 		}
 	}
+}
+
+// meterFrac is how full a meter is: from min (default 0) to max (default
+// the largest value loaded). A column with no field settings scales as it
+// always has, to at least 1.
+func meterFrac(c config.FieldConfig, v, largest float64) float64 {
+	if !scaled(c) {
+		return v / math.Max(largest, 1)
+	}
+	return widgets.Scale(c, v, 0, largest)
 }
 
 // sorted returns the rows in the chosen order (a copy). Missing values sort
