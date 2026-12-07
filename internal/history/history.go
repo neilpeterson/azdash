@@ -228,17 +228,47 @@ func writeFile(path string, raw []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// switchTo makes version id current and writes it to the file.
+// upgraded parses a stored version. A version in the old file format comes
+// back in the new form (the same dashboard, written as a save would write
+// it); any other version keeps its bytes, comments and all.
+func upgraded(raw []byte) (*config.Dashboard, []byte, error) {
+	d, err := config.Parse(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !config.IsOld(raw) {
+		return d, raw, nil
+	}
+	out, err := config.Marshal(d)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, out, nil
+}
+
+// switchTo makes version id current and writes it to the file. A version
+// in the old format is upgraded, both in the file and in history, so the
+// file reloading doesn't look like a new change.
 func (s *Store) switchTo(path string, ix *index, id int) (*config.Dashboard, error) {
 	raw, err := s.content(path, id)
 	if err != nil {
 		return nil, err
 	}
-	d, err := config.Parse(raw)
+	d, out, err := upgraded(raw)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.WriteFile(path, raw); err != nil {
+	if !bytes.Equal(out, raw) {
+		if err := s.putState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id)), out); err != nil {
+			return nil, err
+		}
+		for i := range ix.Versions {
+			if ix.Versions[i].ID == id {
+				ix.Versions[i].Hash = hash(out)
+			}
+		}
+	}
+	if err := s.WriteFile(path, out); err != nil {
 		return nil, err
 	}
 	ix.Cur = id
@@ -297,7 +327,7 @@ func (s *Store) List(path string) ([]Version, int, error) {
 }
 
 // Restore goes back to version v by saving its content as a new version, so
-// nothing is lost.
+// nothing is lost. A version in the old format is saved in the new form.
 func (s *Store) Restore(path string, v Version) (*config.Dashboard, error) {
 	s.mu.Lock()
 	raw, err := s.content(path, v.ID)
@@ -305,14 +335,14 @@ func (s *Store) Restore(path string, v Version) (*config.Dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := config.Parse(raw)
+	d, out, err := upgraded(raw)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.WriteFile(path, raw); err != nil {
+	if err := s.WriteFile(path, out); err != nil {
 		return nil, err
 	}
-	if _, _, err := s.SaveBytes(path, raw, ByRestore, fmt.Sprintf("back to #%d (%s)", v.ID, v.Summary)); err != nil {
+	if _, _, err := s.SaveBytes(path, out, ByRestore, fmt.Sprintf("back to #%d (%s)", v.ID, v.Summary)); err != nil {
 		return nil, err
 	}
 	return d, nil

@@ -320,6 +320,26 @@ func upgrade(d *Dashboard) []error {
 	return errs
 }
 
+// IsOld reports whether data is a dashboard in the old file format, which
+// Parse upgrades in memory. A file that doesn't parse is not old.
+func IsOld(data []byte) bool {
+	var d Dashboard
+	if err := yaml.Unmarshal(data, &d); err != nil {
+		return false
+	}
+	for _, p := range d.Panes {
+		if p.OldMetric != nil {
+			return true
+		}
+		if q := p.Query; q != nil && q.Kind == "" && q.Connection == "" {
+			if _, ok := q.Get("kql"); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Load reads and validates a dashboard file.
 func Load(path string) (*Dashboard, error) {
 	data, err := os.ReadFile(path)

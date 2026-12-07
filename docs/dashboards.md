@@ -731,4 +731,4 @@ panes:
       unit: count
 ```
 
-They still load and validate: azdash reads them as the current format (`metric:` becomes `query: { kind: metrics, … }`, with `unit` moving to `fields.defaults.unit`). Loading never rewrites the file; the next change the agent makes saves it in the current format.
+They still load and validate: azdash reads them as the current format (`metric:` becomes `query: { kind: metrics, … }`, with `unit` moving to `fields.defaults.unit`). Loading never rewrites the file; the next change the agent makes saves it in the current format. Undo (`u`), redo (`U`) and restoring a version from the history list do too: going back to a version saved in the older format puts the same dashboard back, written in the current format.
