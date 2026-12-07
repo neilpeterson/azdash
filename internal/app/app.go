@@ -66,6 +66,8 @@ type Model struct {
 	disco     bool
 	discoGen  int
 	discoBeat int
+	discoAt   time.Time // when the ball appeared: its spin clock
+	discoBall bool      // disco ball mode (b): disco plus the ball and its light
 	discoTh   []theme.Theme
 
 	note    string // a short message in the header (undo, agent change)
@@ -336,7 +338,7 @@ func (m *Model) baseTheme() theme.Theme {
 }
 
 func (m *Model) cycleTheme() {
-	m.disco = false
+	m.disco, m.discoBall = false, false
 	if m.themeIdx < 0 {
 		m.themeIdx = theme.Index(m.dash.Theme)
 	}
@@ -390,15 +392,41 @@ func discoTick(gen int) tea.Cmd {
 	return tea.Tick(625*time.Millisecond, func(time.Time) tea.Msg { return discoMsg{gen} })
 }
 
-func (m *Model) toggleDisco() tea.Cmd {
-	m.disco = !m.disco
+// toggleDisco handles d (ball false) and b (ball true). The mode's own key
+// turns disco off; the other key switches mode without stopping it.
+func (m *Model) toggleDisco(ball bool) tea.Cmd {
+	if m.disco && m.discoBall != ball {
+		m.discoBall = ball
+		m.discoAt = m.o.Now()
+		return m.ensureTick()
+	}
+	m.disco, m.discoBall = !m.disco, ball
 	m.discoGen++
 	if !m.disco {
+		m.discoBall = false
 		return nil
 	}
 	m.discoTh = theme.Random(max(1, len(m.ps)), nil)
 	m.discoBeat++
-	return discoTick(m.discoGen)
+	m.discoAt = m.o.Now()
+	return tea.Batch(discoTick(m.discoGen), m.ensureTick())
+}
+
+// ballPane is the chart the disco ball hangs in: the selected one if it's
+// a chart, else the first chart; -1 for none.
+func (m *Model) ballPane() int {
+	if !m.disco || !m.discoBall {
+		return -1
+	}
+	if m.sel.pos < len(m.ps) && m.ps[m.sel.pos] != nil && m.ps[m.sel.pos].Spec().Type == "line" && (m.sel.on || m.sel.full) {
+		return m.sel.pos
+	}
+	for i, p := range m.ps {
+		if p != nil && p.Spec().Type == "line" {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *Model) onDisco(msg discoMsg) tea.Cmd {
@@ -416,6 +444,9 @@ const flashFor = 1500 * time.Millisecond
 
 func (m *Model) animating() bool {
 	now := m.o.Now()
+	if m.disco && m.discoBall {
+		return true // the disco ball spins
+	}
 	if (m.help.open && m.help.t < 1) || (!m.help.open && m.help.t > 0) {
 		return true
 	}
