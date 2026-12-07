@@ -456,50 +456,61 @@ func labelOnTrack(c *render.Canvas, x, y, w int, label string) {
 // image places the bars as a pixels image over the track; false while it
 // isn't ready (text bars are drawn meanwhile).
 func (p *Pane) image(c *render.Canvas, ctx widgets.DrawContext, track render.Rect, shown []widgets.Category, looks []render.Gradient, step int, lo, hi float64) bool {
+	h := fnv.New64a()
+	fmt.Fprint(h, "bar", track.H, lo, hi, step)
+	for i, b := range shown {
+		fmt.Fprint(h, math.Float64bits(widgets.Scale(b.Settings, b.Value, lo, hi)), looks[i])
+	}
+	return ctx.Pixels.Image(c, ctx.ID, track, h.Sum64(), Raster(track, shown, looks, step, lo, hi), ctx.OnScreen)
+}
+
+// Raster draws bars over a track of track.H cell rows: anti-aliased bars
+// with rounded ends on a faint rounded track, the same gradient as the text
+// bars (from 0 outward) and a soft glow, and a hairline at 0 when the scale
+// goes negative. Bar i sits on row i*step.
+func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient, step int, lo, hi float64) pixels.Raster {
 	type bar struct {
 		row  int
 		frac [2]float64 // from, to across the track (0..1)
 		g    render.Gradient
 	}
-	bars := make([]bar, len(shown))
 	z := math.Max(0, math.Min(1, (0-lo)/(hi-lo)))
-	h := fnv.New64a()
-	fmt.Fprint(h, "bar", track.H, lo, hi, step)
+	bars := make([]bar, len(shown))
 	for i, b := range shown {
 		f := widgets.Scale(b.Settings, b.Value, lo, hi)
 		bars[i] = bar{row: i * step, frac: [2]float64{math.Min(z, f), math.Max(z, f)}, g: looks[i]}
-		fmt.Fprint(h, bars[i].row, math.Float64bits(bars[i].frac[0]), math.Float64bits(bars[i].frac[1]), bars[i].g)
 	}
 	rows, neg := track.H, lo < 0
-	return ctx.Pixels.Image(c, ctx.ID, track, h.Sum64(), func(W, H int, s float64) image.Image {
+	return func(W, H int, s float64) image.Image {
 		buf := pixels.NewBuffer(W, H, render.Bg)
 		cellH := float64(H) / float64(rows)
-		thick := math.Max(3, 0.58*cellH)
+		thick := math.Max(3, float64(0.58*cellH))
 		pad := math.Max(1, thick/2)
 		x0, x1 := pad, float64(W)-pad
 		for _, b := range bars {
 			cy := (float64(b.row) + 0.5) * cellH
-			y0, y1 := cy-thick/2, cy+thick/2
 			buf.Fill(pixels.RoundRect{X0: x0, Y0: cy - 1.5*s, X1: x1, Y1: cy + 1.5*s, R: 1.5 * s},
 				func(int) render.RGB { return render.Grid }, 0, 0)
 			a, e := x0+b.frac[0]*(x1-x0), x0+b.frac[1]*(x1-x0)
 			if e-a < 0.5 {
 				continue
 			}
-			if e-a < thick { // a short bar is a round dot
-				if b.frac[0] >= z {
-					e = a + thick
-				} else {
+			left := b.frac[0] < z // a negative bar grows left from 0
+			// a short bar is a round dot
+			if e-a < thick {
+				if left {
 					a = e - thick
+				} else {
+					e = a + thick
 				}
 			}
 			from, span := a, math.Max(1, e-a)
-			if b.frac[1] <= z && b.frac[0] < z { // negative: brightest at the far (left) end
+			if left {
 				from, span = e, -math.Max(1, e-a)
 			}
 			g := b.g
 			col := func(x int) render.RGB { return g.At((float64(x) + 0.5 - from) / span) }
-			buf.Fill(pixels.RoundRect{X0: a, Y0: y0, X1: e, Y1: y1, R: thick / 2}, col, 5*s, 0.35)
+			buf.Fill(pixels.RoundRect{X0: a, Y0: cy - thick/2, X1: e, Y1: cy + thick/2, R: thick / 2}, col, 5*s, 0.35)
 		}
 		if neg {
 			zx := int(x0 + z*(x1-x0))
@@ -508,7 +519,7 @@ func (p *Pane) image(c *render.Canvas, ctx widgets.DrawContext, track render.Rec
 			}
 		}
 		return buf.Image()
-	}, ctx.OnScreen)
+	}
 }
 
 // tooltip shows the hovered bar's label, exact value and share of the

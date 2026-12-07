@@ -21,7 +21,7 @@ Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens i
 
 A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
 
-- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart) or `table` (rows).
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows) or `bar` (horizontal bars by category).
 - **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: today, `azure`.
 - **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
 
@@ -77,13 +77,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line` or `table`. Required. |
+| `type` | The widget: `line`, `table` or `bar`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet, so leave it out. |
+| `options` | The widget's own settings. `line` and `table` have none yet, so leave it out; `bar` takes `sort` and `limit` (see [Bar panes](#bar-panes)). Unknown options are errors. |
 | `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 10 for `bar`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -284,6 +284,38 @@ panes:
 ```
 
 On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.
+
+## Bar panes
+
+A `bar` pane draws one horizontal bar per category: a dim label on the left, a gradient bar, and the value bright on the right. It reads either kind of data:
+
+- **A table**: the first text column gives the labels and the first number column the values, one bar per row. A `summarize count() by ApiId` query is the usual shape. Rows with the same label are added up.
+- **A time series**: each series is one bar, labeled by its split value, so a metrics query with a `split` gives one bar per value. Sums and counts are totaled over the range; other aggregations show the last value.
+
+Several queries' bars are shown together. Data with no number column shows `it has no number field`; a table with no text column shows `it needs a text column and a number column`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `sort` | `value` | `value` (largest first), `name` (by label), or `query` (the query's own order). |
+| `limit` | `10` | How many bars show, 1 to 50. The rest are added into one muted `other` bar. |
+
+The scale starts at 0 with a round top; `fields:` `min` and `max` fix it, and negative values grow left from 0. With `thresholds`, a bar at warn or critical is drawn flat in the theme's warn or critical color. Categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. When bars don't fit, the bottom border counts them (`+3 more`); select the pane and scroll with `↑↓`, `pgup`/`pgdn`, `g`/`G` or the wheel. Hover a bar for its exact value and share of the total.
+
+```yaml
+name: bar-example
+panes:
+  - title: slow apis
+    type: bar
+    options: { sort: value, limit: 8 }
+    fields:
+      defaults: { unit: ms, thresholds: { warn: 500, critical: 1000 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize p95 = percentile(TotalTime, 95) by ApiId
+```
 
 ## Connections
 

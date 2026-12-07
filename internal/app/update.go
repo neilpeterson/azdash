@@ -314,6 +314,14 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.drag.on, m.hover = false, -1
 		return m.zoomTo(d.pane, math.Min(d.a, d.b), math.Max(d.a, d.b))
 	}
+	if msg.Action == tea.MouseActionMotion {
+		// every pane learns where the pointer is (in its own coordinates), so
+		// widgets without a time axis (bar) can show a hover of their own
+		pm := m.toPane(msg)
+		for _, p := range m.ps {
+			p.Mouse(pm)
+		}
+	}
 	m.hover = -1
 	if gi >= 0 && !m.drag.on {
 		m.hover = frac
