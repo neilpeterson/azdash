@@ -4,6 +4,10 @@ Status: **ideation**. This is a running list of the components to specify. Each 
 
 Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** = a proposal derived from the prototype, to confirm; **Prototype-only** = scaffolding that must not be carried into the product; **Open** = needs a decision.
 
+## Scope
+
+Decided (#44): azdash is a general Azure Monitor dashboard for any resource type, architecture and support or SRE scenario, in the way native Azure dashboards are. Front Door plus APIM was the first dashboard, not the model: no pane, format or default may assume a resource type. HTTP status coloring is one formatting option among others. The work to get there is tracked in #44; each child issue is designed on its own.
+
 ## Components
 
 1. **Navigation**
