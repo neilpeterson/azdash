@@ -89,7 +89,7 @@ type Model struct {
 	discoGen  int
 	discoBeat int
 	discoAt   time.Time // when the ball appeared: its spin clock
-	discoBall bool      // disco ball mode (b): disco plus the ball and its light
+	ball      bool      // the disco ball and its light (b), independent of disco (d)
 	discoTh   []theme.Theme
 
 	note    string // a short message in the header (undo, agent change)
@@ -374,7 +374,8 @@ func (m *Model) baseTheme() theme.Theme {
 }
 
 func (m *Model) cycleTheme() {
-	m.disco, m.discoBall = false, false
+	m.disco, m.ball = false, false
+	m.discoGen++ // stop the beat
 	if m.themeIdx < 0 {
 		m.themeIdx = theme.Index(m.dash.Theme)
 	}
@@ -428,31 +429,39 @@ func discoTick(gen int) tea.Cmd {
 	return tea.Tick(625*time.Millisecond, func(time.Time) tea.Msg { return discoMsg{gen} })
 }
 
-// toggleDisco handles d (ball false) and b (ball true). The mode's own key
-// turns disco off; the other key switches mode without stopping it.
+// toggleDisco handles d (ball false): theme rerolls and the DISCO badge, and
+// b (ball true): the ball and its light. Each key toggles only its own mode,
+// so both can run at once. One beat drives both while either is on.
 func (m *Model) toggleDisco(ball bool) tea.Cmd {
-	if m.disco && m.discoBall != ball {
-		m.discoBall = ball
-		m.discoAt = m.o.Now()
-		return m.ensureTick()
+	wasOn := m.disco || m.ball
+	if ball {
+		m.ball = !m.ball
+		if m.ball {
+			m.discoAt = m.o.Now()
+		}
+	} else {
+		m.disco = !m.disco
+		if m.disco {
+			m.discoTh = theme.Random(max(1, len(m.ps)), nil)
+		}
 	}
-	m.disco, m.discoBall = !m.disco, ball
-	m.discoGen++
-	if !m.disco {
-		m.discoBall = false
+	switch on := m.disco || m.ball; {
+	case !on:
+		m.discoGen++ // stop the beat
 		return nil
+	case !wasOn:
+		m.discoGen++
+		m.discoBeat++
+		return tea.Batch(discoTick(m.discoGen), m.ensureTick())
 	}
-	m.discoTh = theme.Random(max(1, len(m.ps)), nil)
-	m.discoBeat++
-	m.discoAt = m.o.Now()
-	return tea.Batch(discoTick(m.discoGen), m.ensureTick())
+	return m.ensureTick()
 }
 
 // ballPane is the pane the disco ball hangs in: always the first line pane
 // in the file (every other pane type is skipped), so it never moves with
 // the selection; -1 when the ball is off or there is no line pane.
 func (m *Model) ballPane() int {
-	if !m.disco || !m.discoBall {
+	if !m.ball {
 		return -1
 	}
 	for i, p := range m.ps {
@@ -464,10 +473,12 @@ func (m *Model) ballPane() int {
 }
 
 func (m *Model) onDisco(msg discoMsg) tea.Cmd {
-	if !m.disco || msg.gen != m.discoGen {
+	if !(m.disco || m.ball) || msg.gen != m.discoGen {
 		return nil
 	}
-	m.discoTh = theme.Random(max(1, len(m.ps)), nil)
+	if m.disco {
+		m.discoTh = theme.Random(max(1, len(m.ps)), nil)
+	}
 	m.discoBeat++
 	return discoTick(m.discoGen)
 }
@@ -478,7 +489,7 @@ const flashFor = 1500 * time.Millisecond
 
 func (m *Model) animating() bool {
 	now := m.o.Now()
-	if m.disco && m.discoBall {
+	if m.ball {
 		return true // the disco ball spins
 	}
 	if (m.help.open && m.help.t < 1) || (!m.help.open && m.help.t > 0) {

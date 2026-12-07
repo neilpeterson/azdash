@@ -567,36 +567,52 @@ func TestChatAppliesAgentChange(t *testing.T) {
 	}
 }
 
-// TestDiscoBall: b is disco plus the ball; d stays plain disco; the other
-// key switches mode without stopping disco; b is not in the ? fly-out.
+// TestDiscoBall: b (the ball) and d (disco) are independent: each key
+// toggles only its own mode, both can run at once, C turns both off, and b
+// is not in the ? fly-out.
 func TestDiscoBall(t *testing.T) {
 	m := newModel(t, 140, 44, 10)
-	key(m, "d")
-	if !m.disco || m.ballPane() != -1 {
-		t.Fatal("d is plain disco, no ball")
-	}
-	gen := m.discoGen
+	before := m.themeFor(0)
 	key(m, "b")
-	if !m.disco || m.ballPane() < 0 || m.discoGen != gen || !m.animating() {
-		t.Fatalf("b during d adds the ball without restarting disco: disco %v ball %d", m.disco, m.ballPane())
+	if m.disco || m.ballPane() < 0 || !m.animating() {
+		t.Fatalf("b alone shows the ball without disco: disco %v ball %d", m.disco, m.ballPane())
 	}
 	beat := m.discoBeat
 	m.Update(discoMsg{gen: m.discoGen})
-	if m.discoBeat != beat+1 || !strings.Contains(plain(m), "DISCO") {
-		t.Error("ball mode keeps disco's theme rerolls and badge")
+	if m.discoBeat != beat+1 {
+		t.Error("the ball's beat should keep ticking")
 	}
+	if m.themeFor(0) != before || strings.Contains(plain(m), "DISCO") {
+		t.Error("b alone must not reroll themes or show the DISCO badge")
+	}
+	gen := m.discoGen
 	key(m, "d")
+	if !m.disco || m.ballPane() < 0 || m.discoGen != gen {
+		t.Fatalf("d during b adds disco and keeps the ball: disco %v ball %d", m.disco, m.ballPane())
+	}
+	if !strings.Contains(plain(m), "DISCO") {
+		t.Error("disco badge with both on")
+	}
+	key(m, "b")
 	if !m.disco || m.ballPane() != -1 {
-		t.Error("d during b drops the ball, keeps disco")
+		t.Error("b again drops the ball and keeps disco")
+	}
+	m.Update(discoMsg{gen: m.discoGen})
+	if !m.disco {
+		t.Error("disco keeps ticking without the ball")
+	}
+	key(m, "b")
+	key(m, "d")
+	if m.disco || m.ballPane() < 0 {
+		t.Error("d again turns disco off and keeps the ball")
 	}
 	key(m, "d")
-	if m.disco {
-		t.Error("d again turns disco off")
+	key(m, "C")
+	if m.disco || m.ball {
+		t.Error("C turns both off")
 	}
-	key(m, "b")
-	key(m, "b")
-	if m.disco || m.discoBall {
-		t.Error("b again turns ball mode off")
+	if cmd := m.onDisco(discoMsg{gen: m.discoGen}); cmd != nil {
+		t.Error("the beat stops when both are off")
 	}
 	for _, s := range helpSections {
 		for _, k := range s.keys {
@@ -749,7 +765,7 @@ func TestDiscoBallLinePane(t *testing.T) {
 		return strings.Count(plain(m), "✦") + strings.Count(plain(m), "+") + strings.Count(plain(m), "·")
 	}
 	lit := sparkles()
-	key(m, "d") // plain disco: no ball, no light
+	key(m, "b") // ball off: no light
 	if dark := sparkles(); lit <= dark {
 		t.Errorf("with no line pane the light should still show: %d sparkles lit, %d without", lit, dark)
 	}
