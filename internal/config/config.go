@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -95,11 +96,86 @@ type Fields struct {
 	Overrides []FieldOverride `yaml:"overrides,omitempty" json:"overrides,omitempty"`
 }
 
-// FieldConfig is how a field reads.
+// FieldConfig is how a field reads. Unset keys are empty or nil: a nil
+// Decimals is automatic, and Decimals 0 is a real value.
 type FieldConfig struct {
 	Unit    string `yaml:"unit,omitempty" json:"unit,omitempty"`
 	Display string `yaml:"display,omitempty" json:"display,omitempty"`
 	Mapping string `yaml:"mapping,omitempty" json:"mapping,omitempty"`
+	// Decimals is how many decimals values show (0–6); nil = automatic.
+	Decimals *int `yaml:"decimals,omitempty" json:"decimals,omitempty"`
+	// Min and Max fix a scale (a meter, a bar, a heatmap's colors); nil =
+	// automatic.
+	Min *float64 `yaml:"min,omitempty" json:"min,omitempty"`
+	Max *float64 `yaml:"max,omitempty" json:"max,omitempty"`
+	// Thresholds give values a level: ok, warn or critical.
+	Thresholds *Thresholds `yaml:"thresholds,omitempty" json:"thresholds,omitempty"`
+}
+
+// Thresholds are the values where a field turns warn and critical. Good is
+// "low" (the default: higher is worse) or "high" (lower is worse).
+type Thresholds struct {
+	Good     string   `yaml:"good,omitempty" json:"good,omitempty"`
+	Warn     *float64 `yaml:"warn,omitempty" json:"warn,omitempty"`
+	Critical *float64 `yaml:"critical,omitempty" json:"critical,omitempty"`
+}
+
+// GoodHigh reports whether lower values are worse (good: high).
+func (t Thresholds) GoodHigh() bool { return t.Good == "high" }
+
+// clone deep-copies the pointer keys.
+func (c FieldConfig) clone() FieldConfig {
+	if c.Decimals != nil {
+		d := *c.Decimals
+		c.Decimals = &d
+	}
+	if c.Min != nil {
+		v := *c.Min
+		c.Min = &v
+	}
+	if c.Max != nil {
+		v := *c.Max
+		c.Max = &v
+	}
+	if c.Thresholds != nil {
+		t := *c.Thresholds
+		if t.Warn != nil {
+			v := *t.Warn
+			t.Warn = &v
+		}
+		if t.Critical != nil {
+			v := *t.Critical
+			t.Critical = &v
+		}
+		c.Thresholds = &t
+	}
+	return c
+}
+
+// over is c with o's set keys on top; thresholds are replaced whole.
+func (c FieldConfig) over(o FieldConfig) FieldConfig {
+	if o.Unit != "" {
+		c.Unit = o.Unit
+	}
+	if o.Display != "" {
+		c.Display = o.Display
+	}
+	if o.Mapping != "" {
+		c.Mapping = o.Mapping
+	}
+	if o.Decimals != nil {
+		c.Decimals = o.Decimals
+	}
+	if o.Min != nil {
+		c.Min = o.Min
+	}
+	if o.Max != nil {
+		c.Max = o.Max
+	}
+	if o.Thresholds != nil {
+		c.Thresholds = o.Thresholds
+	}
+	return c
 }
 
 // FieldOverride applies to the field called Match.
@@ -108,46 +184,45 @@ type FieldOverride struct {
 	FieldConfig `yaml:",inline"`
 }
 
-// For is the settings for the field called name: the defaults, with a
-// matching override's keys on top.
+// For is the settings for the field called name: the defaults, with each
+// matching override's keys on top, one by one, except thresholds, which an
+// override replaces whole.
 func (f *Fields) For(name string) FieldConfig {
 	if f == nil {
 		return FieldConfig{}
 	}
 	c := f.Defaults
 	for _, o := range f.Overrides {
-		if o.Match != name {
-			continue
-		}
-		if o.Unit != "" {
-			c.Unit = o.Unit
-		}
-		if o.Display != "" {
-			c.Display = o.Display
-		}
-		if o.Mapping != "" {
-			c.Mapping = o.Mapping
+		if o.Match == name {
+			c = c.over(o.FieldConfig)
 		}
 	}
-	return c
+	return c.clone()
 }
 
 // Allowed values.
 var (
 	Ranges = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
-	Units  = []string{"count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"}
+	Units  = []string{"count", "ms", "seconds", "percent", "ratio", "bytes", "bytes/s", "count/s"}
 	Styles = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
 	// Displays are a field's display settings; auto infers from the data.
 	Displays = []string{"auto", "text", "number", "time", "status", "meter"}
 	// Mappings are the built-in value mappings.
 	Mappings = []string{"http-status"}
+	// Goods are thresholds' good directions; low is the default.
+	Goods = []string{"low", "high"}
 	// Themes is set by the theme package's names at init (see SetThemes) so
 	// config doesn't import rendering.
 	Themes = []string{"ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"}
 )
 
-// MinHeight is the smallest fixed pane height, in rows.
+// MinHeight is the smallest fixed pane height, in rows, for line and table
+// panes; validation asks the catalog for each widget's own (Catalog.MinHeight)
+// and uses this only without one.
 const MinHeight = 16
+
+// MaxDecimals is the most decimals a field may show.
+const MaxDecimals = 6
 
 // ---------- the catalog ----------
 
@@ -164,6 +239,8 @@ type Catalog interface {
 	CheckConnection(c Connection) error
 	// CheckQuery checks a query for the type of connection it runs on.
 	CheckQuery(connType string, q Query) error
+	// MinHeight is the fewest rows a pane type draws in (0 = unknown).
+	MinHeight(paneType string) int
 }
 
 var catalog Catalog
@@ -294,8 +371,13 @@ func (p Pane) Clone() Pane {
 		c.Options = deepCopy(p.Options).(map[string]any)
 	}
 	if p.Fields != nil {
-		f := *p.Fields
-		f.Overrides = append([]FieldOverride(nil), p.Fields.Overrides...)
+		f := Fields{Defaults: p.Fields.Defaults.clone()}
+		if p.Fields.Overrides != nil {
+			f.Overrides = make([]FieldOverride, len(p.Fields.Overrides))
+			for i, o := range p.Fields.Overrides {
+				f.Overrides[i] = FieldOverride{Match: o.Match, FieldConfig: o.FieldConfig.clone()}
+			}
+		}
 		c.Fields = &f
 	}
 	if p.OldMetric != nil {
@@ -372,9 +454,6 @@ func Validate(d *Dashboard) []error {
 		if p.Width != "" && p.Width != "full" {
 			pe("width %q: leave it out or use full", p.Width)
 		}
-		if p.Height != 0 && p.Height < MinHeight {
-			pe("height %d: use at least %d rows, or leave it out", p.Height, MinHeight)
-		}
 		if p.Style != "" && !oneOf(p.Style, Styles) {
 			pe("style %q: use one of %s", p.Style, strings.Join(Styles, ", "))
 		}
@@ -393,6 +472,19 @@ func Validate(d *Dashboard) []error {
 		case catalog != nil && !oneOf(p.Type, catalog.PaneTypes()):
 			typeOK = false
 			pe("type %q: use one of %s", p.Type, strings.Join(catalog.PaneTypes(), ", "))
+		}
+		if p.Height != 0 {
+			minH := MinHeight
+			if typeOK && catalog != nil && catalog.MinHeight(p.Type) > 0 {
+				minH = catalog.MinHeight(p.Type)
+			}
+			switch {
+			case p.Height >= minH:
+			case typeOK && p.Type != "":
+				pe("height %d: a %s pane needs at least %d rows; use %d or more, or leave it out", p.Height, p.Type, minH, minH)
+			default:
+				pe("height %d: use at least %d rows, or leave it out", p.Height, minH)
+			}
 		}
 		if p.Query != nil && len(p.Queries) > 0 {
 			pe("use query or queries, not both")
@@ -431,6 +523,25 @@ func Validate(d *Dashboard) []error {
 				if c.Mapping != "" && !oneOf(c.Mapping, Mappings) {
 					pe("%s.mapping %q: use one of %s", at, c.Mapping, strings.Join(Mappings, ", "))
 				}
+				if c.Decimals != nil && (*c.Decimals < 0 || *c.Decimals > MaxDecimals) {
+					pe("%s.decimals %d: use 0 to %d", at, *c.Decimals, MaxDecimals)
+				}
+				if c.Min != nil && c.Max != nil && *c.Min >= *c.Max {
+					pe("%s: min (%s) must be less than max (%s)", at, num(*c.Min), num(*c.Max))
+				}
+				if t := c.Thresholds; t != nil {
+					at := at + ".thresholds"
+					switch {
+					case t.Good != "" && !oneOf(t.Good, Goods):
+						pe("%s.good %q: use one of %s", at, t.Good, strings.Join(Goods, ", "))
+					case t.Warn == nil && t.Critical == nil:
+						pe("%s: set warn, critical or both", at)
+					case t.Warn != nil && t.Critical != nil && !t.GoodHigh() && *t.Warn >= *t.Critical:
+						pe("%s: with good: low, warn (%s) must be less than critical (%s)", at, num(*t.Warn), num(*t.Critical))
+					case t.Warn != nil && t.Critical != nil && t.GoodHigh() && *t.Warn <= *t.Critical:
+						pe("%s: with good: high, warn (%s) must be greater than critical (%s)", at, num(*t.Warn), num(*t.Critical))
+					}
+				}
 			}
 			checkField("fields.defaults", f.Defaults)
 			for j, o := range f.Overrides {
@@ -439,11 +550,18 @@ func Validate(d *Dashboard) []error {
 					pe("%s.match is required (a field name)", at)
 				}
 				checkField(at, o.FieldConfig)
+				// min and max may come one from defaults, one from the override
+				if m := f.Defaults.over(o.FieldConfig); (o.Min == nil) != (o.Max == nil) && m.Min != nil && m.Max != nil && *m.Min >= *m.Max {
+					pe("%s: min (%s) must be less than max (%s), with fields.defaults", at, num(*m.Min), num(*m.Max))
+				}
 			}
 		}
 	}
 	return errs
 }
+
+// num formats a number for an error message (5, 0.25, 1e+06).
+func num(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
 // placeholderRE matches a <placeholder> such as <subscription-id>: a name
 // in angle brackets, so KQL comparisons (a < b and c > d) don't count.

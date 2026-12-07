@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,6 +61,7 @@ const (
 	UnitSeconds     = "seconds"
 	UnitMs          = "ms"
 	UnitPercent     = "percent"
+	UnitRatio       = "ratio" // 0–1, shown as a percent
 	UnitBytesPerSec = "bytes/s"
 	UnitCountPerSec = "count/s"
 )
@@ -74,6 +76,8 @@ func NormalizeUnit(u string) string {
 		return UnitSeconds
 	case "percent", "%", "percentage":
 		return UnitPercent
+	case "ratio":
+		return UnitRatio
 	case "bytes", "byte", "b":
 		return UnitBytes
 	case "bytespersecond", "bytes/s", "b/s":
@@ -100,6 +104,8 @@ func Value(v float64, unit string) string {
 		return trimZero(fmt.Sprintf("%.1f", v)) + " s"
 	case UnitPercent:
 		return trimZero(fmt.Sprintf("%.1f", v)) + "%"
+	case UnitRatio:
+		return Value(v*100, UnitPercent)
 	case UnitBytes:
 		return Bytes(v)
 	case UnitBytesPerSec:
@@ -108,6 +114,65 @@ func Value(v float64, unit string) string {
 		return Num(v) + "/s"
 	}
 	return Num(v)
+}
+
+// ValueDecimals is Value with a fixed number of decimals (decimals < 0 is
+// Value's automatic rules). The unit picks the scale as Value does (ms
+// become s at 1000, bytes step by 1024, counts by k, M, B); decimals then
+// sets the digits after the point, zeros kept: 99.50%, 1.20 s, 3 MB.
+func ValueDecimals(v float64, unit string, decimals int) string {
+	if decimals < 0 {
+		return Value(v, unit)
+	}
+	f := func(x float64) string { return strconv.FormatFloat(x, 'f', decimals, 64) }
+	switch unit {
+	case UnitMs:
+		if math.Abs(v) >= 1000 {
+			return f(v/1000) + " s"
+		}
+		return f(v) + " ms"
+	case UnitSeconds:
+		if math.Abs(v) < 1 && v != 0 {
+			return f(v*1000) + " ms"
+		}
+		return f(v) + " s"
+	case UnitPercent:
+		return f(v) + "%"
+	case UnitRatio:
+		return f(v*100) + "%"
+	case UnitBytes:
+		return bytesDecimals(v, f)
+	case UnitBytesPerSec:
+		return bytesDecimals(v, f) + "/s"
+	case UnitCountPerSec:
+		return numDecimals(v, f) + "/s"
+	}
+	return numDecimals(v, f)
+}
+
+// numDecimals is Num's compact scale with f's digits: 1.2346M, 7.8k, 12.00.
+func numDecimals(v float64, f func(float64) string) string {
+	a := math.Abs(v)
+	switch {
+	case a >= 1e9:
+		return f(v/1e9) + "B"
+	case a >= 1e6:
+		return f(v/1e6) + "M"
+	case a >= 1e3:
+		return f(v/1e3) + "k"
+	}
+	return f(v)
+}
+
+// bytesDecimals is Bytes with f's digits.
+func bytesDecimals(v float64, f func(float64) string) string {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	i := 0
+	for math.Abs(v) >= 1024 && i < len(units)-1 {
+		v /= 1024
+		i++
+	}
+	return f(v) + " " + units[i]
 }
 
 // AxisValue is Value for axis labels (shorter: no space before the unit).

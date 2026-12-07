@@ -38,6 +38,9 @@
             },
             "then": {
               "properties": {
+                "height": {
+                  "minimum": 16
+                },
                 "options": {
                   "additionalProperties": false,
                   "properties": {},
@@ -56,6 +59,9 @@
             },
             "then": {
               "properties": {
+                "height": {
+                  "minimum": 16
+                },
                 "options": {
                   "additionalProperties": false,
                   "properties": {},
@@ -72,6 +78,12 @@
               "defaults": {
                 "additionalProperties": false,
                 "properties": {
+                  "decimals": {
+                    "description": "Decimals to show; automatic when omitted.",
+                    "maximum": 6,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "display": {
                     "enum": [
                       "auto",
@@ -87,12 +99,53 @@
                       "http-status"
                     ]
                   },
+                  "max": {
+                    "description": "Fixes the high end of a scale; automatic when omitted.",
+                    "type": "number"
+                  },
+                  "min": {
+                    "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max.",
+                    "type": "number"
+                  },
+                  "thresholds": {
+                    "additionalProperties": false,
+                    "anyOf": [
+                      {
+                        "required": [
+                          "warn"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "critical"
+                        ]
+                      }
+                    ],
+                    "description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
+                    "properties": {
+                      "critical": {
+                        "type": "number"
+                      },
+                      "good": {
+                        "description": "low (the default: higher is worse) or high (lower is worse).",
+                        "enum": [
+                          "low",
+                          "high"
+                        ]
+                      },
+                      "warn": {
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "unit": {
                     "enum": [
                       "count",
                       "ms",
                       "seconds",
                       "percent",
+                      "ratio",
                       "bytes",
                       "bytes/s",
                       "count/s"
@@ -105,6 +158,12 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "decimals": {
+                      "description": "Decimals to show; automatic when omitted.",
+                      "maximum": 6,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "display": {
                       "enum": [
                         "auto",
@@ -125,12 +184,53 @@
                       "minLength": 1,
                       "type": "string"
                     },
+                    "max": {
+                      "description": "Fixes the high end of a scale; automatic when omitted.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max.",
+                      "type": "number"
+                    },
+                    "thresholds": {
+                      "additionalProperties": false,
+                      "anyOf": [
+                        {
+                          "required": [
+                            "warn"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "critical"
+                          ]
+                        }
+                      ],
+                      "description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
+                      "properties": {
+                        "critical": {
+                          "type": "number"
+                        },
+                        "good": {
+                          "description": "low (the default: higher is worse) or high (lower is worse).",
+                          "enum": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "warn": {
+                          "type": "number"
+                        }
+                      },
+                      "type": "object"
+                    },
                     "unit": {
                       "enum": [
                         "count",
                         "ms",
                         "seconds",
                         "percent",
+                        "ratio",
                         "bytes",
                         "bytes/s",
                         "count/s"
@@ -148,7 +248,7 @@
             "type": "object"
           },
           "height": {
-            "description": "Fixed height in rows; omit to share the screen.",
+            "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen.",
             "minimum": 16,
             "type": "integer"
           },

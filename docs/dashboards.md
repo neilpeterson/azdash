@@ -83,7 +83,7 @@ Unknown keys are errors, here and everywhere in the file.
 | `fields` | Field settings (see [Field settings](#field-settings)). |
 | `options` | The widget's own settings. `line` and `table` have none yet, so leave it out. |
 | `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
-| `height` | A fixed height in rows (at least 16). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -158,9 +158,18 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 
 | Key | Values |
 |---|---|
-| `unit` | `count`, `ms`, `seconds`, `percent`, `bytes`, `bytes/s` or `count/s`. Overrides the unit the connection reports. |
+| `unit` | `count`, `ms`, `seconds`, `percent`, `ratio` (a 0–1 value shown as a percent: `0.995` reads `99.5%`), `bytes`, `bytes/s` or `count/s`. Overrides the unit the connection reports. |
 | `display` | `auto` (the default: guess from type and name), `text`, `number`, `time`, `status` or `meter` (a value plus a gradient meter). |
 | `mapping` | `http-status`: read values as HTTP status codes or classes and color them by class. |
+| `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
+| `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
+| `thresholds` | `{ good, warn, critical }`: levels that color values in the theme's warning and critical colors. See below. |
+
+**Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Colors come from the theme; the file never names them.
+
+An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
+
+Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key, and a line chart reads `unit: ratio`; `decimals`, `min`, `max` and `thresholds` take effect in them as table formatting and line threshold lines land.
 
 With no `fields:` key, panes look the way the guesses above make them. Use `fields:` when a guess is wrong:
 
@@ -190,6 +199,45 @@ panes:
       kql: |
         AzureDiagnostics
         | project TimeGenerated, code = backendResponseCode_d, elapsed = BackendTime_d, DurationMs
+```
+
+Formats and thresholds:
+
+```yaml
+name: slo
+panes:
+  - title: latency
+    type: line
+    fields:
+      defaults:
+        unit: ms
+        decimals: 1
+        thresholds: { warn: 500, critical: 1000 }
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Duration
+      aggregation: avg
+
+  - title: availability by api
+    type: table
+    fields:
+      defaults: { decimals: 0 }
+      overrides:
+        - match: availability
+          unit: ratio
+          decimals: 2
+          display: meter
+          min: 0.9
+          max: 1
+          thresholds: { good: high, warn: 0.999, critical: 0.99 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize requests = count(), availability = countif(ResponseCode < 500) * 1.0 / count() by ApiId
+        | sort by availability asc
 ```
 
 On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.

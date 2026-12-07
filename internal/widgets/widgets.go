@@ -48,6 +48,19 @@ type Kind struct {
 	// Accepts says why frames can't be shown by this kind (nil = they can).
 	Accepts func(fs []frame.Frame) error
 	New     func(spec config.Pane) (Widget, error)
+
+	// MinHeight is the fewest rows the widget draws in, borders included;
+	// a pane's height: must be at least this.
+	MinHeight int
+	// MinWidth is the fewest columns, borders included; layout widens a
+	// pane's fraction until it fits.
+	MinWidth int
+	// Data says whether the widget reads a query. One that doesn't (text)
+	// never fetches, and a pane of it with a query is an error.
+	Data bool
+	// Fit, when set, is the height the widget's content needs at a width
+	// (borders included).
+	Fit func(spec config.Pane, width int) int
 }
 
 // Chart is implemented by widgets with a time axis: the app uses it for the
