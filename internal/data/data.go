@@ -104,6 +104,9 @@ type Series struct {
 	Dims    map[string][]float64
 	Unit    string // as Azure reports it
 	Fetched time.Time
+	// ByValue: a split whose values aren't status classes, keyed by the
+	// dimension's own values ("" becomes "none"); false keys by status class.
+	ByValue bool `json:",omitempty"`
 }
 
 func (s Series) fetchedAt() time.Time { return s.Fetched }
@@ -125,7 +128,7 @@ func (s Series) Slice(start, end time.Time) Series {
 	i0 := max(0, min(n-1, int(math.Floor(float64(start.Sub(s.Start))/float64(s.Grain)))))
 	i1 := max(i0+1, min(n-1, int(math.Ceil(float64(end.Sub(s.Start))/float64(s.Grain)))))
 	i1 = min(i1, n-1)
-	out := Series{Start: s.Start.Add(time.Duration(i0) * s.Grain), Grain: s.Grain, Unit: s.Unit, Dims: map[string][]float64{}}
+	out := Series{Start: s.Start.Add(time.Duration(i0) * s.Grain), Grain: s.Grain, Unit: s.Unit, Dims: map[string][]float64{}, ByValue: s.ByValue}
 	for k, v := range s.Dims {
 		out.Dims[k] = append([]float64(nil), v[i0:i1+1]...)
 	}
@@ -181,6 +184,17 @@ func StatusKey(v string) string {
 	return "other"
 }
 
+// statusLike reports whether a split value reads as a status class (2xx,
+// 4XX, 0xx) or carries no value; a split is a status split only when every
+// value does.
+func statusLike(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" || v == "none" {
+		return true
+	}
+	return len(v) == 3 && v[0] >= '0' && v[0] <= '9' && v[1:] == "xx"
+}
+
 func (m *MetricSource) Fetch(ctx context.Context, w Window) (Result, error) {
 	resp, err := m.API.List(ctx, m.Spec.Resource, azure.MetricQuery{
 		Name: m.Spec.Name, Aggregation: config.AzureAggregation(m.Spec.Agg()), Split: m.Spec.Split,
@@ -198,9 +212,22 @@ func bucket(resp azure.MetricResponse, w Window, split bool) Series {
 	size := max(1, int(math.Ceil(float64(w.End.Sub(w.Start))/float64(w.Grain))))
 	s := Series{Start: w.Start, Grain: w.Grain, Unit: resp.Unit, Dims: map[string][]float64{}, Fetched: time.Now()}
 	last := -1
+	if split {
+		for _, ts := range resp.Series {
+			if !statusLike(ts.Dim) {
+				s.ByValue = true
+				break
+			}
+		}
+	}
 	for _, ts := range resp.Series {
 		key := "total"
-		if split {
+		switch {
+		case split && s.ByValue && strings.TrimSpace(ts.Dim) == "":
+			key = "none"
+		case split && s.ByValue:
+			key = ts.Dim
+		case split:
 			key = StatusKey(ts.Dim)
 		}
 		vals := s.Dims[key]

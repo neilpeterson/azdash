@@ -103,6 +103,9 @@ func (p *Pane) lines(s data.Series, t theme.Theme) []chart.Line {
 		}
 		return []chart.Line{{Key: "total", Label: p.spec.Metric.Name, Vals: v, G: t.G, Fill: true}}
 	}
+	if s.ByValue {
+		return valueLines(s, t)
+	}
 	col := map[string]render.Gradient{
 		"2xx": t.G, "3xx": render.Flat(render.C3xx), "1xx": render.Flat(render.Other),
 		"other": render.Flat(render.Other), "4xx": render.Flat(t.C4), "5xx": render.Flat(t.C5),
@@ -120,6 +123,71 @@ func (p *Pane) lines(s data.Series, t theme.Theme) []chart.Line {
 	// The first line fills: if there is no 2xx, the back-most line does.
 	if len(out) > 0 && out[0].Key != "2xx" {
 		out[0].Fill = true
+	}
+	return out
+}
+
+// MaxValues is how many values of a non-status split get their own line;
+// the rest are summed into one "other" line.
+const MaxValues = 5
+
+// OtherKey is the line for the values past MaxValues.
+const OtherKey = "\x00other"
+
+// valueLines draws a split by a dimension's own values: the largest (by
+// total) at the back and filled with the pane's gradient, the rest spread
+// along the gradient from its top color down, and any values past
+// MaxValues summed into a muted "other" line.
+func valueLines(s data.Series, t theme.Theme) []chart.Line {
+	type kv struct {
+		k   string
+		v   []float64
+		sum float64
+	}
+	var all []kv
+	for k, v := range s.Dims {
+		all = append(all, kv{k, v, chart.Sum(v)})
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].sum != all[j].sum {
+			return all[i].sum > all[j].sum
+		}
+		return all[i].k < all[j].k
+	})
+	var rest []float64
+	if len(all) > MaxValues {
+		for _, e := range all[MaxValues:] {
+			if rest == nil {
+				rest = make([]float64, len(e.v))
+			}
+			for i, x := range e.v {
+				if i < len(rest) {
+					rest[i] += x
+				}
+			}
+		}
+		all = all[:MaxValues]
+	}
+	var out []chart.Line
+	for i, e := range all {
+		g := t.G
+		if i > 0 {
+			// from the gradient's top down to a third of the way up, so the
+			// next-largest series is furthest from the filled one's base color
+			f := 1.0
+			if len(all) > 2 {
+				f = 1 - float64(i-1)/float64(len(all)-2)*0.65
+			}
+			g = render.Flat(t.G.At(f))
+		}
+		label := e.k
+		if label == "none" {
+			label = "None"
+		}
+		out = append(out, chart.Line{Key: e.k, Label: label, Vals: e.v, G: g, Fill: i == 0})
+	}
+	if rest != nil {
+		out = append(out, chart.Line{Key: OtherKey, Label: "other", Vals: rest, G: render.Flat(render.Lerp(t.G.At(0.5), render.Dim, 0.6))})
 	}
 	return out
 }
@@ -202,7 +270,9 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	}
 	rank := map[string]int{"total": 0, "2xx": 0, "4xx": 1, "5xx": 2, "3xx": 3, "other": 4, "1xx": 5}
 	legend := append([]chart.Line(nil), lines...)
-	sort.SliceStable(legend, func(i, j int) bool { return rank[legend[i].Key] < rank[legend[j].Key] })
+	if !s.ByValue { // value splits are already largest first
+		sort.SliceStable(legend, func(i, j int) bool { return rank[legend[i].Key] < rank[legend[j].Key] })
+	}
 	var entries []chart.LegendEntry
 	for _, l := range legend {
 		v := render.Value(chart.Sum(l.Vals), unit)

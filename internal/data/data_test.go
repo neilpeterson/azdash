@@ -124,3 +124,34 @@ func TestTableCacheRoundTrip(t *testing.T) {
 }
 
 func pt(t time.Time, v float64) azure.Point { return azure.Point{Time: t, Value: v} }
+
+// TestValueSplit: a split whose values aren't status classes keeps one
+// series per value; "" becomes "none"; Slice keeps the mode.
+func TestValueSplit(t *testing.T) {
+	now := time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC)
+	w := PresetWindow("1h", now)
+	f := &azure.FakeMetrics{Resp: azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{
+		{Dim: "Pass", Points: []azure.Point{pt(w.Start, 5)}},
+		{Dim: "Fail", Points: []azure.Point{pt(w.Start, 2)}},
+		{Dim: "", Points: []azure.Point{pt(w.Start.Add(time.Minute), 1)}},
+	}}}
+	src := &MetricSource{Spec: config.MetricSpec{Resource: "/subscriptions/s/resourceGroups/g/providers/P/x/y", Name: "availabilityResults/availabilityPercentage", Split: "availabilityResult/name"}, API: f}
+	r, _ := src.Fetch(nil, w)
+	s := r.(Series)
+	if !s.ByValue || s.Dims["Pass"][0] != 5 || s.Dims["Fail"][0] != 2 || s.Dims["none"][1] != 1 || len(s.Dims) != 3 {
+		t.Fatalf("%+v", s)
+	}
+	if !s.Slice(w.Start, w.Start.Add(time.Minute)).ByValue {
+		t.Error("Slice keeps ByValue")
+	}
+	for _, v := range []string{"2xx", "4XX", "0xx", "", "None"} {
+		if !statusLike(v) {
+			t.Errorf("%q is status-like", v)
+		}
+	}
+	for _, v := range []string{"200", "Pass", "eastus", "2xxx"} {
+		if statusLike(v) {
+			t.Errorf("%q is a value", v)
+		}
+	}
+}
