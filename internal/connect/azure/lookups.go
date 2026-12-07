@@ -15,6 +15,7 @@ import (
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 )
 
 // lookups is what the lookups read through. Every call goes through the
@@ -225,8 +226,9 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 		},
 		{
 			Name: "test_query",
-			Description: fmt.Sprintf("Run a KQL query against a resource's logs or a workspace (exactly one of resource or workspace) to check it before adding a table pane (at most %d rows are read). "+
-				"Returns the columns and how many rows came back%s. Errors come back with Log Analytics' message.", testQueryCap, sampleNote(a.SendData)),
+			Description: fmt.Sprintf("Run a KQL query against a resource's logs or a workspace (exactly one of resource or workspace) to check it before adding a table or line pane (at most %d rows are read; %d for a query that uses _grain). "+
+				"_grain is defined as the range's grain, as for a pane. Returns the columns and how many rows came back%s; for a query that uses _grain, also whether it fits a line chart (time, values, split, points and series) or why not. "+
+				"Errors come back with Log Analytics' message.", testQueryCap, GrainRowCap, sampleNote(a.SendData)),
 			Schema: schema(targetSchema+`,"kql":{"type":"string"},"range":{"enum":`+rangeEnum()+`}`, "kql"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
@@ -282,12 +284,15 @@ func (c *Connection) Validate(ctx context.Context, q connect.Query, w data.Windo
 	if err != nil {
 		return nil, err
 	}
-	kql := strings.TrimRight(strings.TrimSpace(v.KQL), ";") + fmt.Sprintf("\n| take %d", testQueryCap)
+	kql, limit := LogsKQL(v.KQL, w.Grain, testQueryCap)
 	r, err := c.runLogs(ctx, id, kql, w.Start, w.End)
 	if err != nil {
 		return nil, forModel(err)
 	}
-	out := map[string]any{"columns": columns(r.Cols), "rows": len(r.Rows), "capped": len(r.Rows) >= testQueryCap}
+	out := map[string]any{"columns": columns(r.Cols), "rows": len(r.Rows), "capped": len(r.Rows) >= limit}
+	if UsesGrain(v.KQL) {
+		out["line"] = lineShape(r, w)
+	}
 	if len(r.Rows) == 0 {
 		out["note"] = "no rows in this range: the query is valid, but the table may be empty or the filter too narrow"
 	}
@@ -359,4 +364,25 @@ func columns(cs []az.Column) []col {
 		out = append(out, col{c.Name, c.Type})
 	}
 	return out
+}
+
+// lineShape says whether a logs result that uses _grain fits a line chart:
+// its time, value and split columns, and how many points and series it
+// draws; or why it doesn't fit (the reason a line pane would show).
+func lineShape(r az.LogResponse, w data.Window) map[string]any {
+	f := logsFrame(r, time.Time{})
+	f.Meta.Grain = w.Grain
+	sh, err := frame.ShapeOf(f)
+	if err != nil {
+		return map[string]any{"fits": false, "reason": err.Error()}
+	}
+	p, _ := frame.Pivot(f, w.Start)
+	split := sh.Split
+	if split == nil {
+		split = []string{}
+	}
+	return map[string]any{
+		"fits": true, "grain": Timespan(w.Grain), "time": sh.Time, "values": sh.Values, "split": split,
+		"points": p.Len(), "series": len(p.Fields) - 1,
+	}
 }

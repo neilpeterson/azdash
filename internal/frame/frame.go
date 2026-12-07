@@ -56,6 +56,9 @@ type FieldConfig struct {
 	// max, count), when the source says: widgets total sums and counts over
 	// a range and show the last value of the others.
 	Aggregation string `json:"aggregation,omitempty"`
+	// Nested: the values are arrays or objects (a KQL dynamic column), shown
+	// as text; they can't be charted.
+	Nested bool `json:"nested,omitempty"`
 }
 
 // Len is the number of rows.
