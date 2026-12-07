@@ -8,12 +8,16 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
 Decided (#44): azdash is a general Azure Monitor dashboard for any resource type, architecture and support or SRE scenario, in the way native Azure dashboards are. Front Door plus APIM was the first dashboard, not the model: no pane, format or default may assume a resource type. HTTP status coloring is one formatting option among others. The work to get there is tracked in #44; each child issue is designed on its own.
 
+### Sign-in belongs to other tools
+
+Decided: azdash never handles credentials. It never asks for, stores, caches or logs a password, key, token or connection string, in the dashboard file, settings.yaml, the cache, the history or the audit log. Every connector signs in through a local tool the user already uses and that keeps its own credentials: Azure through the Azure CLI (`az login`, reused by the credential), the agent through the `copilot` CLI (`azdash login` runs `copilot login`; the token stays in the system credential store), and any future connector through its own CLI or the OS credential store. azdash only names *what* to read (resource IDs, workspace IDs, queries), never *how to sign in* to it. Reads that return secrets stay blocked by the read-only guard (component 16), so an agent edit can't fetch one either. When sign-in is missing or expired, azdash says which tool to run (`run az login`), and never offers to sign in itself.
+
 ### Widgets and data connections
 
 Decided (#44): azdash is built so new kinds of data and new kinds of panes are added without touching each other, in the way Grafana separates data sources from panels. The aim is to stay an Azure dashboard while keeping the option of a general terminal telemetry dashboard later: the same core with other connectors. The code shape is in [architecture.md](architecture.md) (Widgets and data connections).
 
 - **Frames are the one data shape.** Every connection returns frames and every widget reads frames. A frame is a set of equal-length columns (fields), each typed (time, number, string, bool), with optional labels and field settings. A time series is a frame with a time field and one numeric field per series, the split value carried in the field's labels; a table is a frame; a single value is a one-row frame. The cache, stale-while-revalidate, failed-refresh handling and the zoom preview work on frames, once, for every widget.
-- **Connectors and connections.** A connector is a kind of data source compiled into the binary; a connection is a named, configured instance of one. Connectors are read-only by contract: each declares its request policy, and the Azure connector uses the read-only guard (component 16). Secrets never live in a dashboard file: Azure uses `az login`; a future connector reads credentials from settings or the environment.
+- **Connectors and connections.** A connector is a kind of data source compiled into the binary; a connection is a named, configured instance of one. Connectors are read-only by contract: each declares its request policy, and the Azure connector uses the read-only guard (component 16). Connectors never take credentials (see Sign-in belongs to other tools): Azure uses `az login`; a future connector signs in through its own CLI or the OS credential store, never through settings, the environment or the dashboard file.
   - The **`azure`** connector (one connector with several query kinds, as Grafana's Azure Monitor data source has):
 
     | Query kind | Reads | Status |
@@ -351,7 +355,8 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
       - Throttled (429): back off using the `Retry-After` header and keep showing the last data with `refresh delayed`.
       - Network failure or timeout (45s per request): keep the last data and show `refresh failed`.
       - Query returns nothing because diagnostic logs aren't sent to Log Analytics: `no rows; is diagnostic logging on for <resource>?` (shown when a range has zero rows).
-    - Open: other credential types, tenant/subscription selection.
+    - Decided: credentials only ever come from the user's own tools (see Sign-in belongs to other tools); azdash adds no credential types of its own.
+    - Open: tenant/subscription selection.
 
 14. **Data loading & refresh**
     - Explored: concurrent fetch per pane, a 60s auto-refresh for live ranges, an in-memory cache per range, keeping old data and showing an error when a refresh fails, and trimming empty trailing buckets.
