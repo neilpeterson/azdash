@@ -156,6 +156,28 @@ panes:
         | summarize requests = count() by ApiId
 ```
 
+### `text`
+
+Markdown notes with no query: section headers, runbook and on-call notes, links. The pane fits its content (at most half the screen) and scrolls when selected if it overflows.
+
+- **Data**: none. A `text` pane has no `query:`; it never fetches or waits.
+- **Options**: `content` (required), Markdown: `#`, `##`, `###` headings, paragraphs, `**bold**`, `*italic*`, `` `code` ``, `-`/`*`/`1.` lists (one level of nesting), `>` quotes, `---` rules and links. Only `https:` links are clickable (cmd/ctrl-click in your terminal), and each shows its host, as in `edge runbook (wiki.example)`; other links stay as written. Anything else shows as written. `height:` may go down to 3.
+
+```yaml
+name: text-example
+panes:
+  - title: runbook
+    type: text
+    width: full
+    options:
+      content: |
+        ## When 5xx climbs
+        1. Check **requests by status** for the failing API.
+        2. Page the API team after 15 minutes.
+
+        Runbook: [edge runbook](https://wiki.example/runbooks/edge)
+```
+
 ## Commands
 
 | Command | What it does |
