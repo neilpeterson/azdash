@@ -169,6 +169,46 @@ func (k *fakeConnector) Open(name string, _ json.RawMessage, _ connect.Env) (con
 	return k.conns[name], nil
 }
 
+// TestTextPane: a text pane never fetches or shows a loading or
+// placeholder message; its row fits its content; its https link reaches
+// the screen as an OSC 8 hyperlink.
+func TestTextPane(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - title: notes
+    type: text
+    width: full
+    options:
+      content: |
+        # Section
+        See [runbook](https://wiki.example/rb).
+  - {title: a, type: line, width: full, query: {kind: metrics, resource: `+res+`, metric: M}}
+`)
+	f := conn(5)
+	m := New(Options{Dashboard: d, Connections: conns(f)})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	if out := plain(m); !strings.Contains(out, "Section") || strings.Count(out, "loading") != 1 {
+		t.Errorf("before data, only the line pane is loading:\n%s", out)
+	}
+	run(m, m.load())
+	if f.Count() != 1 {
+		t.Errorf("fetched %d queries, want 1 (the line's)", f.Count())
+	}
+	view := m.View()
+	out := m.canvas.Plain()
+	for _, bad := range []string{"loading", "fill in", "error"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("shows %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(view, "\x1b]8;;https://wiki.example/rb\x1b\\") || !strings.Contains(out, "runbook (wiki.example)") {
+		t.Error("the link isn't an OSC 8 hyperlink on screen")
+	}
+	if r := m.frame.tall[0]; r.H != 7 {
+		t.Errorf("text row height %d, want its content's 7", r.H)
+	}
+}
+
 // TestPreviousWindow: only widgets that compare (stat) fetch the previous
 // window, cached under its own key, and their delta shows once it lands.
 func TestPreviousWindow(t *testing.T) {

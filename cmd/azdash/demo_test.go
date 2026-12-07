@@ -27,7 +27,7 @@ var update = flag.Bool("update", false, "rewrite testdata/golden/demo.txt")
 var demoNow = time.Date(2026, 3, 10, 14, 7, 30, 0, time.UTC)
 
 // demoSize fits every demo pane on screen at once.
-const demoW, demoH = 160, 140
+const demoW, demoH = 160, 160
 
 // isolate points every azdash folder (state, cache, config) and the
 // working folder at an empty temp folder, and returns it.

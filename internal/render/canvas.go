@@ -52,6 +52,9 @@ type Cell struct {
 	Ch     rune
 	FG, BG RGB
 	Bold   bool
+	// Link is an https URL the cell links to (an OSC 8 hyperlink); set
+	// with Canvas.Link, cleared whenever the glyph is redrawn.
+	Link string
 }
 
 // Canvas is a grid of cells. Escapes can be injected before a cell (Kitty
@@ -66,7 +69,7 @@ type Canvas struct {
 func NewCanvas(w, h int) *Canvas {
 	c := &Canvas{W: w, H: h, Cells: make([]Cell, max(0, w*h))}
 	for i := range c.Cells {
-		c.Cells[i] = Cell{' ', Text, Bg, false}
+		c.Cells[i] = Cell{Ch: ' ', FG: Text, BG: Bg}
 	}
 	return c
 }
@@ -82,9 +85,39 @@ func (c *Canvas) At(x, y int) *Cell {
 // Set changes the glyph and foreground, keeping the background.
 func (c *Canvas) Set(x, y int, ch rune, fg RGB, bold bool) {
 	if p := c.At(x, y); p != nil {
-		p.Ch, p.FG, p.Bold = ch, fg, bold
+		p.Ch, p.FG, p.Bold, p.Link = ch, fg, bold, ""
 	}
 }
+
+// Link makes the w cells from (x, y) an OSC 8 hyperlink to url, after their
+// text is drawn. The caller vets url (internal/widgets/text allows only
+// https); escapes and control characters are refused here too.
+func (c *Canvas) Link(x, y, w int, url string) {
+	if !SafeLink(url) {
+		return
+	}
+	for i := 0; i < w; i++ {
+		if p := c.At(x+i, y); p != nil {
+			p.Link = url
+		}
+	}
+}
+
+// SafeLink reports whether url can go in an OSC 8 escape: an https URL of
+// printable ASCII with no spaces, so it can't end the escape early.
+func SafeLink(url string) bool {
+	if !strings.HasPrefix(url, "https://") || len(url) > 2048 {
+		return false
+	}
+	for i := 0; i < len(url); i++ {
+		if url[i] <= ' ' || url[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+const linkEnd = "\x1b]8;;\x1b\\"
 
 // Paint changes only the background.
 func (c *Canvas) Paint(x, y int, bg RGB) {
@@ -146,8 +179,18 @@ func (c *Canvas) String() string {
 	var cur Cell
 	first := true
 	for y := 0; y < c.H; y++ {
+		link := ""
 		for x := 0; x < c.W; x++ {
 			cl := c.Cells[y*c.W+x]
+			if cl.Link != link {
+				if link != "" {
+					b.WriteString(linkEnd)
+				}
+				if cl.Link != "" {
+					b.WriteString("\x1b]8;;" + cl.Link + "\x1b\\")
+				}
+				link = cl.Link
+			}
 			if first || cl.FG != cur.FG || cl.BG != cur.BG || cl.Bold != cur.Bold {
 				bold := 22
 				if cl.Bold {
@@ -161,6 +204,9 @@ func (c *Canvas) String() string {
 				b.WriteString(p)
 			}
 			b.WriteRune(cl.Ch)
+		}
+		if link != "" {
+			b.WriteString(linkEnd)
 		}
 		if y < c.H-1 {
 			b.WriteString("\x1b[0m\n")

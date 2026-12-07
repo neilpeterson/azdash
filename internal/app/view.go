@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/render"
@@ -58,6 +59,9 @@ func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
 		for _, i := range rows[ri].idx {
 			rows[ri].fixed = max(rows[ri].fixed, m.dash.Panes[i].Height)
 		}
+		if rows[ri].fixed == 0 {
+			rows[ri].fixed = m.fitted(rows[ri].idx, dw, vh)
+		}
 		if rows[ri].fixed > 0 {
 			sumFixed += rows[ri].fixed
 		} else {
@@ -95,6 +99,24 @@ func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
 	}
 	y -= rowGap
 	return rects, max(y, vh+rowGap*max(0, len(rows)-1))
+}
+
+// fitted is the height of a row whose panes all fit their content (text):
+// the most any of them needs at its width, at most half the pane area vh.
+// 0 when a pane in the row doesn't fit its content (the row shares the
+// screen).
+func (m *Model) fitted(idx []int, dw, vh int) int {
+	n := len(idx)
+	w := (dw - 2*edgeMargin - colGap*(n-1)) / n
+	h := 0
+	for _, i := range idx {
+		k, ok := catalog.Kind(m.dash.Panes[i].Type)
+		if !ok || k.Fit == nil {
+			return 0
+		}
+		h = max(h, k.Fit(m.dash.Panes[i], w))
+	}
+	return max(1, min(h, vh/2))
 }
 
 // View draws the frame.
