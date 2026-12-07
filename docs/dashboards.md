@@ -21,7 +21,7 @@ Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens i
 
 A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
 
-- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value) or `bar` (horizontal bars by category).
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value), `bar` (horizontal bars by category) or `pie` (shares, as a donut or pie).
 - **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: today, `azure`.
 - **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
 
@@ -77,13 +77,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line`, `table`, `stat`, `bar` or `text`. Required. |
+| `type` | The widget: `line`, `table`, `stat`, `bar`, `pie` or `text`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
+| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s, [Pie panes](#pie-panes) for `pie`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar` and `pie`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -215,7 +215,7 @@ panes:
 
 On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
 
-Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
+Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars and pies, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
 ### Line charts from KQL
 
 A `line` pane can chart a `logs` query that bins time by `_grain`:
@@ -537,6 +537,31 @@ panes:
       kql: |
         ApiManagementGatewayLogs
         | summarize p95 = percentile(TotalTime, 95) by ApiId
+```
+
+## Pie panes
+
+A `pie` pane shows shares of a whole: a donut with the total in its center, or a full pie, and a legend of each slice's swatch, label, value and percent, largest first. It reads the same data as a [bar pane](#bar-panes): a table whose first text column labels the slices and first number column sizes them, or time series, one slice per split value. A negative value shows `a pie can't show negative values`; a total of 0 shows `no data for this range`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `shape` | `donut` | `donut` (a ring with the total in the center) or `pie` (a full disc). |
+| `limit` | `5` | How many slices show, 2 to 8. The rest are added into one muted `other` slice. |
+
+Slices take the theme's categorical colors; categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. `thresholds` don't apply. A slice under 1% still gets a thin wedge (2°); the legend shows its percent to one significant digit, such as `0.4%`. The legend sits to the right of the circle, or below it in a tall narrow pane; under 40 columns it drops the labels. When the pane is too short for a circle (fewer than 6 rows), it shows a one-row stacked bar with the legend below. Hover a slice or a legend row to light it and see its exact value and share. In the `pixels` style the circle is a real anti-aliased image; in the text styles it is drawn with half-block pixels.
+
+```yaml
+name: pie-example
+panes:
+  - title: requests by status
+    type: pie
+    options: { shape: donut, limit: 4 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
 ```
 
 ## Connections

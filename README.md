@@ -156,6 +156,26 @@ panes:
         | summarize requests = count() by ApiId
 ```
 
+### `pie`
+
+Shares of a whole, as a donut with the total in its center (or a full pie), with a legend of values and percents beside it. Hover a slice or a legend row for its exact value and share.
+
+- **Data**: the same as `bar`: a table whose first text column labels the slices and first number column sizes them (a `logs` query with `summarize count() by StatusCodeCategory`), or time series, one slice per split value. Negative values can't be shown.
+- **Options**: `shape` (`donut`, the default; `pie`) and `limit` (default 5, 2–8; the rest are added into an `other` slice). Status classes (`2xx`, `5xx`) take their status colors.
+
+```yaml
+name: pie-example
+panes:
+  - title: requests by status
+    type: pie
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
+```
+
 ### `text`
 
 Markdown notes with no query: section headers, runbook and on-call notes, links. The pane fits its content (at most half the screen) and scrolls when selected if it overflows.
