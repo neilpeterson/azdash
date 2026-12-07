@@ -17,14 +17,16 @@ import (
 	"github.com/neilpeterson/azdash/internal/connect"
 	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
 	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/azdash/internal/widgets/bar"
 	"github.com/neilpeterson/azdash/internal/widgets/line"
+	"github.com/neilpeterson/azdash/internal/widgets/stat"
 	"github.com/neilpeterson/azdash/internal/widgets/table"
 )
 
 // Kinds are the kinds of widget, in the order the agent and errors list
 // them.
 func Kinds() []widgets.Kind {
-	return []widgets.Kind{line.Kind, table.Kind}
+	return []widgets.Kind{line.Kind, table.Kind, stat.Kind, bar.Kind}
 }
 
 // Connectors are the kinds of data source.
@@ -104,8 +106,15 @@ func (Catalog) CheckPane(p config.Pane) error {
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(k.Options()); err != nil {
+	o := k.Options()
+	if err := dec.Decode(o); err != nil {
 		return fmt.Errorf("options: %s", strings.TrimPrefix(err.Error(), "json: "))
+	}
+	// An options struct may check its values (ranges, choices).
+	if c, ok := o.(interface{ Check() error }); ok {
+		if err := c.Check(); err != nil {
+			return fmt.Errorf("options: %w", err)
+		}
 	}
 	return nil
 }

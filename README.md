@@ -87,10 +87,10 @@ panes:
 
 ### `table`
 
-Rows of one query, sortable with `o`/`O` or a header click, scrolling when selected. Status codes are colored by class and durations draw as gradient meters.
+Rows of one query, sortable with `o`/`O` or a header click, scrolling when selected. Status codes are colored by class and durations draw as gradient meters; field settings format any column by unit (`3.4 MB`, `99.52%`), draw it as a meter on a fixed or fitted scale, and color values at warning or critical thresholds.
 
 - **Data**: one frame, such as a `logs` query; a summarized one (`summarize … by`) works too.
-- **Options**: none yet. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`) and colors (`mapping: http-status`).
+- **Options**: none. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`), its `unit` and `decimals`, a meter's `min` and `max`, `thresholds`, and status colors (`mapping: http-status`).
 
 ```yaml
 name: table-example
@@ -99,14 +99,61 @@ panes:
     type: table
     fields:
       overrides:
-        - { match: p95_ms, display: meter }
+        - { match: p95_ms, unit: ms, display: meter, thresholds: { warn: 500, critical: 1000 } }
+        - { match: failed, unit: ratio, decimals: 2 }
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
         AppRequests
-        | summarize requests = count(), p95_ms = percentile(DurationMs, 95) by OperationName
+        | summarize requests = count(), failed = countif(not(Success)) * 1.0 / count(), p95_ms = percentile(DurationMs, 95) by OperationName
         | sort by p95_ms desc
+```
+
+### `stat`
+
+One big value per series, with a sparkline of the window under it and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`). A split, several queries or several number fields draw a row of tiles, largest first; tiles that don't fit are counted as `+N more`. With field `thresholds`, a value at warning or critical turns that color, and a change in the bad direction is in the warning color. A short pane (`height: 7`) shows the value on one bold line.
+
+- **Data**: a time series (a `metrics` query, or a logs query that bins by time) or a one-row logs query (`summarize` with no `by`).
+- **Options**: `reduce` (`auto`, the default: totals for `sum` and `count`, the last bucket otherwise; or `last`, `total`, `avg`, `min`, `max`), `sparkline` (`true` by default), `delta` (`previous`, the default, or `none`) and `field` (show only that field or split value). `fields:` sets the unit, decimals and thresholds.
+
+```yaml
+name: stat-example
+panes:
+  - title: p95 latency
+    type: stat
+    height: 9
+    fields:
+      defaults:
+        unit: ms
+        thresholds: { warn: 250, critical: 500 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize p95_ms = percentile(DurationMs, 95)
+```
+
+### `bar`
+
+Horizontal bars by category, largest first: a dim label, a gradient bar and the value. Hover a bar for its exact value and share of the total; when bars overflow, select the pane and scroll them.
+
+- **Data**: a table whose first text column labels the bars and first number column sizes them (a `logs` query with `summarize count() by ApiId`), or time series, one bar per split value (a `metrics` query with a `split`).
+- **Options**: `sort` (`value`, the default; `name`; `query`) and `limit` (default 10, 1–50; the rest are added into an `other` bar). `fields:` `thresholds` color bars at warn or critical; `min`/`max` fix the scale.
+
+```yaml
+name: bar-example
+panes:
+  - title: requests by api
+    type: bar
+    options: { limit: 8 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize requests = count() by ApiId
 ```
 
 ## Commands

@@ -247,26 +247,41 @@ func (m *Model) load() tea.Cmd {
 	w := m.Window()
 	var cmds []tea.Cmd
 	seen := map[string]bool{}
+	prev := data.Previous(w)
 	for _, p := range m.ps {
 		for _, src := range p.sources() {
-			k := lkey(src, w)
-			if fs, ok := m.o.Loader.Cached(src, w); ok {
-				m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
+			cmds = append(cmds, m.fetch(src, w, seen))
+			if p.compare { // only widgets that compare read the previous window
+				cmds = append(cmds, m.fetch(src, prev, seen))
 			}
-			if seen[k] || m.loading[k] {
-				continue
-			}
-			seen[k], m.loading[k] = true, true
-			cmds = append(cmds, m.o.Loader.Fetch(src, w))
 		}
 	}
 	return tea.Batch(cmds...)
 }
 
+// fetch shows src's cached frames for w where a pane has none yet, and
+// returns the command that fetches them fresh (nil when that fetch is
+// already running or was asked for in this load).
+func (m *Model) fetch(src data.Source, w data.Window, seen map[string]bool) tea.Cmd {
+	k := lkey(src, w)
+	if fs, ok := m.o.Loader.Cached(src, w); ok {
+		m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
+	}
+	if seen[k] || m.loading[k] {
+		return nil
+	}
+	seen[k], m.loading[k] = true, true
+	return m.o.Loader.Fetch(src, w)
+}
+
 // deliver hands a result to every pane reading that source. onlyEmpty keeps
 // cached data from replacing data a pane already has.
 func (m *Model) deliver(msg data.Msg, onlyEmpty bool) {
+	_, prev := data.Compared(msg.Window)
 	for _, p := range m.ps {
+		if prev && !p.compare {
+			continue
+		}
 		for i, src := range p.srcs {
 			if src.ID() != msg.Source {
 				continue

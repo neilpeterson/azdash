@@ -104,10 +104,87 @@ panes:
     fields:
       overrides:
         - { match: status, mapping: http-status }
+        - { match: bytes, unit: bytes }
+        - { match: cacheHitRatio, unit: ratio, display: meter, max: 1, thresholds: { good: high, warn: 0.8, critical: 0.65 } }
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
       kql: |
         AzureDiagnostics
-        | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio, clientIp_s
+        | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio
         | take 30
+
+  # ---------- stat ----------
+  # Stat tiles in one row: two quarters and a half.
+  - title: edge requests
+    type: stat
+    width: 1/4
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+      aggregation: sum
+
+  - title: p95 latency
+    type: stat
+    width: 1/4
+    height: 9
+    theme: lagoon
+    fields:
+      defaults:
+        unit: ms
+        thresholds: { warn: 250, critical: 500 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize p95_ms = percentile(DurationMs, 95)
+
+  - title: regions
+    type: stat
+    width: 1/2
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
+
+  # ---------- bar ----------
+  # Three in a row.
+  - title: requests by api
+    type: bar
+    width: 1/3
+    options: { limit: 5 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize requests = count() by ApiId
+
+  - title: cosmos requests by region
+    type: bar
+    width: 1/3
+    theme: lagoon
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
+
+  - title: p95 by operation
+    type: bar
+    width: 1/3
+    fields:
+      defaults: { unit: ms, thresholds: { warn: 300, critical: 600 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize p95_ms = percentile(DurationMs, 95) by OperationName
