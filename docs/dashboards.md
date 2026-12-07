@@ -21,7 +21,7 @@ Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens i
 
 A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
 
-- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart) or `table` (rows).
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value) or `bar` (horizontal bars by category).
 - **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: today, `azure`.
 - **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
 
@@ -77,13 +77,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line`, `table` or `text`. Required. |
+| `type` | The widget: `line`, `table`, `stat`, `bar` or `text`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet, so leave it out; `text` takes `content` (see [Text panes](#text-panes)). |
+| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 3 for `text`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16; a row of `text` panes fits its content instead. |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, 3 for `text`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16; a row of `text` panes fits its content instead. |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -256,7 +256,33 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 
 An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
 
-Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key, and a line chart reads `unit: ratio`; `decimals`, `min`, `max` and `thresholds` take effect in them as table formatting and line threshold lines land.
+Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit: ratio`, with `decimals`, `min`, `max` and `thresholds` taking effect in it as line threshold lines land. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
+
+**In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with KQL (`project`, `project-rename`), and `match` takes the column's name as the query returns it.
+- `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.
+- With `thresholds`, a `number` value at warning or critical is drawn in the theme's warning or critical color. A `meter` keeps its gradient while it's fine and turns solid warning or critical at that level. Only the value and its meter are colored, never the row.
+- A meter fills from `min` (default `0`) to `max` (default the largest value loaded); a value at or below `min` draws an empty track. Each meter column scales on its own.
+- `unit` on a text column, and `thresholds` on a time column, are ignored.
+- Columns that don't fit the pane's width are left out from the right, and the last text column is cut to the room left.
+
+```yaml
+name: app-hosts
+panes:
+  - title: app hosts
+    type: table
+    fields:
+      overrides:
+        - { match: bytesOut, unit: bytes }
+        - { match: p95_ms, unit: ms, display: meter, max: 2000, thresholds: { warn: 500, critical: 1000 } }
+        - { match: successRate, unit: ratio, decimals: 2, thresholds: { good: high, warn: 0.99, critical: 0.95 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
+      kql: |
+        AppServiceHTTPLogs
+        | summarize requests = count(), bytesOut = sum(ScBytes), p95_ms = percentile(TimeTaken, 95), successRate = countif(ScStatus < 500) * 1.0 / count() by CsHost
+        | sort by p95_ms desc
+```
 
 With no `fields:` key, panes look the way the guesses above make them. Use `fields:` when a guess is wrong:
 
@@ -328,6 +354,94 @@ panes:
 ```
 
 On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.
+
+## Stat panes
+
+A `stat` pane shows one big value: a metric's total over the range, its last value, or the number a one-row logs query returns. Under it, a sparkline of the range and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`; `new` when the previous value was 0 or missing). Several values (a split, several queries, several number fields) draw a row of tiles, largest first; tiles that don't fit are counted in the bottom border as `+N more`.
+
+| Option | Values |
+|---|---|
+| `reduce` | How a series becomes one value: `auto` (the default: the total for `sum` and `count` aggregations, else the last bucket), `last`, `total`, `avg`, `min` or `max`. |
+| `sparkline` | `true` (the default) draws the series under the value; time series only. |
+| `delta` | `previous` (the default) compares with the previous window; `none` hides it. Only stat panes fetch the previous window. |
+| `field` | Show only this number field, or this split value. Default: every one. |
+
+The data must be a time series or a single row. A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
+
+Field settings apply: `unit` and `decimals` format the value, and with `thresholds` a value at warning or critical is drawn in that color, as are sparkline cells at that level. The change is in the warning color when it goes the bad way (up for `good: low`, down for `good: high`), bright when it goes the good way, and dim with no thresholds. A pane under 9 rows tall shows the value on one bold line instead of big digits.
+
+```yaml
+name: kpis
+panes:
+  - title: requests
+    type: stat
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+      aggregation: sum
+
+  - title: availability
+    type: stat
+    height: 9
+    options: { sparkline: false }
+    fields:
+      defaults:
+        unit: ratio
+        decimals: 2
+        thresholds: { good: high, warn: 0.999, critical: 0.99 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize availability = countif(ResponseCode < 500) * 1.0 / count()
+
+  - title: requests by region
+    type: stat
+    width: full
+    height: 9
+    options: { reduce: total }
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
+```
+
+## Bar panes
+
+A `bar` pane draws one horizontal bar per category: a dim label on the left, a gradient bar, and the value bright on the right. It reads either kind of data:
+
+- **A table**: the first text column gives the labels and the first number column the values, one bar per row. A `summarize count() by ApiId` query is the usual shape. Rows with the same label are added up.
+- **A time series**: each series is one bar, labeled by its split value, so a metrics query with a `split` gives one bar per value. Sums and counts are totaled over the range; other aggregations show the last value.
+
+Several queries' bars are shown together. Data with no number column shows `it has no number field`; a table with no text column shows `it needs a text column and a number column`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `sort` | `value` | `value` (largest first), `name` (by label), or `query` (the query's own order). |
+| `limit` | `10` | How many bars show, 1 to 50. The rest are added into one muted `other` bar. |
+
+The scale starts at 0 with a round top; `fields:` `min` and `max` fix it, and negative values grow left from 0. With `thresholds`, a bar at warn or critical is drawn flat in the theme's warn or critical color. Categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. When bars don't fit, the bottom border counts them (`+3 more`); select the pane and scroll with `↑↓`, `pgup`/`pgdn`, `g`/`G` or the wheel. Hover a bar for its exact value and share of the total.
+
+```yaml
+name: bar-example
+panes:
+  - title: slow apis
+    type: bar
+    options: { sort: value, limit: 8 }
+    fields:
+      defaults: { unit: ms, thresholds: { warn: 500, critical: 1000 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize p95 = percentile(TotalTime, 95) by ApiId
+```
 
 ## Connections
 

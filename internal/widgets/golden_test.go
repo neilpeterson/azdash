@@ -81,7 +81,8 @@ func series(w data.Window, split string, vals map[string]func(i int) float64, ke
 // TestGoldenNoNewKeys: panes whose files have none of the #65 field keys
 // (decimals, min, max, ratio, thresholds) render byte for byte as they did
 // before those keys existed: a status split, a value split past the
-// palette's five lines, and a table, in every text style.
+// palette's five lines, and a table, in every text style. (The table's
+// bytes column sets unit: bytes, which tables honor since #38.)
 func TestGoldenNoNewKeys(t *testing.T) {
 	w := data.PresetWindow("4h", now)
 	status := series(w, "GatewayResponseCodeCategory", map[string]func(int) float64{

@@ -24,6 +24,9 @@ type pane struct {
 	widgets.Widget
 	spec    config.Pane
 	accepts func([]frame.Frame) error
+	// compare: the widget compares with the previous window (Kind.Compare),
+	// so the app fetches that too.
+	compare bool
 	srcs    []connect.Source
 	desc    []connect.Description
 	// placeholder is a <placeholder> left in the pane's queries or their
@@ -46,6 +49,7 @@ type outcome struct {
 func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 	var w widgets.Widget
 	accepts := func([]frame.Frame) error { return nil }
+	compare := false
 	k, ok := catalog.Kind(spec.Type)
 	if ok {
 		var err error
@@ -53,11 +57,13 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 			w = unknown{spec, err.Error()}
 		} else {
 			accepts = k.Accepts
+			_, cmp := w.(widgets.Comparer)
+			compare = k.Compare && cmp
 		}
 	} else {
 		w = unknown{spec, fmt.Sprintf("no widget for type %q", spec.Type)}
 	}
-	p := &pane{Widget: w, spec: spec, accepts: accepts, got: map[string][]outcome{}, rejected: map[string]error{}}
+	p := &pane{Widget: w, spec: spec, accepts: accepts, compare: compare, got: map[string][]outcome{}, rejected: map[string]error{}}
 	p.placeholder = m.placeholder(d, spec)
 	for _, q := range spec.AllQueries() {
 		conn := m.connection(d, q.ConnectionName())
@@ -101,12 +107,44 @@ func (p *pane) has(k string, i int) bool {
 
 // set stores source i's outcome for w and, once every source has one,
 // hands the widget the frames in query order (or the error, when a source
-// has nothing to show).
+// has nothing to show). A previous window (data.Previous) goes to the
+// widget's Comparer instead, for the window it is compared with.
 func (p *pane) set(w data.Window, i int, fs []frame.Frame, err error) {
-	o := p.got[w.Key]
+	all, first, ok := p.collect(w.Key, i, fs, err)
+	if !ok {
+		return
+	}
+	if k, prev := data.Compared(w); prev {
+		if c, ok := p.Widget.(widgets.Comparer); ok {
+			if all != nil && p.accepts(all) != nil {
+				all, first = nil, fmt.Errorf("this %s pane can't show the previous window's data", p.spec.Type)
+			}
+			c.SetPrevious(k, all, first)
+		}
+		return
+	}
+	if all == nil {
+		p.Widget.SetData(w, nil, first)
+		return
+	}
+	if err := p.accepts(all); err != nil {
+		p.rejected[w.Key] = fmt.Errorf("this %s pane can't show this data: %w", p.spec.Type, err)
+		return
+	}
+	delete(p.rejected, w.Key)
+	p.Widget.SetData(w, all, first)
+}
+
+// collect stores source i's outcome for window key k (keeping the last
+// good frames when a refresh fails) and, once every source has answered,
+// returns all their frames in query order and the first error; ok is
+// false while sources are still out. A source with nothing to show gives
+// nil frames and its error.
+func (p *pane) collect(k string, i int, fs []frame.Frame, err error) ([]frame.Frame, error, bool) {
+	o := p.got[k]
 	if len(o) != len(p.srcs) {
 		o = make([]outcome, len(p.srcs))
-		p.got[w.Key] = o
+		p.got[k] = o
 	}
 	if fs == nil && err != nil && o[i].frames != nil {
 		o[i].err, o[i].done = err, true // keep the last good frames
@@ -117,26 +155,20 @@ func (p *pane) set(w data.Window, i int, fs []frame.Frame, err error) {
 	var first error
 	for _, x := range o {
 		if !x.done {
-			return // wait for the rest
+			return nil, nil, false // wait for the rest
 		}
 		if first == nil {
 			first = x.err
 		}
 		if x.frames == nil {
-			p.Widget.SetData(w, nil, x.err)
-			return
+			return nil, x.err, true
 		}
 		all = append(all, x.frames...)
 	}
 	if len(o) == 1 {
 		all = o[0].frames
 	}
-	if err := p.accepts(all); err != nil {
-		p.rejected[w.Key] = fmt.Errorf("this %s pane can't show this data: %w", p.spec.Type, err)
-		return
-	}
-	delete(p.rejected, w.Key)
-	p.Widget.SetData(w, all, first)
+	return all, first, true
 }
 
 // context is what the pane's own state adds to a widget's DrawContext.

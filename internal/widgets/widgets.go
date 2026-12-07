@@ -61,6 +61,19 @@ type Kind struct {
 	// Fit, when set, is the height the widget's content needs at a width
 	// (borders included).
 	Fit func(spec config.Pane, width int) int
+	// Compare says the widget compares with the previous window (stat's
+	// delta): the app then also fetches data.Previous of each window for
+	// it and hands the frames to its Comparer. Only widgets that compare
+	// pay for the extra query.
+	Compare bool
+}
+
+// Comparer is implemented by widgets whose Kind sets Compare.
+type Comparer interface {
+	// SetPrevious stores the previous window's frames for the window with
+	// key k (all the pane's queries, in order). An error with no frames
+	// means the previous fetch failed: the widget hides what it compares.
+	SetPrevious(k string, fs []frame.Frame, err error)
 }
 
 // Chart is implemented by widgets with a time axis: the app uses it for the

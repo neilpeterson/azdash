@@ -1,0 +1,234 @@
+package widgets
+
+import (
+	"errors"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/theme"
+)
+
+// Category is one labeled value read from frames: a bar, a pie slice.
+type Category struct {
+	Label string
+	Value float64
+	// Settings are the field settings of the number field it came from
+	// (unit, decimals, thresholds).
+	Settings config.FieldConfig
+	// Other marks the muted category that sums the ones past a limit.
+	Other bool
+}
+
+// The reasons ReadCategories gives for frames it can't read.
+var (
+	ErrNoNumber   = errors.New("it has no number field")
+	ErrNeedsLabel = errors.New("it needs a text column and a number column")
+)
+
+// ReadCategories reads frames as categories, in the order they first
+// appear; several frames (queries) are joined, and duplicate labels are
+// summed. A table frame gives one category per row: the first string field
+// is the label and the first number field the value; a row with no value
+// is skipped. A time series (a frame with a time field and no string
+// field) gives one category per number field, labeled by its split value
+// (else its name) and reduced as the line legend does: the total for sum
+// and count aggregations, else the last value.
+func ReadCategories(fs []frame.Frame, fields *config.Fields) ([]Category, error) {
+	var out []Category
+	at := map[string]int{}
+	add := func(c Category) {
+		if i, ok := at[c.Label]; ok {
+			out[i].Value += c.Value
+			return
+		}
+		at[c.Label] = len(out)
+		out = append(out, c)
+	}
+	for _, f := range fs {
+		num, hasNum := f.Field(frame.Number)
+		str, hasStr := f.Field(frame.String)
+		_, hasTime := f.Field(frame.Time)
+		switch {
+		case !hasNum:
+			return nil, ErrNoNumber
+		case hasTime && !hasStr:
+			for _, fl := range f.Fields {
+				if fl.Type != frame.Number {
+					continue
+				}
+				v, ok := reduce(fl)
+				if !ok {
+					continue
+				}
+				add(Category{Label: SeriesLabel(fl), Value: v, Settings: Settings(fields, fl)})
+			}
+		case !hasStr:
+			return nil, ErrNeedsLabel
+		default:
+			set := Settings(fields, num)
+			for i := range num.Values {
+				v, ok := num.Float(i)
+				if !ok || math.IsNaN(v) {
+					continue
+				}
+				var label string
+				if i < len(str.Values) {
+					label, _ = str.Values[i].(string)
+				}
+				add(Category{Label: noneIfEmpty(label), Value: v, Settings: set})
+			}
+		}
+	}
+	return out, nil
+}
+
+// SeriesLabel is a time-series field's category label: its split value
+// (the labels' values in key order, joined), else its name.
+func SeriesLabel(fl frame.Field) string {
+	if len(fl.Labels) == 0 {
+		return fl.Name
+	}
+	keys := make([]string, 0, len(fl.Labels))
+	for k := range fl.Labels {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	vs := make([]string, len(keys))
+	for i, k := range keys {
+		vs[i] = fl.Labels[k]
+	}
+	return noneIfEmpty(strings.Join(vs, ", "))
+}
+
+func noneIfEmpty(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "None"
+	}
+	return s
+}
+
+// reduce totals a series for sum and count aggregations (or none given),
+// else takes its last value; false when it has no values at all.
+func reduce(fl frame.Field) (float64, bool) {
+	total, last, any := 0.0, 0.0, false
+	for i := range fl.Values {
+		v, ok := fl.Float(i)
+		if !ok || math.IsNaN(v) {
+			continue
+		}
+		total, last, any = total+v, v, true
+	}
+	switch fl.Config.Aggregation {
+	case "", "sum", "count":
+		return total, any
+	}
+	return last, any
+}
+
+// SortCategories orders categories in place: "value" largest first,
+// "name" by label, "query" (or anything else) as read. Ties keep their
+// order.
+func SortCategories(cs []Category, by string) {
+	switch by {
+	case "value":
+		sort.SliceStable(cs, func(i, j int) bool { return cs[i].Value > cs[j].Value })
+	case "name":
+		sort.SliceStable(cs, func(i, j int) bool {
+			a, b := strings.ToLower(cs[i].Label), strings.ToLower(cs[j].Label)
+			if a != b {
+				return a < b
+			}
+			return cs[i].Label < cs[j].Label
+		})
+	}
+}
+
+// LimitCategories keeps the limit largest categories (by size, so a large
+// negative value counts as large), in their current order, and sums the
+// rest into one Other category labeled "other" at the end. With limit or
+// fewer categories it returns them unchanged.
+func LimitCategories(cs []Category, limit int) []Category {
+	if limit <= 0 || len(cs) <= limit {
+		return cs
+	}
+	idx := make([]int, len(cs))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return math.Abs(cs[idx[a]].Value) > math.Abs(cs[idx[b]].Value) })
+	keep := make([]bool, len(cs))
+	for _, i := range idx[:limit] {
+		keep[i] = true
+	}
+	out := make([]Category, 0, limit+1)
+	other := Category{Label: "other", Other: true, Settings: cs[0].Settings}
+	other.Settings.Thresholds = nil // a sum of the rest has no level
+	for i, c := range cs {
+		if keep[i] {
+			out = append(out, c)
+			continue
+		}
+		other.Value += c.Value
+	}
+	return append(out, other)
+}
+
+// StatusClass reads a category label as an HTTP status class ("2xx",
+// "4XX", or a code such as "404"): the class, lower case, and true.
+func StatusClass(label string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(label))
+	switch {
+	case len(v) == 3 && v[0] >= '1' && v[0] <= '5' && v[1:] == "xx":
+		return v, true
+	case len(v) == 3 && v[0] >= '1' && v[0] <= '5' && v[1] >= '0' && v[1] <= '9' && v[2] >= '0' && v[2] <= '9':
+		return v[:1] + "xx", true
+	}
+	return "", false
+}
+
+// StatusCategories reports whether categories read as HTTP status classes:
+// every label is a class (2xx, 4XX) or None, and at least one is a class;
+// or the first category's field settings ask for the http-status mapping
+// (then codes such as 404 count too). Such categories take their class
+// colors (ClassColor).
+func StatusCategories(cs []Category) bool {
+	if len(cs) == 0 {
+		return false
+	}
+	if s := cs[0].Settings; s.Mapping == "http-status" || s.Display == "status" {
+		return true
+	}
+	seen := false
+	for _, c := range cs {
+		if c.Other || c.Label == "None" {
+			continue
+		}
+		v := strings.ToLower(strings.TrimSpace(c.Label))
+		if len(v) != 3 || v[0] < '0' || v[0] > '9' || v[1:] != "xx" {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
+
+// ClassColor is a status category's color: 2xx the theme's gradient, 3xx
+// cyan, 4xx and 5xx the theme's status colors, anything else slate.
+func ClassColor(label string, t theme.Theme) render.Gradient {
+	cl, _ := StatusClass(label)
+	switch cl {
+	case "2xx":
+		return t.G
+	case "3xx":
+		return render.Flat(render.C3xx)
+	case "4xx":
+		return render.Flat(t.C4)
+	case "5xx":
+		return render.Flat(t.C5)
+	}
+	return render.Flat(render.Other)
+}
