@@ -108,8 +108,9 @@ func ClientOptions(transport policy.Transporter) policy.ClientOptions {
 
 // Clients are the guarded Azure clients.
 type Clients struct {
-	Metrics MetricsAPI
-	Logs    LogsAPI
+	Metrics   MetricsAPI
+	Logs      LogsAPI
+	Discovery DiscoveryAPI
 }
 
 // New builds the clients from the Azure CLI credential.
@@ -128,9 +129,14 @@ func NewWith(cred azcore.TokenCredential, transport policy.Transporter) (*Client
 	if err != nil {
 		return nil, err
 	}
+	disc, err := newDiscovery(cred, transport)
+	if err != nil {
+		return nil, err
+	}
 	return &Clients{
-		Metrics: &metricsClient{cred: cred, transport: transport, bySub: map[string]*armmonitor.MetricsClient{}},
-		Logs:    &logsClient{c: logs},
+		Metrics:   &metricsClient{cred: cred, transport: transport, bySub: map[string]*armmonitor.MetricsClient{}},
+		Logs:      &logsClient{c: logs},
+		Discovery: disc,
 	}, nil
 }
 

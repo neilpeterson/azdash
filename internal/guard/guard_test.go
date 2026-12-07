@@ -45,6 +45,21 @@ func TestCheck(t *testing.T) {
 		{"GET", "http://management.azure.com" + res},
 		{"POST", "https://api.loganalytics.io/v1" + res + "/query/../../delete"},
 		{"POST", "https://evil.metrics.monitor.azure.com.example.com/subscriptions/s/metrics:getBatch"},
+		// the discovery endpoints (#2) allow only their reads
+		{"PUT", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
+		{"PATCH", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
+		{"DELETE", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
+		{"PUT", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.ResourceGraph/queries/saved"},
+		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resourcesHistory"},
+		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources/../../subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/a/listKeys"},
+		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resourceChanges"},
+		{"POST", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
+		{"PUT", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
+		{"DELETE", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
+		{"PUT", "https://management.azure.com" + res + "/providers/Microsoft.Insights/diagnosticSettings/d"},
+		{"GET", "https://api.loganalytics.io/v1" + res + "/metadata"},
+		{"POST", "https://api.loganalytics.io/v1" + res + "/search"},
+		{"GET", "https://management.azure.com" + res + "/subscriptions/listSecrets"},
 	}
 	for _, c := range block {
 		u, _ := url.Parse(c.u)

@@ -48,12 +48,27 @@ Press `?` in azdash for the full list.
 | Chart style | `s` | Cycle styles: as set, mixed, then each style everywhere |
 | Themes | `C` | Next named theme: ember, tide, dusk, lagoon, neon, steel, copper, orchid, azure |
 | Disco mode | `d` | New random themes every 0.6 seconds |
-| Agent chat | `/` | Open the agent chat; changes apply at once; `esc` closes |
+| Agent chat | `/` | Open the agent chat; changes apply at once; `ctrl+f` full screen, drag to copy, `esc` closes |
 | Undo / redo | `u` / `U` | Step back or forward through dashboard changes, as many times as you like |
 | History | `H` | Pick any earlier version of the dashboard to go back to |
 | Refresh | `r` | Refetch now (live ranges also refresh every 60 seconds) |
 | Commands | `?` | Slide-out list of every key |
 | Quit | `q`, `ctrl+c` | Exit |
+
+## The agent
+
+Press `/` and ask for a change in plain words: "add a chart for my prod APIM", "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `azdash login`; `-model`, or `agent.model` in `~/.config/azdash/settings.yaml`, picks the model).
+
+How it works:
+
+- **It only has azdash's tools.** Copilot's own shell, file and web tools are switched off, and it runs with its own config, not yours. It can do two things: change the dashboard file, and read Azure to find what to put in it.
+- **Changes go through the dashboard file.** Adding, changing, moving or removing a pane, or setting the range or theme, edits the YAML file. Each change is validated, applied at once, and saved as a version: the changed pane flashes, the chat shows the diff, `u` undoes it and `H` lists every version.
+- **Discovery is read-only.** To build a pane for something you didn't give it, the agent searches your resources with Azure Resource Graph, checks the metric exists and how it can be split, and for log tables lists the tables and test-runs its KQL. When several resources match, it asks which one; it never invents a resource ID.
+- **azdash can't write to Azure.** Every request goes through a guard that allows only reads (plus known read-only queries) and refuses anything that returns secrets, whatever your Azure role. Every request is logged with its method and URL in `~/.local/state/azdash/audit.log`.
+- **Your data stays local by default.** The model sees your dashboard file and what discovery finds (resource, metric and column names), not metric values or log rows. Set `agent.sendData: true` in `~/.config/azdash/settings.yaml` to let it see sample rows.
+- **Bring your own agent.** `azdash mcp <dashboard>` serves the same tools over MCP on stdio, so an agent running elsewhere (Claude Code, for example) can edit the dashboard; azdash reloads it live.
+
+The full design is in [docs/spec.md](docs/spec.md) (components 15 and 16).
 
 ## Running from source
 

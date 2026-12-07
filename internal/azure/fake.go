@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -47,3 +48,43 @@ func (f *FakeLogs) QueryResource(_ context.Context, resource, kql string, start,
 
 // Count returns how many calls were made.
 func (f *FakeLogs) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.Calls) }
+
+// FakeDiscovery is a DiscoveryAPI for tests.
+type FakeDiscovery struct {
+	mu        sync.Mutex
+	Resources []Resource
+	Defs      map[string][]MetricDefinition
+	Err       error
+	Queries   []ResourceQuery
+}
+
+func (f *FakeDiscovery) FindResources(_ context.Context, q ResourceQuery) ([]Resource, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Queries = append(f.Queries, q)
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	if _, err := GraphQuery(q); err != nil { // the real client refuses the same inputs
+		return nil, err
+	}
+	var out []Resource
+	for _, r := range f.Resources {
+		if (q.Type == "" || strings.EqualFold(r.Type, q.Type)) &&
+			(q.Name == "" || strings.Contains(strings.ToLower(r.Name), strings.ToLower(q.Name))) &&
+			(q.ResourceGroup == "" || strings.EqualFold(r.ResourceGroup, q.ResourceGroup)) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (f *FakeDiscovery) MetricDefinitions(_ context.Context, resource string) ([]MetricDefinition, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	// copies, so callers can't change the fake's data
+	return append([]MetricDefinition(nil), f.Defs[resource]...), nil
+}

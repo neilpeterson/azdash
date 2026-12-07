@@ -20,14 +20,14 @@ func TestServe(t *testing.T) {
 	e := &tools.Editor{Path: path, History: &history.Store{Dir: dir}}
 	ct, st := sdk.NewInMemoryTransports()
 	ctx := context.Background()
-	go Server("test", tools.Config(e)).Run(ctx, st)
+	go Server("test", append(tools.Config(e), tools.Discovery(tools.Azure{})...)).Run(ctx, st)
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cs.Close()
 	lt, err := cs.ListTools(ctx, nil)
-	if err != nil || len(lt.Tools) != 7 {
+	if err != nil || len(lt.Tools) != 11 {
 		t.Fatalf("tools: %v %v", lt, err)
 	}
 	r, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "set_range", Arguments: map[string]any{"range": "7d"}})
@@ -37,5 +37,10 @@ func TestServe(t *testing.T) {
 	r, _ = cs.CallTool(ctx, &sdk.CallToolParams{Name: "set_range", Arguments: map[string]any{"range": "9y"}})
 	if !r.IsError {
 		t.Error("invalid input should come back as a tool error")
+	}
+	// discovery tools are served; with no Azure they fail as tool errors
+	r, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "find_resources", Arguments: map[string]any{"name": "prod"}})
+	if err != nil || !r.IsError || !strings.Contains(r.Content[0].(*sdk.TextContent).Text, "Azure isn't available") {
+		t.Fatalf("find_resources: %+v %v", r, err)
 	}
 }

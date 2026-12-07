@@ -13,6 +13,7 @@ import (
 	"github.com/neilpeterson/azdash/internal/agent/tools"
 	"github.com/neilpeterson/azdash/internal/app"
 	"github.com/neilpeterson/azdash/internal/app/chat"
+	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/history"
 )
@@ -22,7 +23,7 @@ var version = "dev"
 
 // newChat builds the agent panel for the dashboard at path. bind gives it
 // the program, so a saved change reaches the app as an ApplyMsg.
-func newChat(path string, hist *history.Store, s config.Settings) (c app.Chat, bind func(*tea.Program)) {
+func newChat(path string, hist *history.Store, s config.Settings, az *azure.Clients) (c app.Chat, bind func(*tea.Program)) {
 	var mu sync.Mutex
 	var prog *tea.Program
 	ed := &tools.Editor{Path: path, History: hist, OnChange: func(d *config.Dashboard, ch tools.Change) {
@@ -34,15 +35,21 @@ func newChat(path string, hist *history.Store, s config.Settings) (c app.Chat, b
 		}
 	}}
 	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData}}
-	return chat.New(prov, tools.Config(ed)), func(p *tea.Program) {
+	return chat.New(prov, agentTools(ed, az, s.Agent.SendData)), func(p *tea.Program) {
 		mu.Lock()
 		prog = p
 		mu.Unlock()
 	}
 }
 
-// serveMCP serves the config tools for one dashboard over stdio, for an
-// agent running outside azdash (bring your own agent).
+// agentTools are the config tools for ed's dashboard plus the read-only
+// discovery tools.
+func agentTools(ed *tools.Editor, az *azure.Clients, sendData bool) []tools.Tool {
+	return append(tools.Config(ed), tools.Discovery(tools.Azure{Discovery: az.Discovery, Logs: az.Logs, SendData: sendData})...)
+}
+
+// serveMCP serves the config and discovery tools for one dashboard over
+// stdio, for an agent running outside azdash (bring your own agent).
 func serveMCP(name string, stderr io.Writer) int {
 	path, err := config.Find(name)
 	if err != nil {
@@ -53,8 +60,13 @@ func serveMCP(name string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	settings, err := config.LoadSettings()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
 	ed := &tools.Editor{Path: path, History: history.Default()}
-	if err := mcp.ServeStdio(context.Background(), version, tools.Config(ed)); err != nil && err != io.EOF {
+	if err := mcp.ServeStdio(context.Background(), version, agentTools(ed, clientsOrFailing(), settings.Agent.SendData)); err != nil && err != io.EOF {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
