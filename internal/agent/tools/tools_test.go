@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
 	"github.com/neilpeterson/azdash/internal/history"
 )
 
@@ -224,5 +227,39 @@ func TestOldFormSaved(t *testing.T) {
 	}
 	if strings.Contains(string(b), "    metric:\n") {
 		t.Errorf("old form saved:\n%s", b)
+	}
+}
+
+// TestLookupsTakeWorkspace: through the tools, list_tables and test_query
+// take a resource or a workspace, and the instructions say so.
+func TestLookupsTakeWorkspace(t *testing.T) {
+	m := map[string]Tool{}
+	for _, tl := range Lookups([]connect.Connection{connazure.Offline()}, connect.LookupOptions{}) {
+		m[tl.Name] = tl
+	}
+	for _, n := range []string{"list_tables", "test_query"} {
+		var s struct {
+			Properties map[string]any `json:"properties"`
+			Required   []string       `json:"required"`
+		}
+		if err := json.Unmarshal(m[n].Schema, &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Properties["workspace"] == nil || s.Properties["resource"] == nil || slices.Contains(s.Required, "resource") {
+			t.Errorf("%s schema: %s", n, m[n].Schema)
+		}
+		if !strings.Contains(m[n].Description, "workspace") {
+			t.Errorf("%s description: %s", n, m[n].Description)
+		}
+		args := `{"resource":"` + res + `","workspace":"00000000-0000-0000-0000-000000000000","kql":"T"}`
+		if n == "list_tables" {
+			args = `{"resource":"` + res + `","workspace":"00000000-0000-0000-0000-000000000000"}`
+		}
+		if _, err := call(t, m, n, args); err == nil || !strings.Contains(err.Error(), "not both") {
+			t.Errorf("%s with both: %v", n, err)
+		}
+	}
+	if g := catalog.Guidance(); !strings.Contains(g, "workspace") || !strings.Contains(g, "Application Insights") {
+		t.Errorf("guidance: %s", g)
 	}
 }

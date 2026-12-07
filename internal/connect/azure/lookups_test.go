@@ -15,13 +15,23 @@ const prod = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagemen
 
 // logsFn is a LogsAPI that answers per query and records them.
 type logsFn struct {
-	fn    func(kql string) (az.LogResponse, error)
-	calls []string
-	spans [][2]time.Time
+	fn      func(kql string) (az.LogResponse, error)
+	calls   []string
+	targets []string
+	spans   [][2]time.Time
 }
 
-func (l *logsFn) QueryResource(_ context.Context, _, kql string, start, end time.Time) (az.LogResponse, error) {
+func (l *logsFn) QueryResource(_ context.Context, id, kql string, start, end time.Time) (az.LogResponse, error) {
+	return l.record("resource:"+id, kql, start, end)
+}
+
+func (l *logsFn) QueryWorkspace(_ context.Context, id, kql string, start, end time.Time) (az.LogResponse, error) {
+	return l.record("workspace:"+id, kql, start, end)
+}
+
+func (l *logsFn) record(target, kql string, start, end time.Time) (az.LogResponse, error) {
 	l.calls = append(l.calls, kql)
+	l.targets = append(l.targets, target)
 	l.spans = append(l.spans, [2]time.Time{start, end})
 	return l.fn(kql)
 }

@@ -58,6 +58,9 @@ type flags struct {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	catalog.Use() // validation knows the widgets and connectors
+	if s, err := config.LoadSettings(); err == nil {
+		config.SetShared(s.Connections) // settings.yaml's connections; commands that need settings report a bad file
+	}
 	fs := flag.NewFlagSet("azdash", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var f flags
@@ -175,6 +178,10 @@ func list(stdout io.Writer) int {
 func validate(name string, stdout, stderr io.Writer) int {
 	path, err := config.Find(name)
 	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if _, err := config.LoadSettings(); err != nil { // its connections are part of every dashboard
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

@@ -1,5 +1,5 @@
 # azdash
-Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL.
+Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
 
 ## Overview
 
@@ -33,7 +33,7 @@ go run ./cmd/azdash demo
 
 ## Dashboards: widgets and connections
 
-Each pane on a dashboard combines a **widget**, which draws the data, with **queries** on a **connection**, which fetches it. Today's widgets are `line` (time series) and `table` (rows), and the `azure` connection reads Azure Monitor metrics and resource logs. Neither side knows about the other, so a line can chart several metrics from different resources, a table can show any KQL, and new widgets (stat tiles, bars, heatmaps) and data sources (workspaces, App Insights) slot in as they're added. **Field settings** (`fields:`) say how values read: units, display and HTTP status coloring.
+Each pane on a dashboard combines a **widget**, which draws the data, with **queries** on a **connection**, which fetches it. Today's widgets are `line` (time series) and `table` (rows), and the `azure` connection reads Azure Monitor metrics and Log Analytics logs: a resource's, a whole workspace's (`workspace:`) or an Application Insights component's. Neither side knows about the other, so a line can chart several metrics from different resources, a table can show any KQL, and new widgets (stat tiles, bars, heatmaps) and data sources slot in as they're added. **Field settings** (`fields:`) say how values read: units, display and HTTP status coloring.
 
 ```yaml
 name: edge
@@ -59,7 +59,7 @@ panes:
         | sort by TimeGenerated desc
 ```
 
-The full format, with several queries, field settings, named connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
+The full format, with workspace and Application Insights queries, several queries, field settings, named and shared connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
 
 ## Widget types
 
