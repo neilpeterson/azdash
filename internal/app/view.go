@@ -316,6 +316,9 @@ func (m *Model) hints() []panes.Hint {
 	if m.hist.open {
 		return append(hs, panes.Hint{Key: "enter", Desc: "go back to it"}, panes.Hint{Key: "esc", Desc: "close"})
 	}
+	if m.noHints {
+		return hs
+	}
 	switch {
 	case m.sel.full:
 		hs = append(hs, panes.Hint{Key: "esc", Desc: "back to dashboard"}, panes.Hint{Key: "[ ]", Desc: "next pane"})
@@ -367,7 +370,7 @@ var helpSections = []struct {
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
 	{"agent", [][2]string{{"/", "open chat"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
 	{"colors", [][2]string{{"s", "style: as set, mixed, each"}, {"C", "next theme"}, {"d", "disco"}}},
-	{"app", [][2]string{{"?", "this panel"}, {"q ctrl+c", "quit"}}},
+	{"app", [][2]string{{"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
 }
 
 // drawHelp renders the fly-out at its slide position.

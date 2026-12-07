@@ -130,6 +130,23 @@ func TestSampleDashboard(t *testing.T) {
 	}
 }
 
+// TestHintsToggle: . hides the header hints down to "? commands" and back.
+func TestHintsToggle(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	header := func() string { return strings.SplitN(plain(m), "\n", 2)[0] }
+	if !strings.Contains(header(), "style:") {
+		t.Fatalf("hints shown by default: %q", header())
+	}
+	key(m, ".")
+	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
+		t.Errorf("hidden: %q", h)
+	}
+	key(m, ".")
+	if !strings.Contains(header(), "style:") {
+		t.Errorf("shown again: %q", header())
+	}
+}
+
 func TestTooSmall(t *testing.T) {
 	m := newModel(t, 80, 20, 5)
 	if !strings.Contains(plain(m), "terminal too small") {
