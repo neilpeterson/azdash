@@ -18,6 +18,7 @@ import (
 	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
 	"github.com/neilpeterson/azdash/internal/widgets"
 	"github.com/neilpeterson/azdash/internal/widgets/bar"
+	"github.com/neilpeterson/azdash/internal/widgets/heatmap"
 	"github.com/neilpeterson/azdash/internal/widgets/line"
 	"github.com/neilpeterson/azdash/internal/widgets/stat"
 	"github.com/neilpeterson/azdash/internal/widgets/table"
@@ -27,7 +28,7 @@ import (
 // Kinds are the kinds of widget, in the order the agent and errors list
 // them.
 func Kinds() []widgets.Kind {
-	return []widgets.Kind{line.Kind, table.Kind, stat.Kind, bar.Kind, text.Kind}
+	return []widgets.Kind{line.Kind, table.Kind, stat.Kind, bar.Kind, heatmap.Kind, text.Kind}
 }
 
 // Connectors are the kinds of data source.

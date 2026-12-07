@@ -162,6 +162,40 @@
             "if": {
               "properties": {
                 "type": {
+                  "const": "heatmap"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "buckets": {
+                      "description": "most bucket rows (default 24); neighboring buckets merge above it",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "color": {
+                      "description": "color scale: log (default) or linear",
+                      "enum": [
+                        "log",
+                        "linear"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
                   "const": "text"
                 }
               }
@@ -566,6 +600,7 @@
               "table",
               "stat",
               "bar",
+              "heatmap",
               "text"
             ]
           },

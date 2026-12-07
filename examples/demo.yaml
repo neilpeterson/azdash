@@ -200,6 +200,21 @@ panes:
         AppRequests
         | summarize p95_ms = percentile(DurationMs, 95) by OperationName
 
+  # ---------- heatmap ----------
+  - title: latency distribution
+    type: heatmap
+    width: full
+    height: 19
+    fields:
+      overrides:
+        - { match: bucket, unit: ms }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
+
   # ---------- text ----------
   - title: on call
     type: text
