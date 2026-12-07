@@ -222,7 +222,11 @@ func Legend(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) int {
 		c.Set(x, y, '━', e.Color, true)
 		c.Set(x+1, y, '━', e.Color, true)
 		x = c.Text(x+3, y, e.Label+" ", render.Dim, false)
-		x = c.Text(x, y, e.Value, render.Title, true) + 3
+		tone := render.Title
+		if e.Toned {
+			tone = e.Tone
+		}
+		x = c.Text(x, y, e.Value, tone, true) + 3
 	}
 	return x
 }
@@ -231,6 +235,9 @@ func Legend(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) int {
 type LegendEntry struct {
 	Label, Value string
 	Color        render.RGB
+	// Tone colors the value (a threshold level) when Toned; else it's bright.
+	Tone  render.RGB
+	Toned bool
 }
 
 // Sum adds up v.
