@@ -25,7 +25,7 @@ Start one from a sample with `azdash new [-from <sample>] <name>`. The samples, 
 | `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
 | `demo` | Every widget type (the demo dashboard) |
 
-`azdash demo <sample>` opens one on built-in data, so you can see it before filling it in. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `azdash demo` opens a dashboard with every widget type on built-in data, without Azure, so you can see what each pane looks like before writing your own.
+`azdash demo <sample>` opens one on built-in data, so you can see it before filling it in. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `azdash demo` opens a dashboard with every chart and table widget on built-in data, without Azure, so you can see what each pane looks like before writing your own.
 
 ## The parts
 

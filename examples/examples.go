@@ -11,7 +11,7 @@ import _ "embed"
 //go:embed sample.yaml
 var Sample []byte
 
-// Demo is examples/demo.yaml: every widget type, for `azdash demo`.
+// Demo is examples/demo.yaml: every widget type but text, for `azdash demo`.
 //
 //go:embed demo.yaml
 var Demo []byte
