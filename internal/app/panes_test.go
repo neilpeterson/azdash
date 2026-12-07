@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/widgets/line"
 )
 
@@ -163,4 +167,54 @@ func (k *fakeConnector) Open(name string, _ json.RawMessage, _ connect.Env) (con
 		return nil, k.err
 	}
 	return k.conns[name], nil
+}
+
+// TestPreviousWindow: only widgets that compare (stat) fetch the previous
+// window, cached under its own key, and their delta shows once it lands.
+func TestPreviousWindow(t *testing.T) {
+	catalog.Use()
+	d := parse(t, `name: x
+panes:
+  - title: chart
+    type: line
+    query: {kind: metrics, resource: `+res+`, metric: Requests}
+  - title: total
+    type: stat
+    height: 9
+    query: {kind: metrics, resource: `+res+`, metric: Failures}
+`)
+	f := conn(5)
+	var mu sync.Mutex
+	asked := map[string][]string{} // metric -> window keys
+	inner := f.Fn
+	f.SetFn(func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+		mu.Lock()
+		asked[read(q).Metric] = append(asked[read(q).Metric], w.Key)
+		mu.Unlock()
+		return inner(q, w)
+	})
+	loader := data.NewLoader("")
+	m := open(t, Options{Dashboard: d, Connections: conns(f), Loader: loader})
+	w := m.Window()
+	if got := strings.Join(asked["Requests"], ","); got != w.Key {
+		t.Errorf("line fetched %s, want only %s", got, w.Key)
+	}
+	if got := strings.Join(asked["Failures"], ","); got != w.Key+","+data.PrevPrefix+w.Key {
+		t.Errorf("stat fetched %s, want the window and the previous one", got)
+	}
+	stat := m.ps[1].srcs[0]
+	cur, ok1 := loader.Cached(stat, w)
+	prev, ok2 := loader.Cached(stat, data.Previous(w))
+	if !ok1 || !ok2 {
+		t.Fatal("both windows are cached")
+	}
+	if t0, _ := prev[0].Fields[0].Time(0); !t0.Equal(data.Previous(w).Start) || len(cur) == 0 {
+		t.Errorf("the previous window's data starts at %v", t0)
+	}
+	if _, ok := loader.Cached(m.ps[0].srcs[0], data.Previous(w)); ok {
+		t.Error("the line pane's previous window was fetched")
+	}
+	if out := plain(m); !strings.Contains(out, "vs prev 4h") {
+		t.Errorf("no delta:\n%s", out)
+	}
 }

@@ -263,3 +263,63 @@ func TestLookupsTakeWorkspace(t *testing.T) {
 		t.Errorf("guidance: %s", g)
 	}
 }
+
+// TestAddStatPane: the agent's pane schema and guidance list stat and its
+// options, add_pane saves one, and bad stat options are refused.
+func TestAddStatPane(t *testing.T) {
+	e, m, _ := setup(t)
+	s := string(m["add_pane"].Schema)
+	for _, want := range []string{`"stat"`, `"reduce"`, `"sparkline"`, `"delta"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("add_pane schema has no %s", want)
+		}
+	}
+	if !strings.Contains(catalog.Guidance(), "- stat: ") {
+		t.Error("guidance doesn't list stat")
+	}
+	if _, err := call(t, m, "add_pane", `{"pane":{"title":"errors","type":"stat","height":7,"options":{"reduce":"max","delta":"none"},"query":{"kind":"metrics","resource":"`+res+`","metric":"Http5xx"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	d := load(t, e)
+	p := d.Panes[len(d.Panes)-1]
+	if p.Type != "stat" || p.Options["reduce"] != "max" || p.Height != 7 {
+		t.Errorf("saved %+v", p)
+	}
+	for _, bad := range []string{`{"reduce":"median"}`, `{"colour":"red"}`} {
+		if _, err := call(t, m, "add_pane", `{"pane":{"title":"x","type":"stat","options":`+bad+`,"query":{"kind":"metrics","resource":"`+res+`","metric":"Http5xx"}}}`); err == nil {
+			t.Errorf("options %s accepted", bad)
+		}
+	}
+}
+
+// TestUpdateTableOverrides: update_pane replaces a table's fields.overrides
+// whole (#38): no override from the old list is left behind, and the new
+// one keeps its thresholds, min and max.
+func TestUpdateTableOverrides(t *testing.T) {
+	e, m, _ := setup(t)
+	if _, err := call(t, m, "update_pane", `{"title":"apim requests","changes":{"fields":{"defaults":{"decimals":1},"overrides":[{"match":"bytes","unit":"bytes"},{"match":"DurationMs","display":"meter","thresholds":{"warn":500,"critical":1000}}]}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, m, "update_pane", `{"title":"apim requests","changes":{"fields":{"overrides":[{"match":"cpu","unit":"ratio","display":"meter","max":1,"thresholds":{"warn":0.7}}]}}}`); err != nil {
+		t.Fatal(err)
+	}
+	var p config.Pane
+	for _, pp := range load(t, e).Panes {
+		if pp.Title == "apim requests" {
+			p = pp
+		}
+	}
+	f := p.Fields
+	if f == nil || len(f.Overrides) != 1 || f.Overrides[0].Match != "cpu" {
+		t.Fatalf("overrides replaced whole: %+v", f)
+	}
+	if f.Defaults.Decimals == nil || *f.Defaults.Decimals != 1 {
+		t.Error("defaults merge and are kept")
+	}
+	if c := f.For("DurationMs"); c.Thresholds != nil || c.Display != "" {
+		t.Errorf("an old override was left behind: %+v", c)
+	}
+	if c := f.For("cpu"); c.Unit != "ratio" || c.Max == nil || *c.Max != 1 || c.Thresholds == nil || *c.Thresholds.Warn != 0.7 {
+		t.Errorf("new override: %+v", c)
+	}
+}
