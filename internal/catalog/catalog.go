@@ -122,10 +122,17 @@ func (c Catalog) CheckConnection(conn config.Connection) error {
 	return k.CheckConfig(b)
 }
 
-func (c Catalog) CheckQuery(connType string, q config.Query) error {
-	k := c.connector(connType)
+func (c Catalog) CheckQuery(conn config.Connection, q config.Query) error {
+	k := c.connector(conn.Type)
 	if k == nil {
-		return fmt.Errorf("connection type %q: no such connector", connType)
+		return fmt.Errorf("connection type %q: no such connector", conn.Type)
+	}
+	if on, ok := k.(connect.ConnectionQueryChecker); ok {
+		b, err := json.Marshal(conn.Settings)
+		if err != nil {
+			return err
+		}
+		return on.CheckQueryOn(b, q.Fields())
 	}
 	return k.CheckQuery(q.Fields())
 }

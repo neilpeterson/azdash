@@ -107,3 +107,64 @@ func TestPolicyStopsBeforeSending(t *testing.T) {
 		t.Errorf("audit log:\n%s", s)
 	}
 }
+
+// TestWorkspaceQueries (#34, #39): workspace and Application Insights
+// queries use endpoints already on the list, so the list doesn't change.
+// Their POSTs pass; other verbs on the query paths, the classic
+// Application Insights API, and writes on subscription and resource-group
+// paths are blocked. IDs are placeholders.
+func TestWorkspaceQueries(t *testing.T) {
+	const (
+		ws   = "/subscriptions/s/resourceGroups/g/providers/Microsoft.OperationalInsights/workspaces/w"
+		comp = "/subscriptions/s/resourceGroups/g/providers/Microsoft.Insights/components/app"
+		guid = "00000000-0000-0000-0000-000000000000"
+	)
+	query := []string{
+		"https://api.loganalytics.io/v1" + ws + "/query",
+		"https://api.loganalytics.io/v1" + comp + "/query",
+		"https://api.loganalytics.io/v1/workspaces/" + guid + "/query",
+	}
+	for _, q := range query {
+		u, _ := url.Parse(q)
+		if err := Check("POST", u); err != nil {
+			t.Errorf("POST %s: %v", q, err)
+		}
+		for _, m := range []string{"GET", "PUT", "PATCH", "DELETE", "HEAD"} {
+			if err := Check(m, u); !errors.Is(err, ErrBlocked) {
+				t.Errorf("%s %s: expected a block, got %v", m, q, err)
+			}
+		}
+	}
+	block := []struct{ m, u string }{
+		{"POST", "https://api.applicationinsights.io/v1/apps/" + guid + "/query"},
+		{"GET", "https://api.applicationinsights.io/v1/apps/" + guid + "/query?query=requests"},
+		{"GET", "https://api.applicationinsights.io/v1/apps/" + guid + "/metrics/requests/count"},
+		{"POST", "https://api.loganalytics.io/v1/workspaces/" + guid + "/query/../purge"},
+		{"POST", "https://management.azure.com" + ws + "/purge"},
+		{"POST", "https://management.azure.com" + ws + "/sharedKeys"},
+		{"POST", "https://management.azure.com" + ws + "/regenerateSharedKey"},
+		{"POST", "https://management.azure.com" + comp + "/ApiKeys"},
+		{"PUT", "https://management.azure.com" + ws},
+		{"DELETE", "https://management.azure.com" + comp},
+		{"PUT", "https://management.azure.com/subscriptions/s"},
+		{"DELETE", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
+		{"PUT", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
+		{"PATCH", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
+	}
+	for _, c := range block {
+		u, _ := url.Parse(c.u)
+		if err := Check(c.m, u); !errors.Is(err, ErrBlocked) {
+			t.Errorf("%s %s: expected a block, got %v", c.m, c.u, err)
+		}
+	}
+	// The parameter lists' reads (#39) are ARM GETs.
+	for _, g := range []string{"https://management.azure.com/subscriptions?api-version=2022", "https://management.azure.com/subscriptions/s/resourcegroups?api-version=2022"} {
+		u, _ := url.Parse(g)
+		if err := Check("GET", u); err != nil {
+			t.Errorf("GET %s: %v", g, err)
+		}
+	}
+	if len(postAllow) != 4 {
+		t.Errorf("the POST allowlist changed: %d entries", len(postAllow))
+	}
+}

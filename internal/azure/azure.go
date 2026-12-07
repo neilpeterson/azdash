@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -64,9 +65,13 @@ type MetricsAPI interface {
 	List(ctx context.Context, resource string, q MetricQuery) (MetricResponse, error)
 }
 
-// LogsAPI runs a resource-centric Log Analytics query.
+// LogsAPI runs Log Analytics queries: resource-centric (a resource's,
+// an Application Insights component's or a workspace's ARM ID) or against a
+// workspace by its Workspace ID (a GUID). Both are read-only POSTs on the
+// guard's allowlist.
 type LogsAPI interface {
 	QueryResource(ctx context.Context, resource, kql string, start, end time.Time) (LogResponse, error)
+	QueryWorkspace(ctx context.Context, workspaceID, kql string, start, end time.Time) (LogResponse, error)
 }
 
 // NewCredential reuses the Azure CLI sign-in (az login).
@@ -262,6 +267,18 @@ func (l *logsClient) QueryResource(ctx context.Context, resource, kql string, st
 	return convertLogs(resp.QueryResults), nil
 }
 
+func (l *logsClient) QueryWorkspace(ctx context.Context, workspaceID, kql string, start, end time.Time) (LogResponse, error) {
+	ti := azlogs.NewTimeInterval(start.UTC(), end.UTC())
+	resp, err := l.c.QueryWorkspace(ctx, workspaceID, azlogs.QueryBody{Query: &kql, Timespan: &ti}, nil)
+	if err == nil && resp.Error != nil {
+		err = resp.Error
+	}
+	if err != nil {
+		return LogResponse{}, Explain(err, workspaceID)
+	}
+	return convertLogs(resp.QueryResults), nil
+}
+
 func convertLogs(r azlogs.QueryResults) LogResponse {
 	var out LogResponse
 	if len(r.Tables) == 0 {
@@ -285,6 +302,17 @@ func convertLogs(r azlogs.QueryResults) LogResponse {
 }
 
 // ---------- resource IDs ----------
+
+var (
+	guidRE      = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
+	workspaceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.OperationalInsights/workspaces/[^/]+$`)
+)
+
+// IsGUID reports whether s is a GUID, such as a workspace's Workspace ID.
+func IsGUID(s string) bool { return guidRE.MatchString(s) }
+
+// IsWorkspaceID reports whether s is a Log Analytics workspace's ARM ID.
+func IsWorkspaceID(s string) bool { return workspaceRE.MatchString(s) }
 
 // Subscription returns the subscription ID in a resource ID.
 func Subscription(resource string) string {

@@ -9,6 +9,10 @@
         "properties": {
           "type": {
             "const": "azure"
+          },
+          "workspace": {
+            "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+            "type": "string"
           }
         },
         "required": [
@@ -303,6 +307,12 @@
                 },
                 {
                   "additionalProperties": false,
+                  "not": {
+                    "required": [
+                      "resource",
+                      "workspace"
+                    ]
+                  },
                   "properties": {
                     "connection": {
                       "description": "the connection it runs on (default azure)",
@@ -315,13 +325,16 @@
                       "type": "string"
                     },
                     "resource": {
-                      "description": "Azure resource ID",
+                      "description": "Azure resource ID (a resource, or an Application Insights component)",
+                      "type": "string"
+                    },
+                    "workspace": {
+                      "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
                       "type": "string"
                     }
                   },
                   "required": [
                     "kind",
-                    "resource",
                     "kql"
                   ],
                   "type": "object"
@@ -372,6 +385,12 @@
               },
               {
                 "additionalProperties": false,
+                "not": {
+                  "required": [
+                    "resource",
+                    "workspace"
+                  ]
+                },
                 "properties": {
                   "connection": {
                     "description": "the connection it runs on (default azure)",
@@ -384,13 +403,16 @@
                     "type": "string"
                   },
                   "resource": {
-                    "description": "Azure resource ID",
+                    "description": "Azure resource ID (a resource, or an Application Insights component)",
+                    "type": "string"
+                  },
+                  "workspace": {
+                    "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
                     "type": "string"
                   }
                 },
                 "required": [
                   "kind",
-                  "resource",
                   "kql"
                 ],
                 "type": "object"

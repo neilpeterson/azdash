@@ -103,12 +103,15 @@ Values are bucketed at a fixed grain per range, the same as the Azure portal (1 
 
 A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by class: 2xx in the theme's gradient, 4xx and 5xx in the theme's warning colors. Any other split draws its five largest values in shades of the theme, and sums the rest into `other`.
 
-**`kind: logs`** runs KQL against the resource's logs (the Log Analytics workspace its diagnostic settings send to; you don't name the workspace):
+**`kind: logs`** runs KQL in Log Analytics, against one resource's logs or a whole workspace:
 
 | Key | Meaning |
 |---|---|
-| `resource` | The resource ID. |
+| `resource` | A resource ID: the query reads that resource's logs (the workspace its diagnostic settings send to; you don't name the workspace). An Application Insights component's ID reads its telemetry. |
+| `workspace` | Instead of `resource`: a Log Analytics workspace, by its resource ID or its Workspace ID (a GUID). The query reads the whole workspace: every table, from every resource that sends to it. |
 | `kql` | The query. The dashboard's range is applied for you, so it needs no time filter. `\| take 200` is appended. |
+
+Give `resource` or `workspace`, not both. A query with neither uses its connection's `workspace` (see [Connections](#connections)); with none at all it's an error: `a logs query needs resource or workspace (or a connection with workspace)`. A workspace ID is an address, not a credential: azdash still reads with your `az login`, and Log Analytics checks your access.
 
 A table guesses how to show each column from its type and name: times in local time, columns named like `responseCode`, `statusCode` or `resultCode` colored by HTTP status class, columns named like `…duration…` or `…ms` drawn as a value plus a meter, other numbers right-aligned, and text left-aligned (URLs show only the path). Field settings override the guess.
 
@@ -133,6 +136,46 @@ panes:
         | project TimeGenerated, CsMethod, CsUriStem, ScStatus, TimeTaken
         | sort by TimeTaken desc
 ```
+
+A workspace query sees every table in the workspace, so it can count across resources:
+
+```yaml
+name: workspace
+panes:
+  - title: errors by resource
+    type: table
+    width: full
+    query:
+      kind: logs
+      workspace: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.OperationalInsights/workspaces/<workspace>
+      kql: |
+        AzureDiagnostics
+        | where Level == "Error"
+        | summarize errors = count() by Resource
+        | sort by errors desc
+```
+
+`workspace: <workspace-id>` with the Workspace ID GUID from the workspace's overview page works the same way. KQL that names other workspaces (`workspace("…").AzureDiagnostics`) runs as written; Log Analytics checks your access to each.
+
+**Application Insights.** Pass a workspace-based Application Insights component as `resource`. Its tables are `AppRequests`, `AppDependencies`, `AppExceptions` and `AppTraces` (classic Application Insights isn't supported):
+
+```yaml
+name: app insights
+panes:
+  - title: failed requests
+    type: table
+    width: full
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | where Success == false
+        | project TimeGenerated, Name, ResultCode, DurationMs
+        | sort by TimeGenerated desc
+```
+
+A pane's title shows the resource's, component's or workspace's name (the first 8 characters of a Workspace ID). An empty workspace query says `no rows for this range`; an empty resource query also asks whether diagnostic logging is on for it.
 
 ## Several queries
 
@@ -260,7 +303,34 @@ panes:
       metric: RequestCount
 ```
 
-An azure connection takes no settings yet (it always signs in with `az login`), so today a named one reads the same as the default. Connections with settings, such as a Log Analytics workspace (#34), and connections shared across dashboards in `settings.yaml`, are planned.
+An azure connection always signs in with `az login`; it never takes a key, token or password. It has one optional setting, `workspace`: the Log Analytics workspace (resource ID or Workspace ID GUID) that its logs queries read when they name neither `resource` nor `workspace`. Metrics queries ignore it.
+
+```yaml
+name: ops
+connections:
+  ops-logs: { type: azure, workspace: <workspace-id> }
+panes:
+  - title: container errors
+    type: table
+    width: full
+    query:
+      connection: ops-logs
+      kind: logs
+      kql: |
+        ContainerLogV2
+        | where LogLevel == "error"
+        | project TimeGenerated, PodName, LogMessage
+```
+
+**Shared connections.** Connections you use in many dashboards can live in your settings file instead, in the same shape. Every dashboard can name them; when a dashboard declares a connection with the same name, the dashboard's wins.
+
+```yaml
+# ~/.config/azdash/settings.yaml (Windows: %APPDATA%\azdash\settings.yaml)
+connections:
+  ops-logs: { type: azure, workspace: <workspace-id> }
+```
+
+Cached data is kept per connection and its settings, so two dashboards whose `ops-logs` point at different workspaces never show each other's rows.
 
 ## Placeholders
 
