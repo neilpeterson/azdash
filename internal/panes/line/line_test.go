@@ -2,6 +2,7 @@ package line
 
 import (
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -17,13 +18,22 @@ import (
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
 
+// now is a fixed clock, and TestMain fixes the time zone, so the axis labels
+// are the same on every run (the 4h window ends at 3 PM UTC: 12 PM to 2 PM).
+var now = time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC)
+
+func TestMain(m *testing.M) {
+	time.Local = time.UTC
+	os.Exit(m.Run())
+}
+
 func fake(split bool, agg string) (*Pane, data.Window) {
 	m := &config.MetricSpec{Resource: res, Name: "Requests", Aggregation: agg}
 	if split {
 		m.Split = "GatewayResponseCodeCategory"
 	}
 	p := New(config.Pane{Title: "apim", Type: "line", Metric: m}, &azure.FakeMetrics{})
-	w := data.PresetWindow("4h", time.Now())
+	w := data.PresetWindow("4h", now)
 	v, e := make([]float64, 48), make([]float64, 48)
 	for i := range v {
 		v[i] = 150000 + 30000*math.Sin(float64(i)/4)
@@ -33,7 +43,7 @@ func fake(split bool, agg string) (*Pane, data.Window) {
 	if split {
 		dims = map[string][]float64{"2xx": v, "4xx": e}
 	}
-	p.SetResult(w, data.Series{Start: w.Start, Grain: w.Grain, Dims: dims, Unit: "Count", Fetched: time.Now()}, nil)
+	p.SetResult(w, data.Series{Start: w.Start, Grain: w.Grain, Dims: dims, Unit: "Count", Fetched: now}, nil)
 	return p, w
 }
 
@@ -43,7 +53,7 @@ func draw(p *Pane, ctx panes.DrawContext) string {
 		ctx.Theme = theme.Default
 	}
 	if ctx.Now.IsZero() {
-		ctx.Now = time.Now().Add(time.Hour)
+		ctx.Now = now.Add(time.Hour)
 	}
 	p.Draw(c, render.Rect{W: 90, H: 20}, ctx)
 	return c.Plain()
@@ -57,7 +67,7 @@ func TestStyles(t *testing.T) {
 		if st == "pixels" {
 			want = "pixels (no kitty graphics → blocks)"
 		}
-		for _, s := range []string{want + " · apim · apim", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "PM"} {
+		for _, s := range []string{want + " · apim · apim", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "12 PM", "2 PM", "UTC+00:00"} {
 			if !strings.Contains(out, s) {
 				t.Errorf("%s: missing %q\n%s", st, s, out)
 			}
@@ -84,7 +94,7 @@ func TestHoverAndZoomPreview(t *testing.T) {
 
 func TestStates(t *testing.T) {
 	p := New(config.Pane{Title: "fd", Type: "line", Metric: &config.MetricSpec{Resource: res, Name: "RequestCount"}}, nil)
-	w := data.PresetWindow("1h", time.Now())
+	w := data.PresetWindow("1h", now)
 	if out := draw(p, panes.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
 		t.Error(out)
 	}
