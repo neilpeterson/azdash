@@ -1,11 +1,12 @@
-// Package examples embeds the sample dashboards: `azdash new` writes the
-// sample as the starter file, and `azdash demo` opens the demo dashboard
-// on built-in data.
+// Package examples embeds the sample dashboards: `azdash new [-from
+// <sample>]` writes one as a starter file, and `azdash demo [sample]` opens
+// one on built-in data.
 package examples
 
 import _ "embed"
 
-// Sample is examples/sample.yaml.
+// Sample is examples/sample.yaml, the edge sample: Front Door and API
+// Management.
 //
 //go:embed sample.yaml
 var Sample []byte
@@ -15,22 +16,53 @@ var Sample []byte
 //go:embed demo.yaml
 var Demo []byte
 
-// Named is an embedded dashboard and the name `azdash demo <name>` opens
-// it by.
+//go:embed webapp-sql.yaml
+var webappSQL []byte
+
+//go:embed aks.yaml
+var aks []byte
+
+//go:embed functions-servicebus.yaml
+var functionsServiceBus []byte
+
+// Named is an embedded dashboard, the name `azdash new -from` and `azdash
+// demo` know it by, and its file in examples/.
 type Named struct {
 	Name string
+	File string
 	YAML []byte
 }
 
-// Samples are the dashboards `azdash demo` can open, the default first.
-var Samples = []Named{{"demo", Demo}}
+// The samples each command opens when none is named.
+const (
+	DefaultNew  = "edge"
+	DefaultDemo = "demo"
+)
+
+// Samples are the embedded dashboards.
+var Samples = []Named{
+	{"edge", "sample.yaml", Sample},
+	{"webapp-sql", "webapp-sql.yaml", webappSQL},
+	{"aks", "aks.yaml", aks},
+	{"functions-servicebus", "functions-servicebus.yaml", functionsServiceBus},
+	{"demo", "demo.yaml", Demo},
+}
 
 // Find returns the sample called name.
-func Find(name string) ([]byte, bool) {
+func Find(name string) (Named, bool) {
 	for _, s := range Samples {
 		if s.Name == name {
-			return s.YAML, true
+			return s, true
 		}
 	}
-	return nil, false
+	return Named{}, false
+}
+
+// Names are the samples' names, in order.
+func Names() []string {
+	out := make([]string, len(Samples))
+	for i, s := range Samples {
+		out[i] = s.Name
+	}
+	return out
 }

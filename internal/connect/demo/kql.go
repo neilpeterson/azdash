@@ -33,6 +33,9 @@ type plan struct {
 	// descending unless asc.
 	sortBy string
 	asc    bool
+	// failed: a where keeps only failures (Success == false), so status
+	// codes are 4xx and 5xx and success is false.
+	failed bool
 }
 
 type summary struct {
@@ -86,6 +89,10 @@ func parseKQL(kql string) plan {
 			for _, it := range splitTop(rest, ',') {
 				p.cols = appendCol(p.cols, p.name(it))
 			}
+		case "where":
+			if failedRE.MatchString(rest) {
+				p.failed = true
+			}
 		case "summarize":
 			p.sum = parseSummarize(rest)
 			p.cols = nil
@@ -110,6 +117,9 @@ func parseKQL(kql string) plan {
 	}
 	return p
 }
+
+// failedRE matches a where clause that keeps failures.
+var failedRE = regexp.MustCompile(`(?i)\bsuccess\w*\s*==\s*(false|"false"|0)\b`)
 
 func appendCol(cols []string, c string) []string {
 	if cols == nil {
@@ -333,6 +343,11 @@ const (
 	colHost
 	colIP
 	colBool
+	colNamespace
+	colPod
+	colContainer
+	colExceptionType
+	colErrorMessage
 )
 
 // kindOf picks a column's values from its name (a KQL type suffix such as
@@ -365,6 +380,16 @@ func kindOf(name string) colKind {
 		return colRegion
 	case has(n, "level", "severity"):
 		return colLevel
+	case has(n, "namespace"):
+		return colNamespace
+	case n == "pod" || has(n, "podname"):
+		return colPod
+	case n == "container" || has(n, "containername"):
+		return colContainer
+	case has(n, "exceptiontype", "problemid"):
+		return colExceptionType
+	case has(n, "outermessage", "innermostmessage", "errormessage"):
+		return colErrorMessage
 	case has(n, "message", "msg", "detail", "exception"):
 		return colMessage
 	case has(n, "operation", "name", "api", "endpoint"):
@@ -413,6 +438,14 @@ func categories(name string) (frame.FieldType, []any, []float64) {
 		return frame.String, strs(hosts...), []float64{0.4, 0.35, 0.25}
 	case colBool:
 		return frame.Bool, []any{true, false}, []float64{0.95, 0.05}
+	case colNamespace:
+		return frame.String, strs(namespaces...), namespaceShares
+	case colPod:
+		return frame.String, strs(pods...), podShares
+	case colContainer:
+		return frame.String, strs(containers...), podShares
+	case colExceptionType:
+		return frame.String, strs(exceptionTypes...), exceptionShares
 	}
 	return frame.String, strs("a", "b", "c"), []float64{0.5, 0.3, 0.2}
 }
@@ -431,7 +464,14 @@ var (
 		"Warning":     {"slow dependency call", "retrying request", "cache miss storm"},
 		"Error":       {"dependency timeout", "upstream returned 503", "connection reset"},
 	}
-	statusCodes = [][]float64{{200, 200, 200, 201, 204}, {301, 304}, {400, 404, 404, 429}, {500, 502, 503}}
+	namespaces      = []string{"shop", "payments", "ingress-nginx", "kube-system", "monitoring"}
+	namespaceShares = []float64{0.38, 0.24, 0.18, 0.12, 0.08}
+	pods            = []string{"orders-api-7c9d8b6f5-x2k4q", "orders-api-7c9d8b6f5-m8tzr", "payments-6f4b9c7d8-q7wpl", "ingress-nginx-controller-5d88495688-hn2vc", "coredns-7db6d8ff4d-9kz7s"}
+	containers      = []string{"orders-api", "orders-api", "payments", "controller", "coredns"}
+	podShares       = []float64{0.3, 0.25, 0.2, 0.15, 0.1}
+	exceptionTypes  = []string{"System.TimeoutException", "System.Net.Http.HttpRequestException", "Azure.Messaging.ServiceBus.ServiceBusException", "System.InvalidOperationException", "System.NullReferenceException"}
+	exceptionShares = []float64{0.34, 0.26, 0.18, 0.13, 0.09}
+	statusCodes     = [][]float64{{200, 200, 200, 201, 204}, {301, 304}, {400, 404, 404, 429}, {500, 502, 503}}
 )
 
 // pick chooses an index by shares with u in [0, 1).
@@ -497,6 +537,17 @@ func cell(k colKind, name string, s uint64, t time.Time) (frame.FieldType, any) 
 		return frame.String, fmt.Sprintf("10.0.%d.%d", int(u*8), 2+int(u01(s, 11)*250))
 	case colBool:
 		return frame.Bool, u < 0.95
+	case colNamespace:
+		return frame.String, namespaces[pick(u, namespaceShares)]
+	case colPod:
+		return frame.String, pods[pick(u, podShares)]
+	case colContainer:
+		return frame.String, containers[pick(u, podShares)]
+	case colExceptionType:
+		return frame.String, exceptionTypes[pick(u, exceptionShares)]
+	case colErrorMessage:
+		ms := messages["Error"]
+		return frame.String, ms[int(u*float64(len(ms)))]
 	}
 	return frame.String, []string{"a", "b", "c"}[int(u*3)]
 }
@@ -548,6 +599,9 @@ func rows(q query, p plan, w data.Window) frame.Frame {
 		rs := mix(base ^ mix(uint64(slot)))
 		for j, c := range cols {
 			typ, v := cell(p.kind(c), p.fromName(c), rs, t)
+			if p.failed {
+				v = failure(p.kind(c), p.fromName(c), rs, v)
+			}
 			f.Fields[j].Type = typ
 			f.Fields[j].Values = append(f.Fields[j].Values, v)
 		}
@@ -558,6 +612,23 @@ func rows(q query, p plan, w data.Window) frame.Frame {
 		}
 	}
 	return f
+}
+
+// failure is a cell's value v in a row a where kept as a failure: status
+// codes are 4xx or 5xx, success is false.
+func failure(k colKind, name string, s uint64, v any) any {
+	switch k {
+	case colStatus:
+		c := statusCodes[2+int(u01(s, 37)*2)]
+		code := c[int(u01(s, 31)*float64(len(c)))]
+		if strings.HasSuffix(strings.ToLower(name), "_s") {
+			return strconv.Itoa(int(code))
+		}
+		return code
+	case colBool:
+		return false
+	}
+	return v
 }
 
 // fromName is the name a column's values follow (a _s suffix makes codes text).

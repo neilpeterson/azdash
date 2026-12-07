@@ -171,3 +171,16 @@ func TestWrapBreaksLongWords(t *testing.T) {
 		}
 	}
 }
+
+// TestExamplesNeutral: the example requests fit any architecture; none
+// names an Azure service.
+func TestExamplesNeutral(t *testing.T) {
+	for _, e := range Examples {
+		l := strings.ToLower(e)
+		for _, svc := range []string{"apim", "api management", "front door", "app service", "aks", "sql", "cosmos", "service bus", "function"} {
+			if strings.Contains(l, svc) {
+				t.Errorf("example %q names %s", e, svc)
+			}
+		}
+	}
+}

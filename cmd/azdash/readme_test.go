@@ -11,7 +11,8 @@ import (
 	"github.com/neilpeterson/azdash/internal/catalog"
 )
 
-// TestReadmeCommands: every command and flag in azdash -h is in the README.
+// TestReadmeCommands: every command and flag in azdash -h and azdash new
+// -h is in the README.
 func TestReadmeCommands(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
 	if err != nil {
@@ -20,6 +21,7 @@ func TestReadmeCommands(t *testing.T) {
 	readme := string(b)
 	var out, errb bytes.Buffer
 	run([]string{"-h"}, &out, &errb)
+	run([]string{"new", "-h"}, &out, &errb) // the subcommand's own flags (-from)
 	help := out.String() + errb.String()
 	for _, m := range regexp.MustCompile(`(?m)^  azdash (\w+) `).FindAllStringSubmatch(usage, -1) {
 		if !strings.Contains(readme, "`azdash "+m[1]) {
@@ -27,7 +29,7 @@ func TestReadmeCommands(t *testing.T) {
 		}
 	}
 	flags := regexp.MustCompile(`(?m)^  (-\w+)`).FindAllStringSubmatch(help, -1)
-	if len(flags) < 4 {
+	if len(flags) < 5 || !strings.Contains(help, "  -from") {
 		t.Fatalf("flags not found in -h:\n%s", help)
 	}
 	for _, m := range flags {

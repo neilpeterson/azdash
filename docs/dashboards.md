@@ -15,7 +15,17 @@ Every example here is a whole dashboard that passes `azdash validate`. Resource 
 
 A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `azdash list` shows what it can find.
 
-Start one from the sample with `azdash new <name>`. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. `azdash demo` opens a dashboard with every widget type on built-in data, without Azure, so you can see what each pane looks like before writing your own.
+Start one from a sample with `azdash new [-from <sample>] <name>`. The samples, all with `<placeholder>` IDs:
+
+| Sample | What it shows |
+|---|---|
+| `edge` (default) | Front Door requests, API Management requests by status class, and an API Management log table |
+| `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; a failed-requests table |
+| `aks` | AKS node CPU and memory, pod count, log volume by namespace and a container log table |
+| `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
+| `demo` | Every widget type (the demo dashboard) |
+
+`azdash demo <sample>` opens one on built-in data, so you can see it before filling it in. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `azdash demo` opens a dashboard with every widget type on built-in data, without Azure, so you can see what each pane looks like before writing your own.
 
 ## The parts
 
