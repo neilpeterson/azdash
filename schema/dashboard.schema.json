@@ -121,6 +121,42 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "bar"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "description": "most bars shown (default 10); the rest are summed into an other bar",
+                      "maximum": 50,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "sort": {
+                      "description": "bar order: value (largest first, default), name, or query (the query's own order)",
+                      "enum": [
+                        "value",
+                        "name",
+                        "query"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
           }
         ],
         "properties": {
@@ -498,7 +534,8 @@
             "enum": [
               "line",
               "table",
-              "stat"
+              "stat",
+              "bar"
             ]
           },
           "width": {

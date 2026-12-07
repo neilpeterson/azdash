@@ -135,6 +135,27 @@ panes:
         | summarize p95_ms = percentile(DurationMs, 95)
 ```
 
+### `bar`
+
+Horizontal bars by category, largest first: a dim label, a gradient bar and the value. Hover a bar for its exact value and share of the total; when bars overflow, select the pane and scroll them.
+
+- **Data**: a table whose first text column labels the bars and first number column sizes them (a `logs` query with `summarize count() by ApiId`), or time series, one bar per split value (a `metrics` query with a `split`).
+- **Options**: `sort` (`value`, the default; `name`; `query`) and `limit` (default 10, 1–50; the rest are added into an `other` bar). `fields:` `thresholds` color bars at warn or critical; `min`/`max` fix the scale.
+
+```yaml
+name: bar-example
+panes:
+  - title: requests by api
+    type: bar
+    options: { limit: 8 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize requests = count() by ApiId
+```
+
 ## Commands
 
 | Command | What it does |

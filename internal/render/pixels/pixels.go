@@ -93,37 +93,57 @@ func (c *Compositor) Resize(cellW, cellH int) {
 // BeginFrame forgets the previous frame's placements.
 func (c *Compositor) BeginFrame() { c.reqs = c.reqs[:0] }
 
-// Draw blanks the graph cells and queues an image placement for pane id.
-// It returns line tops for overlays, and false when there is no image to
-// show yet (the caller draws a text style meanwhile). onScreen false skips
-// all image work for panes scrolled out of view.
+// Draw blanks the graph cells and queues the line chart's image for pane
+// id. It returns line tops for overlays, and false when there is no image
+// to show yet (the caller draws a text style meanwhile). onScreen false
+// skips all image work for panes scrolled out of view.
 func (c *Compositor) Draw(cv *render.Canvas, id int, gr render.Rect, lines []chart.Line, sc chart.Scale, onScreen bool) ([][]int, bool) {
 	tops := chart.LineTops(gr, lines, sc)
-	if !c.Enabled || gr.W <= 0 || gr.H <= 0 {
-		return tops, false
-	}
-	if !onScreen {
-		return tops, true
-	}
-	W, H := gr.W*c.CellW, gr.H*c.CellH
 	h := fnv.New64a()
-	fmt.Fprint(h, W, H, gr.H, sc.Lo, sc.Top)
+	fmt.Fprint(h, gr.H, sc.Lo, sc.Top)
 	for _, l := range lines {
 		fmt.Fprint(h, l.Key, l.Fill, l.G)
 		for _, v := range l.Vals {
 			fmt.Fprint(h, math.Float64bits(v))
 		}
 	}
-	key := h.Sum64()
+	ls := append([]chart.Line(nil), lines...)
+	rows := gr.H
+	drawn := c.Image(cv, id, gr, h.Sum64(), func(W, H int, s float64) image.Image {
+		return Rasterize(ls, sc, W, H, rows, s)
+	}, onScreen)
+	return tops, drawn
+}
+
+// Raster draws a widget's image at W×H pixels; s scales strokes and radii
+// (1 at 16px-tall cells).
+type Raster func(W, H int, s float64) image.Image
+
+// Image blanks the cells of gr and queues an image for pane id that any
+// widget draws: raster is run in the background at gr's real pixel size
+// whenever key (a hash of everything the image shows) or the size changes,
+// and the image is placed under the text layer. It reports false when there
+// is no image to show yet (the caller draws text meanwhile). onScreen false
+// skips all image work for panes scrolled out of view.
+func (c *Compositor) Image(cv *render.Canvas, id int, gr render.Rect, key uint64, raster Raster, onScreen bool) bool {
+	if !c.Enabled || gr.W <= 0 || gr.H <= 0 {
+		return false
+	}
+	if !onScreen {
+		return true
+	}
+	W, H := gr.W*c.CellW, gr.H*c.CellH
+	h := fnv.New64a()
+	fmt.Fprint(h, W, H, key)
+	key = h.Sum64()
 	iid := idBase + id
 	c.known[iid] = true
 	p := c.pics[iid]
 	if (p == nil || p.key != key) && c.pending[iid] != key {
 		c.pending[iid] = key
-		ls := append([]chart.Line(nil), lines...)
 		scale := float64(c.CellH) / 16
 		job := func() ReadyMsg {
-			img := Rasterize(ls, sc, W, H, gr.H, scale)
+			img := raster(W, H, scale)
 			return ReadyMsg{ID: iid, img: &picture{key: key, w: W, h: H, tx: transmit(iid, img)}}
 		}
 		if c.Send == nil {
@@ -134,17 +154,17 @@ func (c *Compositor) Draw(cv *render.Canvas, id int, gr render.Rect, lines []cha
 		}
 	}
 	if p == nil {
-		return tops, false
+		return false
 	}
 	cv.Fill(gr, render.Bg)
 	if p.w != W || p.h != H {
 		// The last image is another size (full screen, chat, resize): placing
-		// it would stretch it, so the plot area stays blank until the new one
+		// it would stretch it, so the area stays blank until the new one
 		// lands. A same-size image with older data or colors is still shown.
-		return tops, true
+		return true
 	}
 	c.reqs = append(c.reqs, request{id: iid, gr: gr, w: p.w, h: p.h})
-	return tops, true
+	return true
 }
 
 // OnReady stores a finished render unless a newer one superseded it.
