@@ -6,7 +6,7 @@ Status: **draft**, written before the rebuild. Change it when a boundary turns o
 
 ## Principles
 
-- **One module** at the repo root: `github.com/neilpeterson/azdash`, Go 1.27. `prototype/` keeps its own `go.mod` and is never imported.
+- **One module** at the repo root: `github.com/neilpeterson/azdash`, Go 1.27.
 - **Dependencies point one way** (see the diagram). Rendering knows nothing about Azure; data knows nothing about drawing; only `app` sees everything.
 - **Every Azure request goes through the read-only guard.** No package builds its own HTTP client or Azure client outside `internal/azure`.
 - **The UI never blocks.** Fetches, rasterizing and agent turns run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
@@ -212,8 +212,8 @@ Versions live in the user state folder, keyed by the dashboard file's absolute p
 
 - **Fakes, not Azure.** `azure` is behind interfaces; tests use fakes or recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
 - **Live smoke tests** run only with `AZDASH_LIVE=1` and resource IDs in `AZDASH_AFD` / `AZDASH_APIM`; never in CI.
-- **Golden frames.** Panes and the app render to a `Canvas`; tests compare the ANSI-stripped text against `testdata/golden/*.txt`, refreshed with `go test ./... -update`. A PNG snapshot helper (as in the prototype) is optional for looking at changes.
-- **App behavior** is tested by sending Bubble Tea messages (keys, mouse, window size, data) to the model and checking state and frames, as the prototype's tests do.
+- **Golden frames.** Panes and the app render to a `Canvas`; tests compare the ANSI-stripped text against `testdata/golden/*.txt`, refreshed with `go test ./... -update`. A PNG snapshot helper is optional for looking at changes.
+- **App behavior** is tested by sending Bubble Tea messages (keys, mouse, window size, data) to the model and checking state and frames.
 - **Guard tests** prove PUT, PATCH, DELETE, unknown POSTs and secret-returning reads are refused before they leave the process.
 - **CI** (GitHub Actions) on Ubuntu, macOS and Windows: `gofmt` check, `go vet`, `go test ./...`, `go build ./cmd/azdash`.
 
@@ -223,4 +223,3 @@ Versions live in the user state folder, keyed by the dashboard file's absolute p
 - Stay inside the packages your issue is about. If you need a change elsewhere (usually an interface), make the smallest edit, say so in the PR, and keep it in its own commit.
 - Build against interfaces and fakes, not against another issue's unfinished code.
 - Done means: the issue's "done when" checks pass and `gofmt`/`go vet`/`go test ./...` are clean on all three platforms in CI. If behavior has to differ from the spec, stop and ask on the issue instead.
-- The prototype is a reference for tricky parts (pixel placement, table scrolling, grains). Port ideas, not code wholesale, and keep to these package boundaries.

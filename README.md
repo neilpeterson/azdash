@@ -67,7 +67,7 @@ az login
 go run ./cmd/azdash login
 ```
 
-**The real build.** From the repo folder, start a dashboard from the sample, fill in its `<placeholders>` with your resource IDs, then open it:
+From the repo folder, start a dashboard from the sample, fill in its `<placeholders>` with your resource IDs, then open it:
 
 ```bash
 go run ./cmd/azdash new mydash
@@ -79,10 +79,4 @@ go run ./cmd/azdash mydash
 
 Keep files with real resource IDs out of git; for one in the repo folder, add it to `.git/info/exclude`.
 
-**The prototype** (throwaway reference in `prototype/`, its own Go module). Pass a Front Door profile and an APIM service resource ID, as flags or through `AZDASH_AFD` and `AZDASH_APIM`. This reads them from `mydash.yaml`:
-
-```bash
-cd prototype && AZDASH_AFD=$(grep -m1 'Microsoft.Cdn' ../mydash.yaml | awk '{print $2}') AZDASH_APIM=$(grep -m1 'ApiManagement' ../mydash.yaml | awk '{print $2}') go run ./live
-```
-
-Pixel charts need a terminal with Kitty graphics (Ghostty, Kitty, WezTerm); elsewhere both fall back to block characters.
+Pixel charts need a terminal with Kitty graphics (Ghostty, Kitty, WezTerm); elsewhere they fall back to block characters.

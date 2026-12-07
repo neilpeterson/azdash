@@ -9,7 +9,7 @@ Before starting any work, read:
 
 How issues are triaged, designed and run in parallel: [docs/workflow.md](docs/workflow.md) (for the maintainer and the dispatcher session; not needed to implement an issue).
 
-Original design and rationale: [docs/design.md](docs/design.md). `prototype/` is throwaway ideation code, kept as a reference until the rebuild reaches parity; never import it.
+Original design and rationale: [docs/design.md](docs/design.md).
 
 ## Stack (decided)
 
