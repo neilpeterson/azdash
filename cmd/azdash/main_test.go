@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/neilpeterson/azdash/examples"
 )
 
 func TestCommands(t *testing.T) {
@@ -53,5 +55,58 @@ func TestCommands(t *testing.T) {
 	}
 	if code := run([]string{"missing"}, &out, &errb); code != 1 {
 		t.Error("missing dashboard")
+	}
+}
+
+// TestNewFrom: `azdash new -from <sample>` writes each sample, named after
+// the file, and it validates; an unknown sample lists the choices.
+func TestNewFrom(t *testing.T) {
+	isolate(t)
+	var out, errb bytes.Buffer
+	for _, s := range examples.Samples {
+		name := "my-" + s.Name
+		out.Reset()
+		errb.Reset()
+		if code := run([]string{"new", "-from", s.Name, name}, &out, &errb); code != 0 {
+			t.Fatalf("new -from %s: %d %s", s.Name, code, errb.String())
+		}
+		b, err := os.ReadFile(name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) // a Windows checkout may be CRLF
+		if !strings.Contains(string(b), "\nname: "+name+"\n") || strings.Contains(string(b), "examples/"+s.File) {
+			t.Errorf("%s: the starter file keeps the sample's name or path:\n%s", s.Name, b)
+		}
+		out.Reset()
+		if code := run([]string{"validate", name}, &out, &errb); code != 0 || !strings.Contains(out.String(), "valid") {
+			t.Errorf("validate %s: %d %s %s", s.Name, code, out.String(), errb.String())
+		}
+	}
+	errb.Reset()
+	if code := run([]string{"new", "-from", "nope", "x"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, demo`) {
+		t.Errorf("unknown sample: %d %s", code, errb.String())
+	}
+	if _, err := os.Stat("x.yaml"); err == nil {
+		t.Error("an unknown sample wrote a file")
+	}
+	if code := run([]string{"new", "-from", "aks"}, &out, &errb); code != 2 {
+		t.Errorf("no name: %d", code)
+	}
+	// a CRLF checkout (Windows) keeps its line endings
+	crlf := examples.Named{Name: "edge", File: "sample.yaml", YAML: bytes.ReplaceAll(bytes.ReplaceAll(examples.Sample, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))}
+	if code := newDashboard("crlf", crlf, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	if got, _ := os.ReadFile("crlf.yaml"); !bytes.Contains(got, []byte("\nname: crlf\r\n")) {
+		t.Errorf("the name line lost its CRLF:\n%q", got)
+	}
+	// plain new is the edge sample
+	if code := run([]string{"new", "plain"}, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	got, _ := os.ReadFile("plain.yaml")
+	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", "name: plain", 1), "azdash examples/sample.yaml", "azdash plain", 1); string(got) != want {
+		t.Errorf("plain new isn't the edge sample:\n%s", got)
 	}
 }

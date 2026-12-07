@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -395,4 +396,42 @@ func TestLookups(t *testing.T) {
 	if _, err := ls[0].Run(context.Background(), nil); !errors.Is(err, ErrNotInDemo) || err.Error() != "not in demo" {
 		t.Errorf("%v", err)
 	}
+}
+
+// TestFailedRows: a where that keeps failures gives 4xx and 5xx codes and
+// success false.
+func TestFailedRows(t *testing.T) {
+	f := fetch(t, logsQ("AppRequests\n| where Success == false\n| project TimeGenerated, ResultCode, Success"), data.PresetWindow("4h", now))
+	for i, v := range field(t, f, "ResultCode").Values {
+		if c := v.(float64); c < 400 {
+			t.Errorf("row %d: code %v in a failures query", i, c)
+		}
+	}
+	for i, v := range field(t, f, "Success").Values {
+		if v != false {
+			t.Errorf("row %d: success %v", i, v)
+		}
+	}
+}
+
+// TestKubernetesAndExceptionColumns: namespaces, pods, containers,
+// exception types and error messages look like what they name.
+func TestKubernetesAndExceptionColumns(t *testing.T) {
+	f := fetch(t, logsQ("ContainerLogV2 | project PodNamespace, PodName, ContainerName"), data.PresetWindow("4h", now))
+	in := func(col string, set []string) {
+		t.Helper()
+		for _, v := range field(t, f, col).Values {
+			if !slices.Contains(set, v.(string)) {
+				t.Errorf("%s: %v", col, v)
+			}
+		}
+	}
+	in("PodNamespace", namespaces)
+	in("PodName", pods)
+	in("ContainerName", containers)
+	f = fetch(t, logsQ("AppExceptions | project ExceptionType, OuterMessage"), data.PresetWindow("4h", now))
+	in("ExceptionType", exceptionTypes)
+	in("OuterMessage", messages["Error"])
+	f = fetch(t, logsQ("ContainerLogV2 | summarize lines = count() by PodNamespace"), data.PresetWindow("4h", now))
+	in("PodNamespace", namespaces)
 }

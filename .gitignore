@@ -47,5 +47,8 @@ go.work.sum
 *.yml
 !/examples/sample.yaml
 !/examples/demo.yaml
+!/examples/webapp-sql.yaml
+!/examples/aks.yaml
+!/examples/functions-servicebus.yaml
 !/.github/**/*.yml
 !/testdata/**
