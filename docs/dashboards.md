@@ -212,7 +212,33 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 
 An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
 
-Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key, and a line chart reads `unit: ratio`; `decimals`, `min`, `max` and `thresholds` take effect in them as table formatting and line threshold lines land. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
+Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit: ratio`, with `decimals`, `min`, `max` and `thresholds` taking effect in it as line threshold lines land. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
+
+**In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with KQL (`project`, `project-rename`), and `match` takes the column's name as the query returns it.
+- `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.
+- With `thresholds`, a `number` value at warning or critical is drawn in the theme's warning or critical color. A `meter` keeps its gradient while it's fine and turns solid warning or critical at that level. Only the value and its meter are colored, never the row.
+- A meter fills from `min` (default `0`) to `max` (default the largest value loaded); a value at or below `min` draws an empty track. Each meter column scales on its own.
+- `unit` on a text column, and `thresholds` on a time column, are ignored.
+- Columns that don't fit the pane's width are left out from the right, and the last text column is cut to the room left.
+
+```yaml
+name: app-hosts
+panes:
+  - title: app hosts
+    type: table
+    fields:
+      overrides:
+        - { match: bytesOut, unit: bytes }
+        - { match: p95_ms, unit: ms, display: meter, max: 2000, thresholds: { warn: 500, critical: 1000 } }
+        - { match: successRate, unit: ratio, decimals: 2, thresholds: { good: high, warn: 0.99, critical: 0.95 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
+      kql: |
+        AppServiceHTTPLogs
+        | summarize requests = count(), bytesOut = sum(ScBytes), p95_ms = percentile(TimeTaken, 95), successRate = countif(ScStatus < 500) * 1.0 / count() by CsHost
+        | sort by p95_ms desc
+```
 
 With no `fields:` key, panes look the way the guesses above make them. Use `fields:` when a guess is wrong:
 

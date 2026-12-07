@@ -97,12 +97,14 @@ panes:
     fields:
       overrides:
         - { match: status, mapping: http-status }
+        - { match: bytes, unit: bytes }
+        - { match: cacheHitRatio, unit: ratio, display: meter, max: 1, thresholds: { good: high, warn: 0.8, critical: 0.65 } }
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
       kql: |
         AzureDiagnostics
-        | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio, clientIp_s
+        | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio
         | take 30
 
   # ---------- stat ----------
