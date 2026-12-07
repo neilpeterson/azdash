@@ -26,7 +26,6 @@ import (
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/agent/copilot"
 	"github.com/neilpeterson/azdash/internal/app"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/guard"
@@ -235,10 +234,7 @@ func open(name string, f flags, stderr io.Writer) int {
 		settings.Agent.Model = f.model
 	}
 
-	clients, err := azure.New()
-	if err != nil { // panes show the error; the dashboard still opens
-		clients = &azure.Clients{Metrics: failing{err}, Logs: failing{err}}
-	}
+	clients := clientsOrFailing() // on failure panes show the error; the dashboard still opens
 	hist := history.Default()
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
@@ -246,7 +242,7 @@ func open(name string, f flags, stderr io.Writer) int {
 	cw, ch := pixels.CellSize()
 	comp := pixels.New(on, cw, ch)
 
-	chatPanel, bindChat := newChat(path, hist, settings)
+	chatPanel, bindChat := newChat(path, hist, settings, clients)
 	m := app.New(app.Options{
 		Path:      path,
 		Dashboard: d,

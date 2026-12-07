@@ -1,8 +1,11 @@
 package azure
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -30,8 +33,11 @@ const (
 // Error is an Azure failure with a message written for the user (spec
 // component 13).
 type Error struct {
-	Kind       Kind
-	Msg        string
+	Kind Kind
+	Msg  string
+	// Detail is Azure's own explanation of a bad request (for example where
+	// KQL failed to parse); panes show Msg, the agent's tools add Detail.
+	Detail     string
 	RetryAfter time.Duration
 	Err        error
 }
@@ -78,6 +84,7 @@ func Explain(err error, resource string) error {
 			} else {
 				e.Msg = "bad request: " + re.ErrorCode
 			}
+			e.Detail = detail(re.RawResponse)
 		case http.StatusTooManyRequests:
 			e.Kind, e.Msg = KindThrottled, "refresh delayed"
 			e.RetryAfter = retryAfter(re.RawResponse)
@@ -88,6 +95,37 @@ func Explain(err error, resource string) error {
 		e.Kind, e.Msg = KindNetwork, "refresh failed: no answer from Azure"
 	}
 	return e
+}
+
+// detail digs the most specific message out of an Azure error body: the
+// innermost innererror, or the first of details.
+func detail(r *http.Response) string {
+	if r == nil || r.Body == nil {
+		return ""
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	if err != nil {
+		return ""
+	}
+	var body struct{ Error map[string]any }
+	if json.Unmarshal(b, &body) != nil || body.Error == nil {
+		return ""
+	}
+	msg := ""
+	for n := body.Error; n != nil; {
+		if m, ok := n["message"].(string); ok && m != "" {
+			msg = m
+		}
+		next, _ := n["innererror"].(map[string]any)
+		if next == nil {
+			if ds, ok := n["details"].([]any); ok && len(ds) > 0 {
+				next, _ = ds[0].(map[string]any)
+			}
+		}
+		n = next
+	}
+	return firstLine(msg)
 }
 
 func retryAfter(r *http.Response) time.Duration {
