@@ -154,6 +154,8 @@ func (m *Model) View() string {
 		drag = &[2]float64{m.drag.a, m.drag.b}
 	}
 	m.frame.screen = make([]render.Rect, len(m.ps))
+	ball := m.ballPane()
+	var ballR render.Rect // the disco ball on screen
 	for i, p := range m.ps {
 		if p == nil {
 			continue
@@ -195,8 +197,17 @@ func (m *Model) View() string {
 			Now:      now,
 			Flash:    flash,
 		})
+		if i == ball {
+			if b := render.DiscoBall(tall, r, now.Sub(m.discoAt).Seconds(), float64(m.discoBeat*67)); !b.Empty() {
+				ballR = render.Rect{X: b.X, Y: b.Y + dy, W: b.W, H: b.H}
+				occluders = append(occluders, ballR)
+			}
+		}
 	}
 	c.Blit(tall, 0, top, scroll, vh)
+	if !ballR.Empty() { // reflections over every pane, under the panels drawn next
+		render.DiscoLight(c, view, ballR, now.Sub(m.discoAt).Seconds(), float64(m.discoBeat*67))
+	}
 	m.frame.dy, m.frame.view = dy, view
 
 	if m.maxScroll > 0 && !m.sel.full { // scrollbar on the pane area's right edge

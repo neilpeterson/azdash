@@ -510,3 +510,43 @@ func TestChatAppliesAgentChange(t *testing.T) {
 		t.Fatal("esc did not close the chat")
 	}
 }
+
+// TestDiscoBall: b is disco plus the ball; d stays plain disco; the other
+// key switches mode without stopping disco; b is not in the ? fly-out.
+func TestDiscoBall(t *testing.T) {
+	m := newModel(t, 140, 44, 10)
+	key(m, "d")
+	if !m.disco || m.ballPane() != -1 {
+		t.Fatal("d is plain disco, no ball")
+	}
+	gen := m.discoGen
+	key(m, "b")
+	if !m.disco || m.ballPane() < 0 || m.discoGen != gen || !m.animating() {
+		t.Fatalf("b during d adds the ball without restarting disco: disco %v ball %d", m.disco, m.ballPane())
+	}
+	beat := m.discoBeat
+	m.Update(discoMsg{gen: m.discoGen})
+	if m.discoBeat != beat+1 || !strings.Contains(plain(m), "DISCO") {
+		t.Error("ball mode keeps disco's theme rerolls and badge")
+	}
+	key(m, "d")
+	if !m.disco || m.ballPane() != -1 {
+		t.Error("d during b drops the ball, keeps disco")
+	}
+	key(m, "d")
+	if m.disco {
+		t.Error("d again turns disco off")
+	}
+	key(m, "b")
+	key(m, "b")
+	if m.disco || m.discoBall {
+		t.Error("b again turns ball mode off")
+	}
+	for _, s := range helpSections {
+		for _, k := range s.keys {
+			if k[0] == "b" || strings.Contains(k[1], "ball") {
+				t.Errorf("b is a secret, but ? lists %v", k)
+			}
+		}
+	}
+}

@@ -109,7 +109,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "C":
 		m.cycleTheme()
 	case "d":
-		return m, m.toggleDisco()
+		return m, m.toggleDisco(false)
+	case "b": // hidden: not in the ? fly-out
+		return m, m.toggleDisco(true)
 	case "i":
 		m.noInspect = !m.noInspect
 	case ".":
