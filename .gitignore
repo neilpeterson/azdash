@@ -39,3 +39,10 @@ go.work.sum
 # editor and OS
 .DS_Store
 *.swp
+
+# dashboard files hold real resource IDs: never commit them (the repo is
+# public). Only the placeholder sample and GitHub's own config are tracked.
+*.yaml
+*.yml
+!/examples/sample.yaml
+!/.github/**/*.yml
