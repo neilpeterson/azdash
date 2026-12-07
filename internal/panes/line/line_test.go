@@ -120,3 +120,46 @@ func TestScale(t *testing.T) {
 		t.Errorf("percent bounds: %+v", s)
 	}
 }
+
+// TestValueLines: a value split draws one line per value in the pane's
+// theme, largest first and filled, with values past MaxValues summed into
+// "other".
+func TestValueLines(t *testing.T) {
+	dims := map[string][]float64{}
+	for i, k := range []string{"eastus", "westus", "northeurope", "japaneast", "brazilsouth", "uksouth", "none"} {
+		dims[k] = []float64{float64(100 - i*10), float64(100 - i*10)}
+	}
+	s := data.Series{Grain: time.Minute, Dims: dims, ByValue: true}
+	ls := valueLines(s, theme.Default)
+	if len(ls) != MaxValues+1 || ls[0].Key != "eastus" || !ls[0].Fill || ls[1].Fill || ls[MaxValues].Key != OtherKey {
+		t.Fatalf("lines: %+v", ls)
+	}
+	if got := ls[MaxValues].Vals[0]; got != 50+40 {
+		t.Errorf("other sums the rest: %v", got)
+	}
+	if ls[0].G != theme.Default.G || ls[1].G[0] != theme.Default.G.At(1) {
+		t.Error("colors come from the theme's gradient")
+	}
+	other := theme.Named[1]
+	if valueLines(s, other)[2].G == ls[2].G {
+		t.Error("colors change with the theme")
+	}
+	seen := map[render.RGB]bool{}
+	for _, l := range ls[:MaxValues] {
+		if seen[l.G.At(0.15)] {
+			t.Errorf("two series share a color: %v", l.G.At(0.15))
+		}
+		seen[l.G.At(0.15)] = true
+	}
+	if len(valueLines(data.Series{Dims: map[string][]float64{"Pass": {1}}, ByValue: true}, theme.Default)) != 1 {
+		t.Error("a single value is one line")
+	}
+
+	p, w := fake(false, "sum")
+	p.spec.Metric.Split = "Location"
+	p.SetResult(w, data.Series{Start: w.Start, Grain: w.Grain, Dims: map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, ByValue: true, Unit: "Count", Fetched: now}, nil)
+	out := draw(p, panes.DrawContext{Window: w, Style: "braille"})
+	if !strings.Contains(out, "eastus") || !strings.Contains(out, "westus") || strings.Contains(out, "None") {
+		t.Errorf("legend names the values:\n%s", out)
+	}
+}
