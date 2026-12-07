@@ -16,6 +16,9 @@ type Fake struct {
 	Fn func(q Query, w data.Window) ([]frame.Frame, error)
 	// Desc describes queries; nil = by kind, as for any connection.
 	Desc func(q Query) Description
+	// K is the connection's Key ("" = none, as for a connection that
+	// doesn't say).
+	K string
 
 	mu    sync.Mutex
 	calls int
@@ -27,6 +30,9 @@ func (f *Fake) Name() string {
 	}
 	return f.N
 }
+
+// Key is K.
+func (f *Fake) Key() string { return f.K }
 
 func (f *Fake) Query(_ context.Context, q Query, w data.Window) ([]frame.Frame, error) {
 	f.mu.Lock()

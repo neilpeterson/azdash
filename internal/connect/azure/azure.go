@@ -1,5 +1,6 @@
-// Package azure is the azure connector: Azure Monitor metrics and
-// resource-scoped Log Analytics queries, plus the lookups the agent uses to
+// Package azure is the azure connector: Azure Monitor metrics and Log
+// Analytics queries (scoped to a resource, an Application Insights
+// component or a workspace), plus the lookups the agent uses to
 // find resources, metrics and tables. Every request goes through the guarded
 // clients in internal/azure, so it is read-only and audited.
 package azure
@@ -56,10 +57,15 @@ func Offline() *Connection { return &Connection{name: Type} }
 
 func (*Connector) Type() string { return Type }
 
-// ConfigSchema: an azure connection has no settings yet (it uses az login).
+// ConfigSchema: an azure connection signs in with az login and takes one
+// optional setting, the workspace its logs queries use by default.
 func (*Connector) ConfigSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`)
+	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
+		`"workspace":{"type":"string","description":` + workspaceDoc + `}}}`)
 }
+
+// workspaceDoc describes a workspace key (JSON text).
+const workspaceDoc = `"Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential"`
 
 // QuerySchema is one metrics or logs query.
 func (*Connector) QuerySchema() json.RawMessage {
@@ -67,8 +73,10 @@ func (*Connector) QuerySchema() json.RawMessage {
 		`{"type":"object","additionalProperties":false,"required":["kind","resource","metric"],"properties":{` +
 		`"kind":{"const":"metrics"},"resource":{"type":"string","description":"Azure resource ID"},"metric":{"type":"string"},` +
 		`"aggregation":{"enum":["sum","avg","min","max","count"]},"split":{"type":"string"}}},` +
-		`{"type":"object","additionalProperties":false,"required":["kind","resource","kql"],"properties":{` +
-		`"kind":{"const":"logs"},"resource":{"type":"string","description":"Azure resource ID"},"kql":{"type":"string"}}}]}`)
+		`{"type":"object","additionalProperties":false,"properties":{` +
+		`"kind":{"const":"logs"},"resource":{"type":"string","description":"Azure resource ID (a resource, or an Application Insights component)"},` +
+		`"workspace":{"type":"string","description":` + workspaceDoc + `},"kql":{"type":"string"}},` +
+		`"required":["kind","kql"],"not":{"required":["resource","workspace"]}}]}`)
 }
 
 // Aggregations are a metrics query's aggregations; sum is the default.
@@ -76,16 +84,75 @@ var Aggregations = []string{"sum", "avg", "min", "max", "count"}
 
 var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/[^/]+/[^/]+/[^/]+(/[^/]+/[^/]+)*$`)
 
-// CheckConfig: an azure connection takes no settings yet.
-func (*Connector) CheckConfig(cfg json.RawMessage) error {
+// settings are an azure connection's settings.
+type settings struct {
+	Workspace string `json:"workspace,omitempty"`
+}
+
+// readSettings reads a connection's settings; empty or null is none.
+func readSettings(cfg json.RawMessage) (settings, error) {
 	var m map[string]any
-	if len(bytes.TrimSpace(cfg)) > 0 && string(bytes.TrimSpace(cfg)) != "null" {
+	if t := bytes.TrimSpace(cfg); len(t) > 0 && string(t) != "null" {
 		if err := json.Unmarshal(cfg, &m); err != nil {
-			return err
+			return settings{}, err
 		}
 	}
+	keys := make([]string, 0, len(m))
 	for k := range m {
-		return fmt.Errorf("unknown setting %q: an azure connection takes only type (it signs in with az login)", k)
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var s settings
+	for _, k := range keys {
+		if k != "workspace" {
+			return s, fmt.Errorf("unknown setting %q: an azure connection takes type and workspace (it signs in with az login)", k)
+		}
+		ws, ok := m[k].(string)
+		if !ok {
+			return s, errors.New("workspace must be text")
+		}
+		if err := checkWorkspace(ws); err != nil {
+			return s, err
+		}
+		s.Workspace = ws
+	}
+	return s, nil
+}
+
+// CheckConfig checks an azure connection's settings: only workspace.
+func (*Connector) CheckConfig(cfg json.RawMessage) error {
+	_, err := readSettings(cfg)
+	return err
+}
+
+// wholePlaceholder is a value that is all <placeholder>, left to fill in.
+var wholePlaceholder = regexp.MustCompile(`^<[A-Za-z][A-Za-z0-9_-]*>$`)
+
+// checkWorkspace accepts a workspace's ARM ID or its Workspace ID (GUID),
+// or a <placeholder> still to be filled in.
+func checkWorkspace(ws string) error {
+	if az.IsGUID(ws) || az.IsWorkspaceID(ws) || wholePlaceholder.MatchString(ws) {
+		return nil
+	}
+	return fmt.Errorf("workspace %q is not a workspace ARM ID (/subscriptions/…/providers/Microsoft.OperationalInsights/workspaces/<name>) or a Workspace ID (GUID)", ws)
+}
+
+// NeedTarget is the error for a logs query with nowhere to run.
+var NeedTarget = errors.New("a logs query needs resource or workspace (or a connection with workspace)")
+
+// CheckQueryOn checks a query as CheckQuery does, and that a logs query
+// has a resource, a workspace or a connection whose workspace it uses.
+func (c *Connector) CheckQueryOn(cfg, fields json.RawMessage) error {
+	if err := c.CheckQuery(fields); err != nil {
+		return err
+	}
+	s, err := readSettings(cfg)
+	if err != nil {
+		return err
+	}
+	v, _ := decodeQuery(connect.Query{Fields: fields})
+	if v.Kind == "logs" && v.Resource == "" && v.Workspace == "" && s.Workspace == "" {
+		return NeedTarget
 	}
 	return nil
 }
@@ -100,7 +167,7 @@ func (*Connector) CheckQuery(fields json.RawMessage) error {
 	json.Unmarshal(raw["kind"], &kind)
 	allowed := map[string][]string{
 		"metrics": {"kind", "resource", "metric", "aggregation", "split"},
-		"logs":    {"kind", "resource", "kql"},
+		"logs":    {"kind", "resource", "workspace", "kql"},
 	}[kind]
 	if allowed == nil {
 		return fmt.Errorf("kind %q: use metrics or logs", kind)
@@ -123,11 +190,11 @@ func (*Connector) CheckQuery(fields json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	if !resourceRE.MatchString(v.Resource) {
-		return fmt.Errorf("resource %q is not an Azure resource ID", v.Resource)
-	}
 	switch kind {
 	case "metrics":
+		if !resourceRE.MatchString(v.Resource) {
+			return fmt.Errorf("resource %q is not an Azure resource ID", v.Resource)
+		}
 		if strings.TrimSpace(v.Metric) == "" {
 			return errors.New("metric is required (an Azure Monitor metric name, e.g. Requests)")
 		}
@@ -135,6 +202,9 @@ func (*Connector) CheckQuery(fields json.RawMessage) error {
 			return fmt.Errorf("aggregation %q: use one of %s", v.Aggregation, strings.Join(Aggregations, ", "))
 		}
 	case "logs":
+		if err := checkTarget(v.Resource, v.Workspace); err != nil {
+			return err
+		}
 		if strings.TrimSpace(v.KQL) == "" {
 			return errors.New("kql is required")
 		}
@@ -142,11 +212,27 @@ func (*Connector) CheckQuery(fields json.RawMessage) error {
 	return nil
 }
 
+// checkTarget checks a logs query's resource and workspace, either of which
+// may be empty (the connection's workspace is checked on its own).
+func checkTarget(resource, workspace string) error {
+	switch {
+	case resource != "" && workspace != "":
+		return errors.New("use resource or workspace, not both")
+	case resource != "":
+		if !resourceRE.MatchString(resource) {
+			return fmt.Errorf("resource %q is not an Azure resource ID", resource)
+		}
+	case workspace != "":
+		return checkWorkspace(workspace)
+	}
+	return nil
+}
+
 // Guidance is the azure paragraph of the agent's instructions.
 func (*Connector) Guidance() string {
-	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource, kql} runs KQL against a resource's logs. A line pane usually charts a metrics query; a table pane usually shows a logs query.
-To add a pane for a resource you were not given, look it up with find_resources; if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query before adding a table pane.
-Use only resource IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
+	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane usually charts a metrics query; a table pane usually shows a logs query.
+To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table pane.
+Use only resource and workspace IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
 The lookup tools only read; they cannot change anything in Azure.`
 }
 
@@ -167,7 +253,17 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 		}
 		c.Clients = cl
 	})
-	return &Connection{name: name, c: *c.Clients}, nil
+	s, err := readSettings(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s)}, nil
+}
+
+// settingsKey is the connection's type and a hash of its resolved settings.
+func settingsKey(s settings) string {
+	b, _ := json.Marshal(s)
+	return connect.SettingsKey(Type, b)
 }
 
 // failing stands in for the clients when they can't be built.
@@ -178,6 +274,10 @@ func (f failing) List(context.Context, string, az.MetricQuery) (az.MetricRespons
 }
 
 func (f failing) QueryResource(context.Context, string, string, time.Time, time.Time) (az.LogResponse, error) {
+	return az.LogResponse{}, f.err
+}
+
+func (f failing) QueryWorkspace(context.Context, string, string, time.Time, time.Time) (az.LogResponse, error) {
 	return az.LogResponse{}, f.err
 }
 
@@ -193,15 +293,54 @@ var (
 	_ connect.Connector  = (*Connector)(nil)
 	_ connect.Validator  = (*Connection)(nil)
 	_ connect.Discoverer = (*Connection)(nil)
+	_ connect.Keyer      = (*Connection)(nil)
 )
 
 // Connection runs metrics and logs queries.
 type Connection struct {
-	name string
-	c    az.Clients
+	name      string
+	c         az.Clients
+	workspace string // the default workspace of logs queries ("" = none)
+	key       string
 }
 
 func (c *Connection) Name() string { return c.name }
+
+// Key is the connection's type and a hash of its settings (the cache key).
+func (c *Connection) Key() string {
+	if c.key == "" {
+		return settingsKey(settings{Workspace: c.workspace})
+	}
+	return c.key
+}
+
+// target is where a logs query runs: its resource, else its workspace,
+// else the connection's workspace. workspace reports which kind it is.
+func (c *Connection) target(v query) (id string, workspace bool, err error) {
+	switch {
+	case v.Resource != "" && v.Workspace != "":
+		return "", false, errors.New("use resource or workspace, not both")
+	case v.Resource != "":
+		return v.Resource, az.IsWorkspaceID(v.Resource), nil
+	case v.Workspace != "":
+		return v.Workspace, true, nil
+	case c.workspace != "":
+		return c.workspace, true, nil
+	}
+	return "", false, NeedTarget
+}
+
+// runLogs runs kql against a resource or a workspace: an ARM ID through the
+// resource-centric query, a Workspace ID (GUID) through the workspace query.
+func (c *Connection) runLogs(ctx context.Context, id, kql string, start, end time.Time) (az.LogResponse, error) {
+	if c.c.Logs == nil {
+		return az.LogResponse{}, errors.New("Azure isn't available")
+	}
+	if az.IsGUID(id) {
+		return c.c.Logs.QueryWorkspace(ctx, id, kql, start, end)
+	}
+	return c.c.Logs.QueryResource(ctx, id, kql, start, end)
+}
 
 // query is any azure query's fields.
 type query struct {
@@ -210,6 +349,7 @@ type query struct {
 	Metric      string `json:"metric"`
 	Aggregation string `json:"aggregation"`
 	Split       string `json:"split"`
+	Workspace   string `json:"workspace"`
 	KQL         string `json:"kql"`
 }
 
@@ -254,10 +394,29 @@ func (c *Connection) Describe(q connect.Query) connect.Description {
 		if f := strings.Fields(v.KQL); len(f) > 0 {
 			table = f[0]
 		}
-		return connect.Description{Name: name, Caption: "logs · " + table, From: "Log Analytics",
-			Empty: "no rows for this range; is diagnostic logging on for " + name + "?"}
+		d := connect.Description{Caption: "logs · " + table, From: "Log Analytics"}
+		id, ws, err := c.target(v)
+		switch {
+		case err != nil:
+			d.Name = name
+		case ws:
+			d.Name, d.Empty = workspaceName(id), "no rows for this range"
+		default:
+			d.Name = resourceName(id)
+			d.Empty = "no rows for this range; is diagnostic logging on for " + d.Name + "?"
+		}
+		return d
 	}
 	return connect.Description{Name: name, Caption: v.Kind, From: "Azure"}
+}
+
+// workspaceName is a workspace's name: the last segment of its ARM ID, or
+// the first 8 characters of its Workspace ID (GUID).
+func workspaceName(id string) string {
+	if az.IsGUID(id) {
+		return id[:8]
+	}
+	return resourceName(id)
 }
 
 // resourceName is the last segment of a resource ID (the resource's name).
@@ -290,10 +449,14 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 		if c.c.Logs == nil {
 			return nil, errors.New("Azure isn't available")
 		}
-		kql := strings.TrimSpace(v.KQL) + fmt.Sprintf("\n| take %d", RowCap)
-		resp, err := c.c.Logs.QueryResource(ctx, v.Resource, kql, w.Start, w.End)
+		id, _, err := c.target(v)
 		if err != nil {
-			return nil, az.Explain(err, v.Resource)
+			return nil, err
+		}
+		kql := strings.TrimSpace(v.KQL) + fmt.Sprintf("\n| take %d", RowCap)
+		resp, err := c.runLogs(ctx, id, kql, w.Start, w.End)
+		if err != nil {
+			return nil, az.Explain(err, id)
 		}
 		f := logsFrame(resp, time.Now())
 		if len(resp.Rows) >= RowCap {

@@ -275,6 +275,13 @@ type Validator interface {   // checks a query before it's saved (the agent's te
 type Discoverer interface {  // lookups the agent can call (find_resources, list_metrics…)
     Lookups(o LookupOptions) []Lookup // Lookup{Name, Description, Schema, Run}; tools.Lookups adapts them
 }
+type Keyer interface {       // a connection's type and a hash of its resolved settings (SettingsKey); part of Source.ID, the cache key
+    Key() string
+}
+// And on a Connector:
+type ConnectionQueryChecker interface { // a query check that also reads its connection's settings (azure: a logs query may use the connection's workspace); config.Validate calls it in place of CheckQuery
+    CheckQueryOn(cfg, fields json.RawMessage) error
+}
 //   Choices    – a parameter's choices (#39)
 
 // internal/catalog (connect and widgets can't hold their lists: the listed packages import them)

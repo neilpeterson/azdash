@@ -36,13 +36,17 @@ type Connection struct {
 	Settings map[string]any `yaml:",inline" json:"settings,omitempty"`
 }
 
-// Connection returns the connection called name ("" = the default), with
-// the implicit azure connection when the file doesn't declare one.
+// Connection returns the connection called name ("" = the default): the
+// file's, else one shared in settings.yaml (see SetShared), else the
+// implicit azure connection. The file wins on a name clash.
 func (d *Dashboard) Connection(name string) (Connection, bool) {
 	if name == "" {
 		name = DefaultConnection
 	}
 	if c, ok := d.Connections[name]; ok {
+		return c, true
+	}
+	if c, ok := shared[name]; ok {
 		return c, true
 	}
 	if name == DefaultConnection {
@@ -162,8 +166,9 @@ type Catalog interface {
 	CheckPane(p Pane) error
 	// CheckConnection checks a connection's settings for its type.
 	CheckConnection(c Connection) error
-	// CheckQuery checks a query for the type of connection it runs on.
-	CheckQuery(connType string, q Query) error
+	// CheckQuery checks a query for the connection it runs on (its type,
+	// and settings a query may lean on, such as a default workspace).
+	CheckQuery(c Connection, q Query) error
 }
 
 var catalog Catalog
@@ -340,27 +345,7 @@ func Validate(d *Dashboard) []error {
 	if d.Style != "" && !oneOf(d.Style, Styles) {
 		add("style %q: use one of %s", d.Style, strings.Join(Styles, ", "))
 	}
-	names := make([]string, 0, len(d.Connections))
-	for n := range d.Connections {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, n := range names {
-		c := d.Connections[n]
-		ce := func(f string, a ...any) { add("connection %s: "+f, append([]any{n}, a...)...) }
-		switch {
-		case strings.TrimSpace(n) == "":
-			add("connections: a connection needs a name")
-		case c.Type == "":
-			ce("type is required")
-		case catalog != nil && !oneOf(c.Type, catalog.ConnectionTypes()):
-			ce("type %q: use one of %s", c.Type, strings.Join(catalog.ConnectionTypes(), ", "))
-		case catalog != nil:
-			if err := catalog.CheckConnection(c); err != nil {
-				ce("%v", err)
-			}
-		}
-	}
+	errs = append(errs, checkConnections(d.Connections)...)
 	if len(d.Panes) == 0 {
 		add("panes: add at least one pane")
 	}
@@ -415,7 +400,7 @@ func Validate(d *Dashboard) []error {
 			case q.Kind == "":
 				qe("kind is required")
 			case catalog != nil:
-				if err := catalog.CheckQuery(c.Type, q); err != nil {
+				if err := catalog.CheckQuery(c, q); err != nil {
 					qe("%v", err)
 				}
 			}
@@ -439,6 +424,35 @@ func Validate(d *Dashboard) []error {
 					pe("%s.match is required (a field name)", at)
 				}
 				checkField(at, o.FieldConfig)
+			}
+		}
+	}
+	return errs
+}
+
+// checkConnections checks a connections: map (a dashboard's or
+// settings.yaml's), in name order.
+func checkConnections(conns map[string]Connection) []error {
+	var errs []error
+	add := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
+	names := make([]string, 0, len(conns))
+	for n := range conns {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		c := conns[n]
+		ce := func(f string, a ...any) { add("connection %s: "+f, append([]any{n}, a...)...) }
+		switch {
+		case strings.TrimSpace(n) == "":
+			add("connections: a connection needs a name")
+		case c.Type == "":
+			ce("type is required")
+		case catalog != nil && !oneOf(c.Type, catalog.ConnectionTypes()):
+			ce("type %q: use one of %s", c.Type, strings.Join(catalog.ConnectionTypes(), ", "))
+		case catalog != nil:
+			if err := catalog.CheckConnection(c); err != nil {
+				ce("%v", err)
 			}
 		}
 	}
