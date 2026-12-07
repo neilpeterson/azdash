@@ -101,6 +101,14 @@ type helpState struct {
 	open bool
 	t    float64
 	rect render.Rect
+	// scroll is the first content row shown; max is the furthest it can go
+	// (set each frame from the panel's height).
+	scroll, max int
+}
+
+// scrollHelp moves the ? panel's content by d rows.
+func (m *Model) scrollHelp(d int) {
+	m.help.scroll = max(0, min(m.help.max, m.help.scroll+d))
 }
 
 // frameInfo is where things landed in the last frame.

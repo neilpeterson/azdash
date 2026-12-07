@@ -390,7 +390,7 @@ var helpSections = []struct {
 	{"table", [][2]string{{"↑ ↓ wheel", "rows (selected)"}, {"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
 	{"agent", [][2]string{{"/", "open chat"}, {"ctrl+f", "chat full screen"}, {"drag", "select and copy"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
-	{"colors", [][2]string{{"s", "style: as set, mixed, each"}, {"C", "next theme"}, {"d", "disco"}}},
+	{"colors", [][2]string{{"s", "cycle chart styles"}, {"C", "next theme"}, {"d", "disco"}}},
 	{"app", [][2]string{{"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
 }
 
@@ -416,20 +416,56 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 	tx := c.Text(r.X+2, r.Y, " ", render.Title, false)
 	tx = c.Text(tx, r.Y, "?", render.Accent, true)
 	c.Text(tx, r.Y, " commands ", render.Title, true)
-	y := r.Y + 2
-	for _, s := range helpSections {
-		if y >= r.Y+r.H-3 {
-			break
-		}
-		c.Text(r.X+3, y, s.title, g[1], true)
-		y += 2 // a blank row under the group title
-		for _, k := range s.keys {
-			c.Text(r.X+5, y, k[0], render.Accent, true)
-			c.Text(r.X+19, y, k[1], render.Text, false)
-			y++
-		}
-		y++
+	// The content is a list of rows: a group title, a blank row, its keys,
+	// a blank row before the next group. It scrolls when it doesn't fit; the
+	// blank rows under the title and above the footer hold the ↑ / ↓ markers.
+	type row struct {
+		title string
+		key   [2]string
 	}
-	c.Text(r.X+3, r.Y+r.H-2, "? or esc to close", render.Dim, false)
+	var rows []row
+	for i, s := range helpSections {
+		if i > 0 {
+			rows = append(rows, row{})
+		}
+		rows = append(rows, row{title: s.title}, row{})
+		for _, k := range s.keys {
+			rows = append(rows, row{key: k})
+		}
+	}
+	y0, y1 := r.Y+2, r.Y+r.H-3 // content rows [y0, y1); the footer is at r.H-2
+	n := max(0, y1-y0)
+	m.help.max = max(0, len(rows)-n)
+	m.help.scroll = max(0, min(m.help.max, m.help.scroll))
+	keysIn := func(rs []row) int {
+		c := 0
+		for _, rw := range rs {
+			if rw.key[0] != "" {
+				c++
+			}
+		}
+		return c
+	}
+	for i := 0; i < n && m.help.scroll+i < len(rows); i++ {
+		rw, y := rows[m.help.scroll+i], y0+i
+		switch {
+		case rw.title != "":
+			c.Text(r.X+3, y, rw.title, g[1], true)
+		case rw.key[0] != "":
+			c.Text(r.X+5, y, rw.key[0], render.Accent, true)
+			c.Text(r.X+19, y, render.Clip(rw.key[1], r.W-21), render.Text, false)
+		}
+	}
+	if up := keysIn(rows[:m.help.scroll]); m.help.scroll > 0 && up > 0 {
+		c.RightText(r.X+r.W-3, r.Y+1, fmt.Sprintf("↑ %d more", up), render.Dim, false)
+	}
+	if end := min(len(rows), m.help.scroll+n); end < len(rows) {
+		c.RightText(r.X+r.W-3, y1, fmt.Sprintf("↓ %d more", keysIn(rows[end:])), g[1], false)
+	}
+	footer := "? or esc to close"
+	if m.help.max > 0 {
+		footer = "↑↓ scroll · " + footer
+	}
+	c.Text(r.X+3, r.Y+r.H-2, footer, render.Dim, false)
 	return r
 }
