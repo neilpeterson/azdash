@@ -189,6 +189,28 @@ func TestMergeQuery(t *testing.T) {
 	}
 }
 
+// TestAddTextPane: the agent can add a text pane (no query); one with a
+// query is refused, and the guidance lists the type.
+func TestAddTextPane(t *testing.T) {
+	e, m, _ := setup(t)
+	if _, err := call(t, m, "add_pane", `{"pane":{"title":"runbook","type":"text","options":{"content":"## On call\nSee [runbook](https://wiki.example/rb)."}}}`); err != nil {
+		t.Fatal(err)
+	}
+	d := load(t, e)
+	if p := d.Panes[len(d.Panes)-1]; p.Type != "text" || p.Options["content"] == nil {
+		t.Errorf("added %+v", p)
+	}
+	if _, err := call(t, m, "add_pane", `{"pane":{"title":"x","type":"text","options":{"content":"hi"},"query":{"kind":"logs","resource":"`+res+`","kql":"T"}}}`); err == nil || !strings.Contains(err.Error(), "a text pane has no query") {
+		t.Errorf("text with a query: %v", err)
+	}
+	if s := string(m["add_pane"].Schema); !strings.Contains(s, `"text"`) || !strings.Contains(s, `"content"`) {
+		t.Error("the pane schema lists text and its content option")
+	}
+	if !strings.Contains(catalog.Guidance(), "text: Markdown notes") {
+		t.Error("guidance lists text")
+	}
+}
+
 // TestPaneSchema: add_pane's schema is the catalog's, in the new form.
 func TestPaneSchema(t *testing.T) {
 	_, m, _ := setup(t)
