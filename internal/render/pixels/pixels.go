@@ -137,6 +137,12 @@ func (c *Compositor) Draw(cv *render.Canvas, id int, gr render.Rect, lines []cha
 		return tops, false
 	}
 	cv.Fill(gr, render.Bg)
+	if p.w != W || p.h != H {
+		// The last image is another size (full screen, chat, resize): placing
+		// it would stretch it, so the plot area stays blank until the new one
+		// lands. A same-size image with older data or colors is still shown.
+		return tops, true
+	}
 	c.reqs = append(c.reqs, request{id: iid, gr: gr, w: p.w, h: p.h})
 	return tops, true
 }
