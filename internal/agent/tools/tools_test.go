@@ -264,6 +264,34 @@ func TestLookupsTakeWorkspace(t *testing.T) {
 	}
 }
 
+// TestAddStatPane: the agent's pane schema and guidance list stat and its
+// options, add_pane saves one, and bad stat options are refused.
+func TestAddStatPane(t *testing.T) {
+	e, m, _ := setup(t)
+	s := string(m["add_pane"].Schema)
+	for _, want := range []string{`"stat"`, `"reduce"`, `"sparkline"`, `"delta"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("add_pane schema has no %s", want)
+		}
+	}
+	if !strings.Contains(catalog.Guidance(), "- stat: ") {
+		t.Error("guidance doesn't list stat")
+	}
+	if _, err := call(t, m, "add_pane", `{"pane":{"title":"errors","type":"stat","height":7,"options":{"reduce":"max","delta":"none"},"query":{"kind":"metrics","resource":"`+res+`","metric":"Http5xx"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	d := load(t, e)
+	p := d.Panes[len(d.Panes)-1]
+	if p.Type != "stat" || p.Options["reduce"] != "max" || p.Height != 7 {
+		t.Errorf("saved %+v", p)
+	}
+	for _, bad := range []string{`{"reduce":"median"}`, `{"colour":"red"}`} {
+		if _, err := call(t, m, "add_pane", `{"pane":{"title":"x","type":"stat","options":`+bad+`,"query":{"kind":"metrics","resource":"`+res+`","metric":"Http5xx"}}}`); err == nil {
+			t.Errorf("options %s accepted", bad)
+		}
+	}
+}
+
 // TestUpdateTableOverrides: update_pane replaces a table's fields.overrides
 // whole (#38): no override from the old list is left behind, and the new
 // one keeps its thresholds, min and max.

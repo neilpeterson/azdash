@@ -106,3 +106,39 @@ panes:
         AzureDiagnostics
         | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio
         | take 30
+
+  # ---------- stat ----------
+  - title: edge requests
+    type: stat
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+      aggregation: sum
+
+  - title: p95 latency
+    type: stat
+    height: 9
+    theme: lagoon
+    fields:
+      defaults:
+        unit: ms
+        thresholds: { warn: 250, critical: 500 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize p95_ms = percentile(DurationMs, 95)
+
+  - title: regions
+    type: stat
+    width: full
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region

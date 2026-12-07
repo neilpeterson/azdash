@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/neilpeterson/azdash/internal/frame"
@@ -88,6 +89,25 @@ func ZoomWindow(start, end time.Time) Window {
 		end = start.Add(g)
 	}
 	return Window{Start: start, End: end, Grain: g, Key: fmt.Sprintf("zoom:%d-%d", start.Unix(), end.Unix())}
+}
+
+// PrevPrefix starts a previous window's key (Previous), so it caches apart
+// from the window it is compared with.
+const PrevPrefix = "prev:"
+
+// Previous is the window a widget that compares (stat's delta) reads
+// beside w: the same length and grain, ending where w starts. Zooms have
+// one too. Its key is w's with PrevPrefix, so it is fetched and cached like
+// any window, under its own key.
+func Previous(w Window) Window {
+	span := w.End.Sub(w.Start)
+	return Window{Start: w.Start.Add(-span), End: w.Start, Grain: w.Grain, Key: PrevPrefix + w.Key, Live: w.Live}
+}
+
+// Compared is the key of the window a previous window is compared with,
+// and whether w is a previous window at all.
+func Compared(w Window) (string, bool) {
+	return strings.CutPrefix(w.Key, PrevPrefix)
 }
 
 // ---------- sources ----------

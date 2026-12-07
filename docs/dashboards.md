@@ -77,13 +77,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line` or `table`. Required. |
+| `type` | The widget: `line`, `table` or `stat`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet, so leave it out. |
+| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s. |
 | `width` | `full` gives the pane a row of its own. Otherwise panes flow two to a row when the terminal is wide enough. |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than 16. |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -212,7 +212,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 
 An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
 
-Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit: ratio`, with `decimals`, `min`, `max` and `thresholds` taking effect in it as line threshold lines land.
+Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit: ratio`, with `decimals`, `min`, `max` and `thresholds` taking effect in it as line threshold lines land. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
 
 **In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with KQL (`project`, `project-rename`), and `match` takes the column's name as the query returns it.
 - `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.
@@ -310,6 +310,62 @@ panes:
 ```
 
 On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.
+
+## Stat panes
+
+A `stat` pane shows one big value: a metric's total over the range, its last value, or the number a one-row logs query returns. Under it, a sparkline of the range and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`; `new` when the previous value was 0 or missing). Several values (a split, several queries, several number fields) draw a row of tiles, largest first; tiles that don't fit are counted in the bottom border as `+N more`.
+
+| Option | Values |
+|---|---|
+| `reduce` | How a series becomes one value: `auto` (the default: the total for `sum` and `count` aggregations, else the last bucket), `last`, `total`, `avg`, `min` or `max`. |
+| `sparkline` | `true` (the default) draws the series under the value; time series only. |
+| `delta` | `previous` (the default) compares with the previous window; `none` hides it. Only stat panes fetch the previous window. |
+| `field` | Show only this number field, or this split value. Default: every one. |
+
+The data must be a time series or a single row. A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
+
+Field settings apply: `unit` and `decimals` format the value, and with `thresholds` a value at warning or critical is drawn in that color, as are sparkline cells at that level. The change is in the warning color when it goes the bad way (up for `good: low`, down for `good: high`), bright when it goes the good way, and dim with no thresholds. A pane under 9 rows tall shows the value on one bold line instead of big digits.
+
+```yaml
+name: kpis
+panes:
+  - title: requests
+    type: stat
+    height: 9
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
+      metric: RequestCount
+      aggregation: sum
+
+  - title: availability
+    type: stat
+    height: 9
+    options: { sparkline: false }
+    fields:
+      defaults:
+        unit: ratio
+        decimals: 2
+        thresholds: { good: high, warn: 0.999, critical: 0.99 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize availability = countif(ResponseCode < 500) * 1.0 / count()
+
+  - title: requests by region
+    type: stat
+    width: full
+    height: 9
+    options: { reduce: total }
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
+```
 
 ## Connections
 

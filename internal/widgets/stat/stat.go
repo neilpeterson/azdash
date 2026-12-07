@@ -1,0 +1,690 @@
+// Package stat is the stat widget: one big value per series, reduced over
+// the window, with a sparkline and the change from the previous window.
+// Several values (a split, several queries or number fields) draw a row of
+// tiles, largest first.
+package stat
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
+)
+
+// Reductions are the values of the reduce option, auto first.
+var Reductions = []string{"auto", "last", "total", "avg", "min", "max"}
+
+// Deltas are the values of the delta option, previous first.
+var Deltas = []string{"previous", "none"}
+
+// Reduce is how a series becomes one value.
+type Reduce string
+
+// UnmarshalJSON accepts only the reductions.
+func (r *Reduce) UnmarshalJSON(b []byte) error {
+	return oneOf(b, (*string)(r), "reduce", Reductions)
+}
+
+// Delta is what the value is compared with.
+type Delta string
+
+// UnmarshalJSON accepts only the deltas.
+func (d *Delta) UnmarshalJSON(b []byte) error {
+	return oneOf(b, (*string)(d), "delta", Deltas)
+}
+
+func oneOf(b []byte, dst *string, key string, vs []string) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("%s must be one of %s", key, strings.Join(vs, ", "))
+	}
+	for _, v := range vs {
+		if s == v {
+			*dst = s
+			return nil
+		}
+	}
+	return fmt.Errorf("%s %q: must be one of %s", key, s, strings.Join(vs, ", "))
+}
+
+// Options are the stat widget's own settings.
+type Options struct {
+	// Reduce turns a series into one value: auto (the default) totals sum
+	// and count aggregations over the window and takes the last bucket
+	// otherwise.
+	Reduce Reduce `json:"reduce,omitempty"`
+	// Sparkline draws one row of the series under the value (default true;
+	// time series only).
+	Sparkline *bool `json:"sparkline,omitempty"`
+	// Delta compares with the previous window (previous, the default) or
+	// not (none).
+	Delta Delta `json:"delta,omitempty"`
+	// Field pins one value: a number field's name, or a split's value.
+	Field string `json:"field,omitempty"`
+}
+
+func enumSchema(vs []string, desc string) map[string]any {
+	return map[string]any{"enum": vs, "description": desc}
+}
+
+var schema = func() json.RawMessage {
+	b, _ := json.Marshal(map[string]any{
+		"type": "object", "additionalProperties": false,
+		"properties": map[string]any{
+			"reduce":    enumSchema(Reductions, "How a series becomes one value: auto (the default) totals sum and count aggregations and takes the last bucket otherwise."),
+			"sparkline": map[string]any{"type": "boolean", "description": "One row of the series under the value (default true; time series only)."},
+			"delta":     enumSchema(Deltas, "previous (the default) shows the change from the previous window of the same length; none hides it."),
+			"field":     map[string]any{"type": "string", "description": "Show only this number field (or split value); default every one, as a row of tiles."},
+		},
+	})
+	return b
+}()
+
+// Kind declares the stat widget.
+var Kind = widgets.Kind{
+	Type:      "stat",
+	Summary:   "stat: one big value (a metric's total or last value, or a one-row logs query) with a sparkline and the change from the previous window; a split or several fields draw a row of tiles; options reduce, sparkline, delta, field; field thresholds color it",
+	Options:   func() any { return &Options{} },
+	Schema:    schema,
+	Accepts:   Accepts,
+	New:       func(spec config.Pane) (widgets.Widget, error) { return New(spec) },
+	MinHeight: 7,
+	MinWidth:  16,
+	Data:      true,
+	Compare:   true,
+}
+
+// Accepts takes time series and one-row frames with a number field.
+func Accepts(fs []frame.Frame) error {
+	for _, f := range fs {
+		n := f.Len()
+		if n == 0 {
+			continue
+		}
+		if _, ok := f.Field(frame.Time); !ok && n > 1 {
+			return fmt.Errorf("%d rows; summarize to one row", n)
+		}
+		if _, ok := f.Field(frame.Number); !ok {
+			return errors.New("it has no number field")
+		}
+	}
+	return nil
+}
+
+// Pane is a stat pane.
+type Pane struct {
+	spec    config.Pane
+	opt     Options
+	results widgets.Results
+	prev    map[string]widgets.Entry // window key -> the previous window's frames
+}
+
+// New builds a stat widget from the pane's options.
+func New(spec config.Pane) (*Pane, error) {
+	p := &Pane{spec: spec, results: widgets.Results{}, prev: map[string]widgets.Entry{}}
+	if len(spec.Options) > 0 {
+		b, err := json.Marshal(spec.Options)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(b, &p.opt); err != nil {
+			return nil, fmt.Errorf("options: %w", err)
+		}
+	}
+	return p, nil
+}
+
+func (p *Pane) Key(string) bool         { return false }
+func (p *Pane) Mouse(tea.MouseMsg) bool { return false }
+func (p *Pane) Hints() []widgets.Hint   { return nil }
+
+// SetData stores a window's frames.
+func (p *Pane) SetData(w data.Window, fs []frame.Frame, err error) { p.results.Set(w.Key, fs, err) }
+
+// SetPrevious stores the previous window's frames for window key k.
+func (p *Pane) SetPrevious(k string, fs []frame.Frame, err error) {
+	p.prev[k] = widgets.Entry{Frames: fs, Err: err}
+}
+
+func (p *Pane) sparkline() bool { return p.opt.Sparkline == nil || *p.opt.Sparkline }
+
+// ---------- values ----------
+
+// Value is one tile's data: a series (or a one-row value) and its
+// reduction.
+type Value struct {
+	Key    string // matches the same series in the previous window
+	Label  string
+	Config config.FieldConfig
+	Agg    string    // the source's aggregation ("" = unknown)
+	Vals   []float64 // over time, oldest first (NaN = missing); one value for a one-row frame
+	Series bool      // a time series (a sparkline can be drawn)
+	V      float64   // the reduced value
+	OK     bool      // V is set (some value wasn't missing)
+}
+
+// Reduced is a series' one value under reduce r: auto totals sum and count
+// aggregations and takes the last bucket otherwise; missing values are
+// skipped. ok is false when every value is missing.
+func Reduced(r Reduce, agg string, vals []float64) (float64, bool) {
+	var xs []float64
+	for _, v := range vals {
+		if !math.IsNaN(v) {
+			xs = append(xs, v)
+		}
+	}
+	if len(xs) == 0 {
+		return 0, false
+	}
+	if r == "" || r == "auto" {
+		r = "last"
+		if agg == "sum" || agg == "count" {
+			r = "total"
+		}
+	}
+	out := xs[len(xs)-1]
+	switch r {
+	case "total", "avg":
+		s := 0.0
+		for _, x := range xs {
+			s += x
+		}
+		out = s
+		if r == "avg" {
+			out = s / float64(len(xs))
+		}
+	case "min", "max":
+		out = xs[0]
+		for _, x := range xs[1:] {
+			if r == "min" {
+				out = math.Min(out, x)
+			} else {
+				out = math.Max(out, x)
+			}
+		}
+	}
+	return out, true
+}
+
+// Values reads frames as tiles, largest first: every number field is one
+// (a split's fields by their label values; a logs time series with text
+// columns, one per combination of their values). from/to, when set, cut a
+// time series (a zoom preview from the parent window's data).
+func (p *Pane) Values(fs []frame.Frame, from, to time.Time) []Value {
+	var out []Value
+	for fi, f := range fs {
+		out = append(out, read(fi, f, p.spec.Fields, from, to)...)
+	}
+	// labels that collide across queries get a number
+	seen := map[string]int{}
+	for i := range out {
+		seen[out[i].Label]++
+		if n := seen[out[i].Label]; n > 1 {
+			out[i].Label += fmt.Sprintf(" #%d", n)
+		}
+	}
+	if p.opt.Field != "" {
+		var pinned []Value
+		for _, v := range out {
+			if v.Key == p.opt.Field || v.Label == p.opt.Field || strings.HasPrefix(v.Key, p.opt.Field+"\x00") {
+				pinned = append(pinned, v)
+			}
+		}
+		out = pinned
+	}
+	for i := range out {
+		out[i].V, out[i].OK = Reduced(p.opt.Reduce, out[i].Agg, out[i].Vals)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.OK != b.OK {
+			return a.OK
+		}
+		return a.OK && a.V > b.V
+	})
+	return out
+}
+
+// read is one frame's values.
+func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Value {
+	tf, series := f.Field(frame.Time)
+	var nums, strs []frame.Field
+	names := map[string]bool{}
+	for _, fl := range f.Fields {
+		switch fl.Type {
+		case frame.Number:
+			nums = append(nums, fl)
+			names[fl.Name] = true
+		case frame.String:
+			strs = append(strs, fl)
+		}
+	}
+	if !series {
+		var out []Value
+		for _, fl := range nums {
+			v := math.NaN()
+			if x, ok := widgets.Number(first(fl.Values)); ok {
+				v = x
+			}
+			label := fl.Name
+			if l, ok := labelOf(fl); ok {
+				label = l
+				if len(names) > 1 {
+					label = fl.Name + " · " + l
+				}
+			}
+			out = append(out, Value{Key: key(fi, fl.Name, label), Label: label, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Vals: []float64{v}})
+		}
+		return out
+	}
+
+	// a time series: the rows' times in order; text columns split the rows
+	// (a long logs frame), labels split the fields (metrics)
+	n := f.Len()
+	idx := make([]int, 0, n)
+	for i := 0; i < n; i++ {
+		t, ok := tf.Time(i)
+		if !ok || (!from.IsZero() && (t.Before(from) || t.After(to))) {
+			continue
+		}
+		idx = append(idx, i)
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		ta, _ := tf.Time(idx[a])
+		tb, _ := tf.Time(idx[b])
+		return ta.Before(tb)
+	})
+	type acc struct {
+		v     Value
+		times []time.Time
+	}
+	var order []string
+	groups := map[string]*acc{}
+	for _, i := range idx {
+		t, _ := tf.Time(i)
+		var parts []string
+		for _, sf := range strs {
+			s, _ := sf.Values[i].(string)
+			if strings.TrimSpace(s) == "" {
+				s = "None"
+			}
+			parts = append(parts, s)
+		}
+		split := strings.Join(parts, ", ")
+		for _, fl := range nums {
+			label, labeled := labelOf(fl)
+			if len(strs) > 0 {
+				label, labeled = split, true
+			}
+			if !labeled {
+				label = fl.Name
+			} else if len(names) > 1 {
+				label = fl.Name + " · " + label
+			}
+			k := key(fi, fl.Name, label)
+			g := groups[k]
+			if g == nil {
+				g = &acc{v: Value{Key: k, Label: label, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Series: true}}
+				groups[k] = g
+				order = append(order, k)
+			}
+			x, ok := widgets.Number(fl.Values[i])
+			if !ok {
+				x = math.NaN()
+			}
+			// rows at the same time (and split) are summed
+			if m := len(g.times); m > 0 && g.times[m-1].Equal(t) {
+				switch last := g.v.Vals[m-1]; {
+				case math.IsNaN(last):
+					g.v.Vals[m-1] = x
+				case !math.IsNaN(x):
+					g.v.Vals[m-1] = last + x
+				}
+				continue
+			}
+			g.times = append(g.times, t)
+			g.v.Vals = append(g.v.Vals, x)
+		}
+	}
+	out := make([]Value, 0, len(order))
+	for _, k := range order {
+		out = append(out, groups[k].v)
+	}
+	return out
+}
+
+func first(vs []any) any {
+	if len(vs) == 0 {
+		return nil
+	}
+	return vs[0]
+}
+
+func key(fi int, name, label string) string {
+	return fmt.Sprintf("%s\x00%d\x00%s", name, fi, label)
+}
+
+// labelOf is a split field's label values in key order, joined ("None"
+// for an empty one).
+func labelOf(fl frame.Field) (string, bool) {
+	if len(fl.Labels) == 0 {
+		return "", false
+	}
+	keys := make([]string, 0, len(fl.Labels))
+	for k := range fl.Labels {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	vs := make([]string, len(keys))
+	for i, k := range keys {
+		vs[i] = fl.Labels[k]
+		if strings.TrimSpace(vs[i]) == "" {
+			vs[i] = "None"
+		}
+	}
+	return strings.Join(vs, ", "), true
+}
+
+// ---------- drawing ----------
+
+// MinTile is the narrowest tile, in columns.
+const MinTile = 18
+
+// fullRows is how many rows inside the pane the big digits need; fewer is
+// compact mode (one bold line).
+const fullRows = 7
+
+// current picks the window's frames: its own, else the parent's cut to the
+// window (an instant zoom preview).
+func (p *Pane) current(ctx widgets.DrawContext) ([]Value, widgets.Entry, bool) {
+	e, ok := p.results[ctx.Window.Key]
+	if ok && e.Frames != nil {
+		return p.Values(e.Frames, time.Time{}, time.Time{}), e, true
+	}
+	if ctx.Parent != nil {
+		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Frames != nil {
+			return p.Values(pe.Frames, ctx.Window.Start, ctx.Window.End), widgets.Entry{}, true
+		}
+	}
+	return nil, e, false
+}
+
+// previous is the previous window's reduced values by key; ok is false
+// when there's nothing to compare with yet, or its fetch failed.
+func (p *Pane) previous(k string) (map[string]Value, bool) {
+	e, ok := p.prev[k]
+	if !ok || e.Frames == nil {
+		return nil, false
+	}
+	out := map[string]Value{}
+	for _, v := range p.Values(e.Frames, time.Time{}, time.Time{}) {
+		out[v.Key] = v
+	}
+	return out, true
+}
+
+// Draw renders the tiles.
+func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
+	vals, e, have := p.current(ctx)
+	inW := r.W - 2
+	shown := len(vals)
+	if most := max(1, inW/MinTile); shown > most {
+		shown = most
+	}
+	caption := ctx.Caption()
+	if more := len(vals) - shown; more > 0 {
+		caption = widgets.Title(caption, fmt.Sprintf("+%d more", more))
+	}
+	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), caption)
+	widgets.Border(c, r, ctx)
+	if in.W < 4 || in.H < 1 {
+		return
+	}
+	if widgets.Waiting(c, in, ctx, have, e.Err) {
+		return
+	}
+	some := false
+	for _, v := range vals {
+		some = some || v.OK
+	}
+	if shown == 0 || !some {
+		widgets.Center(c, in, "no data for this range", render.Dim)
+		return
+	}
+	vals = vals[:shown]
+
+	// the delta, once the previous window is in (not over a zoom preview
+	// of the parent's data, which has no previous window of its own)
+	var prev map[string]Value
+	compare := false
+	if p.opt.Delta != "none" && p.results[ctx.Window.Key].Frames != nil {
+		prev, compare = p.previous(ctx.Window.Key)
+	}
+	span := spanLabel(ctx.Window)
+
+	// tiles, side by side
+	tiles := make([]render.Rect, shown)
+	for i := range tiles {
+		x0, x1 := in.X+in.W*i/shown, in.X+in.W*(i+1)/shown
+		tiles[i] = render.Rect{X: x0, Y: in.Y, W: x1 - x0, H: in.H}
+	}
+	full := in.H >= fullRows
+	for i, v := range vals {
+		if !fits(v, tiles[i].W-2) {
+			full = false
+		}
+	}
+	single := len(vals) == 1
+	top := in.Y
+	if e.Err != nil { // a failed refresh keeps the last value, marked
+		c.Text(in.X+2, in.Y, render.Clip(staleText(e.Err), in.W-4), render.Accent, false)
+		top++
+	}
+	for i, v := range vals {
+		t := tiles[i]
+		t.H -= top - t.Y
+		t.Y = top
+		label := v.Label
+		if single && v.Series {
+			label = reductionName(p.opt.Reduce, v.Agg)
+		}
+		var d delta
+		if compare {
+			d = deltaOf(v, prev, span, ctx.Theme)
+		}
+		p.drawTile(c, t, v, label, d, full, ctx)
+	}
+}
+
+// drawTile draws one value: a label, the value (big digits, or one bold
+// line in compact mode), the sparkline and the delta, centered.
+func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, d delta, full bool, ctx widgets.DrawContext) {
+	spark := p.sparkline() && v.Series && len(v.Vals) > 1
+	rows := 1
+	if full {
+		rows = 4 // label and three rows of digits
+	}
+	if spark {
+		rows++
+	}
+	if d.text != "" {
+		rows++
+	}
+	y := t.Y + max(0, (t.H-rows+1)/2)
+	if t.H-rows < 1 {
+		y = t.Y
+	}
+	inner := render.Rect{X: t.X + 1, W: t.W - 2}
+	center := func(w int) int { return inner.X + max(0, (inner.W-w)/2) }
+	room := t.Y + t.H
+
+	lvl := widgets.LevelOf(v.Config, v.V)
+	if !v.OK {
+		lvl = widgets.NoLevel
+	}
+	num, unit := split(widgets.Format(v.Config, v.V))
+	if !v.OK {
+		num, unit = "–", ""
+	}
+
+	if full {
+		if label != "" {
+			l := render.Clip(label, inner.W)
+			c.Text(center(render.Width(l)), y, l, render.Dim, false)
+		}
+		y++
+		w := bigWidth(num)
+		uw := 0
+		if unit != "" {
+			uw = 1 + render.Width(unit)
+		}
+		x := center(w + uw)
+		drawBig(c, x, y, num, ctx, lvl)
+		if unit != "" {
+			c.Text(x+w+1, y+2, unit, render.Dim, false)
+		}
+		y += 3
+	} else {
+		// compact: label, then the value bold, the unit dim
+		val := num
+		if unit != "" {
+			val += " " + unit
+		}
+		l := ""
+		if label != "" {
+			l = render.Clip(label, inner.W-render.Width(val)-2)
+		}
+		w := render.Width(val)
+		if l != "" {
+			w += render.Width(l) + 2
+		}
+		x := center(w)
+		if l != "" {
+			x = c.Text(x, y, l, render.Dim, false) + 2
+		}
+		col := valueColor(ctx, lvl)
+		x = c.Text(x, y, num, col, true)
+		if unit != "" {
+			c.Text(x+1, y, unit, render.Dim, false)
+		}
+		y++
+	}
+	if spark && y < room {
+		w := min(inner.W, len(v.Vals))
+		drawSpark(c, center(w), y, w, v, ctx)
+		y++
+	}
+	if d.text != "" && y < room {
+		txt := d.text + "  " + d.vs
+		if render.Width(txt) > inner.W {
+			txt = d.text
+		}
+		x := center(render.Width(txt))
+		x = c.Text(x, y, render.Clip(d.text, inner.W), d.col, d.bold)
+		if txt != d.text {
+			c.Text(x+2, y, d.vs, render.Dim, false)
+		}
+	}
+}
+
+func valueColor(ctx widgets.DrawContext, l widgets.Level) render.RGB {
+	if col, ok := widgets.LevelColor(l, ctx.Theme); ok {
+		return col
+	}
+	return ctx.Theme.G.At(0.85)
+}
+
+// reductionName labels a single series' value by how it was reduced.
+func reductionName(r Reduce, agg string) string {
+	if r == "" || r == "auto" {
+		r = "last"
+		if agg == "sum" || agg == "count" {
+			r = "total"
+		}
+	}
+	return string(r)
+}
+
+// spanLabel names a window's length: the preset label, else its span
+// (a zoom: 25m, 2h30m).
+func spanLabel(w data.Window) string {
+	if w.Live {
+		return w.Key
+	}
+	d := w.End.Sub(w.Start).Round(time.Minute)
+	switch {
+	case d >= 24*time.Hour && d%(24*time.Hour) == 0:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	case d >= time.Hour && d%time.Hour == 0:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dm", int(d.Minutes()))
+}
+
+func staleText(err error) string {
+	if data.DelayOf(err) > 0 {
+		return "refresh delayed"
+	}
+	return "refresh failed: " + err.Error()
+}
+
+// ---------- delta ----------
+
+// delta is the change line under a value.
+type delta struct {
+	text, vs string
+	col      render.RGB
+	bold     bool
+}
+
+// Change is the delta text and how it reads: ▲ 12.4% or ▼ 3.1% (new when
+// the previous value is 0 or missing), and whether the change is bad
+// (warn), good (bright) or neither (dim, with no thresholds).
+func Change(cur, prev float64, prevOK bool, c config.FieldConfig) (text string, bad, good bool) {
+	if !prevOK || prev == 0 {
+		return "new", false, false
+	}
+	pct := (cur - prev) / math.Abs(prev) * 100
+	arrow := "▲"
+	if pct < 0 {
+		arrow = "▼"
+	}
+	text = fmt.Sprintf("%s %.1f%%", arrow, math.Abs(pct))
+	if c.Thresholds == nil || pct == 0 {
+		return text, false, false
+	}
+	up := pct > 0
+	worse := up != c.Thresholds.GoodHigh()
+	return text, worse, !worse
+}
+
+func deltaOf(v Value, prev map[string]Value, span string, t theme.Theme) delta {
+	if !v.OK {
+		return delta{}
+	}
+	pv, ok := prev[v.Key]
+	text, bad, good := Change(v.V, pv.V, ok && pv.OK, v.Config)
+	d := delta{text: text, vs: "vs prev " + span, col: render.Dim}
+	switch {
+	case text == "new":
+		d.col = render.Text
+	case bad:
+		d.col, d.bold = t.Warn, true
+	case good:
+		d.col, d.bold = render.Title, true
+	}
+	return d
+}
