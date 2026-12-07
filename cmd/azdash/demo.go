@@ -80,6 +80,11 @@ func openDemo(name string, f flags, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	params, err := startParams(dm.dash, f.params)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	settings, err := config.LoadSettings()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -89,8 +94,9 @@ func openDemo(name string, f flags, stderr io.Writer) int {
 		settings.Agent.Model = f.model
 	}
 	comp := compositor(f)
-	chatPanel, bindChat := newChat(dm.path, dm.hist, settings, dm.conns())
+	live := &liveParams{vals: params}
+	chatPanel, bindChat := newChat(dm.path, dm.hist, settings, dm.conns(), live)
 	o := dm.options(f)
-	o.Pixels, o.Chat = comp, chatPanel
+	o.Pixels, o.Chat, o.Params, o.OnParams = comp, chatPanel, params, live.set
 	return runProgram(program(app.New(o), comp, bindChat), comp, stderr)
 }

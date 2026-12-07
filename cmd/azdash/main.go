@@ -54,6 +54,47 @@ flags (when opening):
 
 type flags struct {
 	style, pixels, rng, model string
+	params                    paramFlag
+}
+
+// paramFlag is -param name=value, repeatable.
+type paramFlag []string
+
+func (p *paramFlag) String() string { return strings.Join(*p, ",") }
+func (p *paramFlag) Set(v string) error {
+	if !strings.Contains(v, "=") {
+		return fmt.Errorf("use name=value")
+	}
+	*p = append(*p, v)
+	return nil
+}
+
+// startParams checks -param values against d's parameters: each names a
+// parameter once, passes the value rule and, for a choice parameter, is
+// one of its choices.
+func startParams(d *config.Dashboard, ps paramFlag) (map[string]string, error) {
+	out := map[string]string{}
+	for _, kv := range ps {
+		name, v, _ := strings.Cut(kv, "=")
+		if _, ok := d.Param(name); !ok {
+			var names []string
+			for _, p := range d.Parameters {
+				names = append(names, p.Name)
+			}
+			if len(names) == 0 {
+				return nil, fmt.Errorf("-param %s: this dashboard has no parameters", name)
+			}
+			return nil, fmt.Errorf("-param %s: no parameter named %s (parameters: %s)", name, name, strings.Join(names, ", "))
+		}
+		if _, dup := out[name]; dup {
+			return nil, fmt.Errorf("-param %s is given twice", name)
+		}
+		out[name] = v
+	}
+	if _, err := d.ResolveParams(out); err != nil {
+		return nil, fmt.Errorf("-param %s", strings.TrimPrefix(err.Error(), "parameter "))
+	}
+	return out, nil
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -68,6 +109,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&f.pixels, "pixels", "auto", "Kitty graphics for the pixels style: auto, on or off")
 	fs.StringVar(&f.rng, "range", "", "time range: "+strings.Join(config.Ranges, ", ")+" (default: the file's)")
 	fs.StringVar(&f.model, "model", "", "agent model (default: settings file, else Copilot's default)")
+	fs.Var(&f.params, "param", "a dashboard parameter's starting value, name=value (repeatable)")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
 		fs.PrintDefaults()
@@ -257,6 +299,11 @@ func open(name string, f flags, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", filepath.Base(path), err)
 		return 1
 	}
+	params, err := startParams(d, f.params)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	settings, err := config.LoadSettings()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -272,7 +319,8 @@ func open(name string, f flags, stderr io.Writer) int {
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
 	comp := compositor(f)
-	chatPanel, bindChat := newChat(path, hist, settings, conns)
+	live := &liveParams{vals: params}
+	chatPanel, bindChat := newChat(path, hist, settings, conns, live)
 	m := app.New(app.Options{
 		Path:        path,
 		Dashboard:   d,
@@ -284,6 +332,8 @@ func open(name string, f flags, stderr io.Writer) int {
 		Pixels:      comp,
 		History:     hist,
 		Chat:        chatPanel,
+		Params:      params,
+		OnParams:    live.set,
 	})
 	prog := program(m, comp, bindChat)
 

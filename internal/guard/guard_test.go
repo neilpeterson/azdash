@@ -168,3 +168,51 @@ func TestWorkspaceQueries(t *testing.T) {
 		t.Errorf("the POST allowlist changed: %d entries", len(postAllow))
 	}
 }
+
+// TestParameterLists (#39): a dashboard parameter lists its choices with
+// ARM GET /subscriptions and GET /subscriptions/{id}/resourcegroups. Those
+// reads pass the guard; every write on the same paths is stopped before it
+// is sent. IDs are placeholders.
+func TestParameterLists(t *testing.T) {
+	SetAuditPath("")
+	tr := &spy{}
+	pl := runtime.NewPipeline("test", "v0", runtime.PipelineOptions{}, &policy.ClientOptions{
+		Transport:       tr,
+		PerCallPolicies: []policy.Policy{Policy()},
+		Retry:           policy.RetryOptions{MaxRetries: -1},
+	})
+	const sub = "00000000-0000-0000-0000-000000000000"
+	paths := []string{
+		"/subscriptions",
+		"/subscriptions/" + sub,
+		"/subscriptions/" + sub + "/resourcegroups",
+		"/subscriptions/" + sub + "/resourcegroups/rg",
+		"/subscriptions/" + sub + "/resourceGroups/rg",
+	}
+	for _, p := range paths {
+		for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
+			req, _ := runtime.NewRequest(context.Background(), m, "https://management.azure.com"+p+"?api-version=2021-04-01")
+			if _, err := pl.Do(req); !errors.Is(err, ErrBlocked) {
+				t.Errorf("%s %s: expected a block, got %v", m, p, err)
+			}
+		}
+	}
+	for _, p := range []string{"/subscriptions/" + sub + "/resourcegroups/rg/exportTemplate", "/subscriptions/" + sub + "/resourcegroups/rg/moveResources"} {
+		req, _ := runtime.NewRequest(context.Background(), "POST", "https://management.azure.com"+p+"?api-version=2021-04-01")
+		if _, err := pl.Do(req); !errors.Is(err, ErrBlocked) {
+			t.Errorf("POST %s: expected a block, got %v", p, err)
+		}
+	}
+	if tr.sent != 0 {
+		t.Fatalf("%d blocked requests reached the transport", tr.sent)
+	}
+	for _, p := range []string{"/subscriptions?api-version=2022-12-01", "/subscriptions/" + sub + "/resourcegroups?api-version=2021-04-01"} {
+		req, _ := runtime.NewRequest(context.Background(), "GET", "https://management.azure.com"+p)
+		if _, err := pl.Do(req); err != nil {
+			t.Errorf("GET %s: %v", p, err)
+		}
+	}
+	if tr.sent != 2 {
+		t.Errorf("the two list reads were sent %d times", tr.sent)
+	}
+}

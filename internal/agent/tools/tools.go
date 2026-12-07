@@ -44,8 +44,55 @@ type Editor struct {
 	// OnChange is called after a change is saved (the app applies it and
 	// flashes the pane).
 	OnChange func(d *config.Dashboard, c Change)
+	// Selection is the session's live parameter selection (the app's p
+	// fly-out and -param), read only: the agent never changes it. nil =
+	// every parameter at its default (as over MCP).
+	Selection func() map[string]string
 
 	mu sync.Mutex
+}
+
+// Current resolves the file's parameters with the live selection: each
+// parameter and its current value. A selection the file no longer allows
+// falls back to the default.
+func (e *Editor) Current() ([]config.Resolved, error) {
+	d, err := e.load()
+	if err != nil {
+		return nil, err
+	}
+	return current(d, e.Selection), nil
+}
+
+func current(d *config.Dashboard, sel func() map[string]string) []config.Resolved {
+	keep := map[string]string{}
+	if sel != nil {
+		live := sel()
+		for _, p := range d.Parameters {
+			v, ok := live[p.Name]
+			if !ok {
+				continue
+			}
+			try := map[string]string{p.Name: v}
+			for k, x := range keep {
+				try[k] = x
+			}
+			if _, err := d.ResolveParams(try); err == nil {
+				keep = try
+			}
+		}
+	}
+	rs, _ := d.ResolveParams(keep)
+	return rs
+}
+
+// Values are the parameters' current values, by name (for lookups that
+// resolve ${…}).
+func (e *Editor) Values() (map[string]string, error) {
+	rs, err := e.Current()
+	if err != nil {
+		return nil, err
+	}
+	return config.Values(rs), nil
 }
 
 // load reads the dashboard through the history store, so a store that
@@ -84,7 +131,7 @@ func (e *Editor) change(fn func(d *config.Dashboard) error) (Change, error) {
 	if errs := config.Validate(d); len(errs) > 0 {
 		return Change{}, fmt.Errorf("not applied, the result is invalid: %w", errors.Join(errs...))
 	}
-	if err := uniqueTitles(d); err != nil {
+	if err := config.UniqueTitles(d); err != nil {
 		return Change{}, err
 	}
 	c := Change{Summary: history.Summarize(old, d), Diff: history.Diff(old, d)}
@@ -98,18 +145,6 @@ func (e *Editor) change(fn func(d *config.Dashboard) error) (Change, error) {
 		e.OnChange(d, c)
 	}
 	return c, nil
-}
-
-func uniqueTitles(d *config.Dashboard) error {
-	seen := map[string]bool{}
-	for _, p := range d.Panes {
-		k := strings.ToLower(p.Title)
-		if seen[k] {
-			return fmt.Errorf("two panes are titled %q; titles must be unique", p.Title)
-		}
-		seen[k] = true
-	}
-	return nil
 }
 
 func find(d *config.Dashboard, title string) (int, error) {
@@ -171,10 +206,10 @@ func schema(props string, required ...string) json.RawMessage {
 
 // Config returns the config tools for e.
 func Config(e *Editor) []Tool {
-	return []Tool{
+	return append([]Tool{
 		{
 			Name:        "get_dashboard",
-			Description: "Read the dashboard file: its name, range, theme, style and panes (YAML).",
+			Description: "Read the dashboard file: its name, range, theme, style, parameters and panes (YAML), plus each parameter's current value in this session.",
 			Schema:      schema(``),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct{}
@@ -186,7 +221,15 @@ func Config(e *Editor) []Tool {
 					return nil, err
 				}
 				y, _ := config.Marshal(d)
-				return map[string]any{"yaml": string(y)}, nil
+				out := map[string]any{"yaml": string(y)}
+				if len(d.Parameters) > 0 {
+					var ps []map[string]any
+					for _, r := range current(d, e.Selection) {
+						ps = append(ps, map[string]any{"name": r.Name, "type": r.Type, "value": r.Value, "default": r.Default})
+					}
+					out["parameters"] = ps
+				}
+				return out, nil
 			},
 		},
 		{
@@ -326,6 +369,124 @@ func Config(e *Editor) []Tool {
 						return err
 					}
 					d.Panes[i].Theme = in.Theme
+					return nil
+				})
+			},
+		},
+	}, paramTools(e)...)
+}
+
+// paramSchema is one parameter's JSON Schema.
+func paramSchema() string {
+	types, _ := json.Marshal(config.ParamTypes)
+	return `{"type":"object","additionalProperties":false,"required":["name","type"],"properties":{` +
+		`"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"type":{"enum":` + string(types) + `},"label":{"type":"string"},` +
+		`"choices":{"type":"array","items":{"type":"string"}},"default":{"type":"string"},"subscription":{"type":"string"},"connection":{"type":"string"}}}`
+}
+
+// findParam is parameter name's index in d.
+func findParam(d *config.Dashboard, name string) (int, error) {
+	var ns []string
+	for i, p := range d.Parameters {
+		if p.Name == name {
+			return i, nil
+		}
+		ns = append(ns, p.Name)
+	}
+	if len(ns) == 0 {
+		return -1, fmt.Errorf("no parameter named %q (the dashboard has none)", name)
+	}
+	return -1, fmt.Errorf("no parameter named %q (parameters: %s)", name, strings.Join(ns, ", "))
+}
+
+// paramTools edit the file's parameters. They never change the session's
+// live selection: that is the user's, through p.
+func paramTools(e *Editor) []Tool {
+	return []Tool{
+		{
+			Name: "add_parameter",
+			Description: "Add a dashboard parameter: name, type (choice, text, subscription or resource-group), label, choices (choice), default (required for text, subscription and resource-group; a choice's is its first choice), subscription (resource-group: an ID or ${sub}) and connection (subscription, resource-group; default azure). " +
+				"Use it in queries, connection settings and titles as ${name}; $${ is a literal ${. A parameter may use only earlier ones. Values are 1-90 letters, digits, . _ ( ) or -. position is 1-based (default: last).",
+			Schema: schema(`"parameter":`+paramSchema()+`,"position":{"type":"integer","minimum":1}`, "parameter"),
+			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
+				var in struct {
+					Parameter json.RawMessage `json:"parameter"`
+					Position  int             `json:"position"`
+				}
+				if err := decode(args, &in); err != nil {
+					return nil, err
+				}
+				var p config.Parameter
+				if err := decode(in.Parameter, &p); err != nil {
+					return nil, err
+				}
+				return e.change(func(d *config.Dashboard) error {
+					if _, err := findParam(d, p.Name); err == nil {
+						return fmt.Errorf("a parameter named %q already exists; use update_parameter", p.Name)
+					}
+					pos := len(d.Parameters)
+					if in.Position > 0 {
+						pos = min(in.Position-1, len(d.Parameters))
+					}
+					d.Parameters = append(d.Parameters[:pos], append([]config.Parameter{p}, d.Parameters[pos:]...)...)
+					return nil
+				})
+			},
+		},
+		{
+			Name:        "update_parameter",
+			Description: "Change a parameter, found by name. changes holds only the keys to change (same shape as a parameter; choices is replaced whole; null removes a key). Renaming one doesn't rewrite the ${…} that use it. This changes the file, not the value the user has selected.",
+			Schema:      schema(`"name":{"type":"string"},"changes":{"type":"object"}`, "name", "changes"),
+			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
+				var in struct {
+					Name    string          `json:"name"`
+					Changes json.RawMessage `json:"changes"`
+				}
+				if err := decode(args, &in); err != nil {
+					return nil, err
+				}
+				return e.change(func(d *config.Dashboard) error {
+					i, err := findParam(d, in.Name)
+					if err != nil {
+						return err
+					}
+					var b map[string]any
+					if err := json.Unmarshal(in.Changes, &b); err != nil {
+						return fmt.Errorf("bad changes: %v", err)
+					}
+					base, _ := json.Marshal(d.Parameters[i])
+					var a map[string]any
+					json.Unmarshal(base, &a)
+					out, _ := json.Marshal(mergeMap(a, b))
+					var p config.Parameter
+					if err := decode(out, &p); err != nil {
+						return err
+					}
+					d.Parameters[i] = p
+					return nil
+				})
+			},
+		},
+		{
+			Name:        "remove_parameter",
+			Description: "Remove a parameter, found by name. It fails while a query, connection, title or another parameter still uses ${name}.",
+			Schema:      schema(`"name":{"type":"string"}`, "name"),
+			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
+				var in struct {
+					Name string `json:"name"`
+				}
+				if err := decode(args, &in); err != nil {
+					return nil, err
+				}
+				return e.change(func(d *config.Dashboard) error {
+					i, err := findParam(d, in.Name)
+					if err != nil {
+						return err
+					}
+					if d.Uses(in.Name) {
+						return fmt.Errorf("${%s} is still used; change what uses it first", in.Name)
+					}
+					d.Parameters = append(d.Parameters[:i], d.Parameters[i+1:]...)
 					return nil
 				})
 			},

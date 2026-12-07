@@ -606,6 +606,56 @@
       "minItems": 1,
       "type": "array"
     },
+    "parameters": {
+      "description": "Values chosen at run time with p or -param, used as ${name} in queries, connection settings and pane titles ($${ is a literal ${). A parameter may use only earlier ones.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "description": "A choice parameter's values; the first is the default.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "connection": {
+            "description": "The connection that lists a subscription or resource-group parameter's choices (default azure).",
+            "type": "string"
+          },
+          "default": {
+            "description": "Required for text, subscription and resource-group. Values are 1-90 letters, digits, . _ ( ) or -.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Shown in the p panel; default the name.",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "subscription": {
+            "description": "A resource-group parameter's subscription: an ID or ${sub}.",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "choice",
+              "text",
+              "subscription",
+              "resource-group"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "range": {
       "description": "Default time range (4h when omitted).",
       "enum": [

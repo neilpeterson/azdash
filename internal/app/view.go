@@ -154,6 +154,9 @@ func (m *Model) View() string {
 	if hr := m.drawHelp(c, top); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
+	if pr := m.drawParams(c, top); !pr.Empty() {
+		occluders = append(occluders, pr)
+	}
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
@@ -229,6 +232,11 @@ func (m *Model) header(c *render.Canvas, dw int) {
 	c.RightText(w-1-tabsW-1, 0, status, render.Dim, false)
 
 	kx := x + 5
+	// parameter chips sit left of the status and range tabs, and are
+	// clipped first: the hints keep room for "? commands"
+	if cx := m.chips(c, kx+render.Width("? commands")+3, limit); cx < limit {
+		limit = cx - 2
+	}
 	if m.fileErr != nil {
 		kx = c.Text(kx, 0, "?", render.Accent, true)
 		kx = c.Text(kx+1, 0, "commands", render.Dim, false) + 3
@@ -273,6 +281,9 @@ func (m *Model) hints() []widgets.Hint {
 	if m.hist.open {
 		return append(hs, widgets.Hint{Key: "enter", Desc: "go back to it"}, widgets.Hint{Key: "esc", Desc: "close"})
 	}
+	if m.pp.open {
+		return append(hs, m.paramHints()...)
+	}
 	if m.noHints {
 		return hs
 	}
@@ -301,6 +312,9 @@ func (m *Model) hints() []widgets.Hint {
 	if m.maxScroll > 0 && !m.sel.full && !scrollsItself {
 		hs = append(hs, widgets.Hint{Key: "↑↓", Desc: "scroll"})
 	}
+	if len(m.params) > 0 {
+		hs = append(hs, widgets.Hint{Key: "p", Desc: "parameters"})
+	}
 	hs = append(hs, widgets.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
 	if !m.disco {
 		t := m.baseTheme()
@@ -327,7 +341,7 @@ var helpSections = []struct {
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
 	{"agent", [][2]string{{"/", "open chat"}, {"ctrl+f", "chat full screen"}, {"drag", "select and copy"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
 	{"colors", [][2]string{{"s", "cycle chart styles"}, {"C", "next theme"}, {"d", "disco"}}},
-	{"app", [][2]string{{"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
+	{"app", [][2]string{{"p", "dashboard parameters"}, {"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
 }
 
 // drawHelp renders the fly-out at its slide position.

@@ -37,6 +37,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onAnim()
 	case discoMsg:
 		return m, m.onDisco(msg)
+	case choicesMsg:
+		m.onChoices(msg)
 	case ReloadMsg:
 		if msg.Err != nil {
 			m.fileErr = msg.Err // keep the last good dashboard on screen
@@ -70,6 +72,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.hist.open {
 		return m, m.histKey(k)
+	}
+	if m.pp.open {
+		return m, m.paramKey(msg)
 	}
 	if m.help.open { // the panel's own scroll keys, before the page and panes
 		switch k {
@@ -129,6 +134,8 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.redo()
 	case "H":
 		return m, m.openHistory()
+	case "p":
+		return m, m.openParams()
 	case "C":
 		m.cycleTheme()
 	case "d":

@@ -76,7 +76,8 @@ func Instructions(o Options) string {
 You change the dashboard only through the tools you are given. Call get_dashboard first to see the current file.
 Every change is applied at once and saved as a version; the user can undo with u. Make the smallest change that does what was asked, then say in one or two short sentences what you changed.
 You cannot run commands, read or write other files, reach URLs or change anything in Azure; do not offer to.
-Pane titles must be unique. A pane has a title, a type, and its data as query: {connection, kind, …} (or queries: a list); options holds the widget's own settings and fields its field settings (unit, display, mapping).`)
+Pane titles must be unique. A pane has a title, a type, and its data as query: {connection, kind, …} (or queries: a list); options holds the widget's own settings and fields its field settings (unit, display, mapping).
+Parameters (parameters:) let one file serve several environments or subscriptions: ${name} in a query, a connection's settings or a title is replaced by the value the user picked with p. get_dashboard shows each one's current value; test_query, list_metrics and list_tables read ${name} with those values. You may add, change or remove parameters, but never the user's current selection.`)
 	if o.Guidance != "" {
 		b.WriteString("\n" + o.Guidance)
 	}

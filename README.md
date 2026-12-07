@@ -200,6 +200,7 @@ Flags when opening a dashboard (`azdash demo` takes them too):
 | `-style` | `pixels` where supported, else `blocks` | Chart style (see below) |
 | `-pixels` | `auto` | Kitty graphics: `auto` (detect), `on` (force) or `off` |
 | `-model` | Copilot's default | The agent's model |
+| `-param` | the file's defaults | A [parameter](docs/dashboards.md#parameters)'s starting value, `name=value`; repeat it for several |
 
 ## Keys
 
@@ -215,6 +216,7 @@ The main ones; press `?` in azdash, or see [docs/keys.md](docs/keys.md), for all
 | `/` | Agent chat |
 | `u` `U`, `H` | Undo / redo a change; history |
 | `s`, `C` | Cycle chart styles; next theme |
+| `p` | Dashboard parameters: pick an environment, subscription or resource group |
 | `r` | Refresh now (live ranges refresh every 60 seconds) |
 | `q` | Quit |
 

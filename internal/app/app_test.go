@@ -129,7 +129,7 @@ func run(m *Model, cmd tea.Cmd) {
 		for _, c := range msg {
 			run(m, c)
 		}
-	case data.Msg, ReloadMsg, ApplyMsg:
+	case data.Msg, ReloadMsg, ApplyMsg, choicesMsg:
 		_, next := m.Update(msg)
 		run(m, next)
 	}

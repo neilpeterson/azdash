@@ -21,6 +21,11 @@ import (
 type DiscoveryAPI interface {
 	FindResources(ctx context.Context, q ResourceQuery) ([]Resource, error)
 	MetricDefinitions(ctx context.Context, resource string) ([]MetricDefinition, error)
+	// Subscriptions and ResourceGroups list what a dashboard parameter can
+	// choose (#39): ARM GET /subscriptions and
+	// GET /subscriptions/{id}/resourcegroups.
+	Subscriptions(ctx context.Context) ([]Named, error)
+	ResourceGroups(ctx context.Context, subscription string) ([]Named, error)
 }
 
 // ResourceQuery filters resources. Every field is optional, but at least one
@@ -108,6 +113,7 @@ func GraphQuery(q ResourceQuery) (string, error) {
 }
 
 type discoveryClient struct {
+	*armLister
 	cred      azcore.TokenCredential
 	transport policy.Transporter
 	graph     *armresourcegraph.Client
@@ -120,7 +126,11 @@ func newDiscovery(cred azcore.TokenCredential, transport policy.Transporter) (*d
 	if err != nil {
 		return nil, err
 	}
-	return &discoveryClient{cred: cred, transport: transport, graph: g, defs: map[string]*armmonitor.MetricDefinitionsClient{}}, nil
+	l, err := newARMLister(cred, transport)
+	if err != nil {
+		return nil, err
+	}
+	return &discoveryClient{armLister: l, cred: cred, transport: transport, graph: g, defs: map[string]*armmonitor.MetricDefinitionsClient{}}, nil
 }
 
 func (d *discoveryClient) FindResources(ctx context.Context, q ResourceQuery) ([]Resource, error) {

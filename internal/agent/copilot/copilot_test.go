@@ -38,7 +38,7 @@ func TestConfigLockedDown(t *testing.T) {
 	s := &session{names: map[string]bool{}, calls: map[string]string{}, dir: "/tmp/x"}
 	ts := append(tools.Config(&tools.Editor{}), tools.Lookups([]connect.Connection{connazure.Offline()}, connect.LookupOptions{})...)
 	cfg := s.config(agent.Options{Model: "m"}, ts)
-	if len(cfg.Tools.Definitions) != 11 || len(cfg.Tools.AvailableTools) != 11 {
+	if len(cfg.Tools.Definitions) != 14 || len(cfg.Tools.AvailableTools) != 14 {
 		t.Fatalf("tools %d available %d", len(cfg.Tools.Definitions), len(cfg.Tools.AvailableTools))
 	}
 	for _, tl := range cfg.Tools.Definitions {
