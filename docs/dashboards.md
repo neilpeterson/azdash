@@ -287,7 +287,7 @@ panes:
 
 ## Several queries
 
-`queries:` takes a list. A `line` pane draws every series from every query on one chart, labeled with each metric's name, so you can compare metrics, or the same metric on two resources. A `table` shows one query; give it two and it says so instead of guessing.
+`queries:` takes a list. A `line` pane draws every series from every query on one chart, so you can compare metrics, or the same metric on several resources. A `table` shows one query; give it two and it says so instead of guessing.
 
 ```yaml
 name: compare
@@ -301,6 +301,38 @@ panes:
       - kind: metrics
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
         metric: Http5xx
+```
+
+How the series are named and drawn:
+- A series is named after its metric (or KQL column). Any query can set `label:` to name its series instead; with a split, each line reads `<label> · <value>`. `label` belongs to azdash, like `connection`: it's never sent to Azure and doesn't change what's cached.
+- Without a `label`, a name that two series share gets the resource's name added (`Requests · app-east`), then `#2` if it still collides.
+- All series share one time axis: a query whose data starts later or ends sooner is padded, not cut. Each keeps its own aggregation for its legend value (a total for `sum` and `count`, the last value otherwise).
+- A split past five values sums its rest into its own `other` line; series from different queries never merge.
+- A status split (`2xx`, `4xx`, `5xx`) keeps its status colors when it's the chart's only split; otherwise every series takes a shade of the theme.
+- There is one y-axis. Series in different units are drawn on it, labeled with the first series' unit, so chart like with like.
+
+**Threshold lines.** Give a line chart's fields `thresholds` and their `warn` and `critical` values draw as dotted rules across the chart, in the theme's warning and critical colors, each with its value tagged in the right margin (`1 s`). They sit behind the lines in every style. Thresholds never stretch the axis: one above it isn't drawn, and its tag sits at the top edge with `↑` (`↑2 s`). When a series' last value is at warning or critical, its legend value and last-value tag turn that color. The same value from `defaults` and an override draws once, and thresholds have no legend entry.
+
+```yaml
+name: latency-slo
+panes:
+  - title: latency by region
+    type: line
+    queries:
+      - kind: metrics
+        label: East
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app-east>
+        metric: HttpResponseTime
+        aggregation: avg
+      - kind: metrics
+        label: West
+        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app-west>
+        metric: HttpResponseTime
+        aggregation: avg
+    fields:
+      defaults:
+        unit: seconds
+        thresholds: { warn: 0.5, critical: 1 }
 ```
 
 ## Field settings
@@ -320,7 +352,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 
 An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
 
-Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit: ratio`, with `decimals`, `min`, `max` and `thresholds` taking effect in it as line threshold lines land. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
+Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit` and draws `thresholds` as threshold lines (see [Several queries](#several-queries)), with `decimals`, `min` and `max` taking effect in it later. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
 
 **In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with KQL (`project`, `project-rename`), and `match` takes the column's name as the query returns it.
 - `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.

@@ -62,7 +62,7 @@ func TestKQLSplit(t *testing.T) {
 	p := New(config.Pane{Title: "api", Type: "line"})
 	fetch(t, p, w, kqlRows(w, []frame.Field{tcol, region, count},
 		[]any{0, "eastus", 10.0}, []any{0, "eastus", 5.0}, []any{1, "westus", 4.0}, []any{3, "eastus", 2.0}))
-	s := p.read(w.Key, p.results[w.Key].Frames)
+	s := p.read(w.Key, p.results[w.Key].Frames, nil)
 	if !s.ByValue || s.N() != 4 || s.Agg != "count" || !s.Start.Equal(w.Start.Truncate(w.Grain)) {
 		t.Fatalf("%+v", s)
 	}
@@ -115,7 +115,7 @@ func toSeriesKQL(t *testing.T, w data.Window, f frame.Frame) Series {
 	t.Helper()
 	p := New(config.Pane{Type: "line"})
 	fetch(t, p, w, f)
-	return p.read(w.Key, p.results[w.Key].Frames)
+	return p.read(w.Key, p.results[w.Key].Frames, nil)
 }
 
 func keys(s Series) []string {
@@ -133,7 +133,7 @@ func TestKQLAggregation(t *testing.T) {
 	rps := frame.Field{Name: "rps", Type: frame.Number}
 	p := New(config.Pane{Title: "api", Type: "line"})
 	fetch(t, p, w, kqlRows(w, []frame.Field{tcol, rps}, []any{0, 900.0}, []any{1, 950.0}, []any{2, 930.0}))
-	s := p.read(w.Key, p.results[w.Key].Frames)
+	s := p.read(w.Key, p.results[w.Key].Frames, nil)
 	if s.Agg != "last" {
 		t.Fatalf("agg %q", s.Agg)
 	}

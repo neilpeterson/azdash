@@ -61,6 +61,15 @@ func (q *Query) Delete(key string) {
 	}
 }
 
+// LabelKey is the query's label: an azdash key, like connection, that
+// names the query's series in a chart. It stays in Params (so a saved file
+// keeps it where it was written) but is never sent to the connector and
+// isn't part of the cache key (Fields leaves it out).
+const LabelKey = "label"
+
+// Label is the query's label ("" when none).
+func (q Query) Label() string { return q.String(LabelKey) }
+
 // ConnectionName is the connection the query runs on.
 func (q Query) ConnectionName() string {
 	if q.Connection == "" {
@@ -70,13 +79,16 @@ func (q Query) ConnectionName() string {
 }
 
 // Fields is the query as the connector reads it: kind first, then its
-// fields in order (connection is not included).
+// fields in order (connection and label are not included).
 func (q Query) Fields() json.RawMessage {
 	var b bytes.Buffer
 	b.WriteString(`{"kind":`)
 	k, _ := json.Marshal(q.Kind)
 	b.Write(k)
 	for _, p := range q.Params {
+		if p.Key == LabelKey {
+			continue
+		}
 		kb, _ := json.Marshal(p.Key)
 		vb, err := json.Marshal(p.Value)
 		if err != nil {
@@ -133,6 +145,10 @@ func (q *Query) set(key string, v any) error {
 			q.Kind = s
 		}
 		return nil
+	case LabelKey:
+		if _, ok := v.(string); !ok {
+			return fmt.Errorf("label must be text")
+		}
 	}
 	for _, p := range q.Params {
 		if p.Key == key {
