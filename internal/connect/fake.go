@@ -1,0 +1,47 @@
+package connect
+
+import (
+	"context"
+	"sync"
+
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
+)
+
+// Fake is a Connection for tests: Fn answers each query, and calls are
+// counted.
+type Fake struct {
+	N  string // name; "" = Default
+	Fn func(q Query, w data.Window) ([]frame.Frame, error)
+
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *Fake) Name() string {
+	if f.N == "" {
+		return Default
+	}
+	return f.N
+}
+
+func (f *Fake) Query(_ context.Context, q Query, w data.Window) ([]frame.Frame, error) {
+	f.mu.Lock()
+	f.calls++
+	fn := f.Fn
+	f.mu.Unlock()
+	if fn == nil {
+		return []frame.Frame{}, nil
+	}
+	return fn(q, w)
+}
+
+// SetFn replaces Fn safely while fetches may be running.
+func (f *Fake) SetFn(fn func(q Query, w data.Window) ([]frame.Frame, error)) {
+	f.mu.Lock()
+	f.Fn = fn
+	f.mu.Unlock()
+}
+
+// Count is how many queries ran.
+func (f *Fake) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }

@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/pixels"
 	"github.com/neilpeterson/azdash/internal/theme"
@@ -18,9 +19,9 @@ import (
 type Pane interface {
 	Spec() config.Pane
 	Sources() []data.Source
-	// SetResult stores a fetch outcome for a window. An error with no result
-	// keeps the last good result for that window and marks it stale.
-	SetResult(w data.Window, r data.Result, err error)
+	// SetResult stores a fetch outcome for a window. An error with no frames
+	// keeps the last good frames for that window and marks them stale.
+	SetResult(w data.Window, fs []frame.Frame, err error)
 	Draw(c *render.Canvas, r render.Rect, ctx DrawContext)
 	// Key handles a key while the pane is selected; false = not handled.
 	Key(k string) bool
@@ -73,7 +74,7 @@ type DrawContext struct {
 
 // Entry is a stored result.
 type Entry struct {
-	Result data.Result
+	Frames []frame.Frame // nil = none yet
 	Err    error
 }
 
@@ -81,15 +82,15 @@ type Entry struct {
 type Results map[string]Entry
 
 // Set stores an outcome for window key k.
-func (rs Results) Set(k string, r data.Result, err error) {
-	if r == nil && err != nil {
-		if old, ok := rs[k]; ok && old.Result != nil {
+func (rs Results) Set(k string, fs []frame.Frame, err error) {
+	if fs == nil && err != nil {
+		if old, ok := rs[k]; ok && old.Frames != nil {
 			old.Err = err
 			rs[k] = old
 			return
 		}
 	}
-	rs[k] = Entry{r, err}
+	rs[k] = Entry{fs, err}
 }
 
 // Border lights the box when selected and fades a flash after a change.

@@ -1,4 +1,4 @@
-package tools
+package azure
 
 import (
 	"context"
@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
+	az "github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/guard"
 )
 
@@ -25,12 +26,13 @@ func TestLiveDiscovery(t *testing.T) {
 	audit := filepath.Join(t.TempDir(), "audit.log")
 	guard.SetAuditPath(audit)
 	defer guard.SetAuditPath("")
-	c, err := azure.New()
+	c, err := az.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := map[string]Tool{}
-	for _, tl := range Discovery(Azure{Discovery: c.Discovery, Logs: c.Logs}) {
+	m := map[string]connect.Lookup{}
+	conn, _ := New(c).Open(Type, nil, connect.Env{})
+	for _, tl := range conn.(connect.Discoverer).Lookups(connect.LookupOptions{}) {
 		m[tl.Name] = tl
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

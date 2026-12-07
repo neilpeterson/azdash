@@ -1,13 +1,13 @@
 package data
 
 import (
-	"errors"
-	"strings"
+	"context"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/frame"
 )
 
 func TestPresetWindow(t *testing.T) {
@@ -45,113 +45,72 @@ func TestZoomWindow(t *testing.T) {
 	}
 }
 
-func TestMetricBucketsAndTrims(t *testing.T) {
-	now := time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC)
-	w := PresetWindow("1h", now)
-	f := &azure.FakeMetrics{Resp: azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{
-		{Dim: "2xx", Points: []azure.Point{pt(w.Start, 5), pt(w.Start.Add(10*time.Minute), 7)}},
-		{Dim: "None", Points: []azure.Point{pt(w.Start.Add(2*time.Minute), 1)}},
-		{Dim: "4XX", Points: []azure.Point{pt(w.Start.Add(time.Minute), 2)}},
-	}}}
-	src := &MetricSource{Spec: config.MetricSpec{Resource: "/subscriptions/s/resourceGroups/g/providers/P/x/y", Name: "Requests", Aggregation: "avg", Split: "GatewayResponseCodeCategory"}, API: f}
-	r, err := src.Fetch(nil, w)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := r.(Series)
-	if s.N() != 11 || s.Dims["2xx"][10] != 7 || s.Dims["other"][2] != 1 || s.Dims["4xx"][1] != 2 {
-		t.Fatalf("%+v", s)
-	}
-	if f.Calls[0].Aggregation != "Average" || f.Calls[0].Grain != time.Minute {
-		t.Errorf("query %+v", f.Calls[0])
-	}
-	sl := s.Slice(w.Start.Add(2*time.Minute), w.Start.Add(5*time.Minute))
-	if sl.N() != 4 || sl.Dims["other"][0] != 1 {
-		t.Errorf("slice %+v", sl)
-	}
+// fakeSource returns frames (or an error) and counts fetches.
+type fakeSource struct {
+	frames []frame.Frame
+	err    error
+	calls  int
 }
 
-func TestLogSourceCaps(t *testing.T) {
-	f := &azure.FakeLogs{Resp: azure.LogResponse{Cols: []azure.Column{{Name: "a", Type: "string"}}, Rows: make([][]any, RowCap)}}
-	src := &LogSource{Spec: config.QuerySpec{Resource: "r", KQL: "T | sort by x\n"}, API: f}
-	r, _ := src.Fetch(nil, PresetWindow("4h", time.Now()))
-	if !r.(Table).Capped || !strings.HasSuffix(f.Calls[0], "| sort by x\n| take 200") {
-		t.Errorf("%q", f.Calls[0])
-	}
+func (f *fakeSource) ID() string { return "fake" }
+func (f *fakeSource) Fetch(context.Context, Window) ([]frame.Frame, error) {
+	f.calls++
+	return f.frames, f.err
 }
+
+// throttled is a source error asking for a wait, as a connection's 429 does.
+type throttled struct{}
+
+func (throttled) Error() string        { return "429" }
+func (throttled) Delay() time.Duration { return time.Minute }
 
 func TestLoaderCacheAndBackoff(t *testing.T) {
 	dir := t.TempDir()
-	f := &azure.FakeMetrics{Resp: azure.MetricResponse{Series: []azure.MetricSeries{{Points: []azure.Point{pt(time.Now().Add(-30*time.Minute), 3)}}}}}
-	src := &MetricSource{Spec: config.MetricSpec{Resource: "r", Name: "M"}, API: f}
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	src := &fakeSource{frames: []frame.Frame{{
+		Fields: []frame.Field{
+			{Name: "time", Type: frame.Time, Values: []any{at, at.Add(time.Minute)}},
+			{Name: "d", Type: frame.Number, Values: []any{12.0, nil}, Labels: map[string]string{"code": "2xx"}, Config: frame.FieldConfig{Unit: "Count"}},
+		},
+		Meta: frame.Meta{Fetched: at, Grain: time.Minute, Capped: 200},
+	}}}
 	w := PresetWindow("1h", time.Now())
 	l := NewLoader(dir)
 	if _, ok := l.Cached(src, w); ok {
 		t.Fatal("cache should start empty")
 	}
 	m := l.Fetch(src, w)().(Msg)
-	if m.Err != nil || m.Result == nil {
+	if m.Err != nil || m.Frames == nil {
 		t.Fatal(m.Err)
 	}
-	// a new loader (next launch) finds it on disk
-	r, ok := NewLoader(dir).Cached(src, w)
-	if !ok || r.(Series).N() != m.Result.(Series).N() {
-		t.Fatal("disk cache miss")
+	// a new loader (next launch) finds it on disk, typed as it was
+	fs, ok := NewLoader(dir).Cached(src, w)
+	if !ok || !reflect.DeepEqual(fs[0].Fields, src.frames[0].Fields) || fs[0].Meta.Grain != time.Minute || fs[0].Meta.Capped != 200 {
+		t.Fatalf("disk cache: %+v", fs)
 	}
-	// throttled: back off without calling Azure
-	f.Resp, f.Err = azure.MetricResponse{}, &azure.Error{Kind: azure.KindThrottled, Msg: "refresh delayed", RetryAfter: time.Minute}
+	// throttled: back off without calling the source
+	src.frames, src.err = nil, throttled{}
 	if m := l.Fetch(src, w)().(Msg); m.Err == nil {
 		t.Fatal("expected throttle")
 	}
-	n := f.Count()
+	n := src.calls
 	m = l.Fetch(src, w)().(Msg)
-	var e *azure.Error
-	if f.Count() != n || !errors.As(m.Err, &e) || e.Kind != azure.KindThrottled {
-		t.Errorf("backoff did not hold: calls %d→%d, %v", n, f.Count(), m.Err)
+	if src.calls != n || DelayOf(m.Err) <= 0 || m.Err.Error() != "refresh delayed" {
+		t.Errorf("backoff did not hold: calls %d→%d, %v", n, src.calls, m.Err)
 	}
 }
 
-func TestTableCacheRoundTrip(t *testing.T) {
+// TestOldCacheIgnored: a cache file from before frames reads as a miss.
+func TestOldCacheIgnored(t *testing.T) {
 	dir := t.TempDir()
-	f := &azure.FakeLogs{Resp: azure.LogResponse{Cols: []azure.Column{{Name: "t", Type: "datetime"}, {Name: "d", Type: "long"}}, Rows: [][]any{{"2026-12-05T10:00:00Z", 12.0}, {"2026-12-05T10:01:00Z", nil}}}}
-	src := &LogSource{Spec: config.QuerySpec{Resource: "r", KQL: "T"}, API: f}
+	src := &fakeSource{}
 	w := PresetWindow("4h", time.Now())
-	NewLoader(dir).Fetch(src, w)()
-	r, ok := NewLoader(dir).Cached(src, w)
-	if !ok || len(r.(Table).Rows) != 2 || r.(Table).Rows[1][1] != nil {
-		t.Fatalf("%+v", r)
+	l := NewLoader(dir)
+	old := `{"kind":"series","series":{"Start":"2026-12-05T10:00:00Z","Grain":60000000000,"Dims":{"total":[1,2]}}}`
+	if err := os.WriteFile(l.path(key(src, w)), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func pt(t time.Time, v float64) azure.Point { return azure.Point{Time: t, Value: v} }
-
-// TestValueSplit: a split whose values aren't status classes keeps one
-// series per value; "" becomes "none"; Slice keeps the mode.
-func TestValueSplit(t *testing.T) {
-	now := time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC)
-	w := PresetWindow("1h", now)
-	f := &azure.FakeMetrics{Resp: azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{
-		{Dim: "Pass", Points: []azure.Point{pt(w.Start, 5)}},
-		{Dim: "Fail", Points: []azure.Point{pt(w.Start, 2)}},
-		{Dim: "", Points: []azure.Point{pt(w.Start.Add(time.Minute), 1)}},
-	}}}
-	src := &MetricSource{Spec: config.MetricSpec{Resource: "/subscriptions/s/resourceGroups/g/providers/P/x/y", Name: "availabilityResults/availabilityPercentage", Split: "availabilityResult/name"}, API: f}
-	r, _ := src.Fetch(nil, w)
-	s := r.(Series)
-	if !s.ByValue || s.Dims["Pass"][0] != 5 || s.Dims["Fail"][0] != 2 || s.Dims["none"][1] != 1 || len(s.Dims) != 3 {
-		t.Fatalf("%+v", s)
-	}
-	if !s.Slice(w.Start, w.Start.Add(time.Minute)).ByValue {
-		t.Error("Slice keeps ByValue")
-	}
-	for _, v := range []string{"2xx", "4XX", "0xx", "", "None"} {
-		if !statusLike(v) {
-			t.Errorf("%q is status-like", v)
-		}
-	}
-	for _, v := range []string{"200", "Pass", "eastus", "2xxx"} {
-		if statusLike(v) {
-			t.Errorf("%q is a value", v)
-		}
+	if fs, ok := l.Cached(src, w); ok {
+		t.Fatalf("old cache was read: %+v", fs)
 	}
 }

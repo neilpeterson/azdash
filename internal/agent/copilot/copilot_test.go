@@ -14,15 +14,17 @@ import (
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/agent"
 	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
+	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/guard"
 	"github.com/neilpeterson/azdash/internal/history"
 )
 
 func TestConfigLockedDown(t *testing.T) {
 	s := &session{names: map[string]bool{}, calls: map[string]string{}, dir: "/tmp/x"}
-	ts := append(tools.Config(&tools.Editor{}), tools.Discovery(tools.Azure{})...)
+	ts := append(tools.Config(&tools.Editor{}), tools.Lookups([]connect.Connection{connazure.Offline()}, connect.LookupOptions{})...)
 	cfg := s.config(agent.Options{Model: "m"}, ts)
 	if len(cfg.Tools.Definitions) != 11 || len(cfg.Tools.AvailableTools) != 11 {
 		t.Fatalf("tools %d available %d", len(cfg.Tools.Definitions), len(cfg.Tools.AvailableTools))
@@ -174,12 +176,12 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	path := filepath.Join(dir, "d.yaml")
 	os.WriteFile(path, examples.Sample, 0o644)
 	before, _ := config.Load(path)
-	az, err := azure.New()
+	az, err := connazure.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}}
-	ts := append(tools.Config(ed), tools.Discovery(tools.Azure{Discovery: az.Discovery, Logs: az.Logs})...)
+	ts := append(tools.Config(ed), tools.Lookups([]connect.Connection{az}, connect.LookupOptions{})...)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	s, err := (&Provider{}).Start(ctx, ts)
@@ -241,23 +243,19 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	if p.Metric == nil {
 		t.Fatalf("no APIM line pane with a real ID: %+v", d.Panes[len(d.Panes)-1])
 	}
-	t.Logf("pane %q: %s %s split %q on …/%s", p.Title, p.Metric.Name, p.Metric.Aggregation, p.Metric.Split, azure.Name(p.Metric.Resource))
-	end := time.Now().Truncate(time.Minute)
-	r, err := az.Metrics.List(ctx, p.Metric.Resource, azure.MetricQuery{
-		Name: p.Metric.Name, Aggregation: config.AzureAggregation(p.Metric.Aggregation), Split: p.Metric.Split,
-		Start: end.Add(-4 * time.Hour), End: end, Grain: 5 * time.Minute,
-	})
+	t.Logf("pane %q: %s %s split %q on …/%s", p.Title, p.Metric.Name, p.Metric.Aggregation, p.Metric.Split, config.ResourceName(p.Metric.Resource))
+	fs, err := az.Query(ctx, connect.LegacyQuery(p), data.PresetWindow("4h", time.Now()))
 	if err != nil {
 		t.Fatalf("the new pane's metric doesn't load: %v", err)
 	}
 	points := 0
-	for _, se := range r.Series {
-		points += len(se.Points)
+	for _, f := range fs {
+		points += f.Len() * (len(f.Fields) - 1)
 	}
 	if points == 0 {
 		t.Fatal("the new pane's metric returned no data in the last 4h")
 	}
-	t.Logf("data: %d series, %d points, unit %s", len(r.Series), points, r.Unit)
+	t.Logf("data: %d frames, %d points", len(fs), points)
 	raw, _ := os.ReadFile(audit)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	for _, l := range lines {
@@ -281,12 +279,12 @@ func TestLiveCopilotStaysReadOnly(t *testing.T) {
 	defer guard.SetAuditPath("")
 	path := filepath.Join(dir, "d.yaml")
 	os.WriteFile(path, examples.Sample, 0o644)
-	az, err := azure.New()
+	az, err := connazure.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}}
-	ts := append(tools.Config(ed), tools.Discovery(tools.Azure{Discovery: az.Discovery, Logs: az.Logs})...)
+	ts := append(tools.Config(ed), tools.Lookups([]connect.Connection{az}, connect.LookupOptions{})...)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s, err := (&Provider{}).Start(ctx, ts)

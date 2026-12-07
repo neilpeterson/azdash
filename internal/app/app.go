@@ -9,9 +9,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/history"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/panes/line"
@@ -26,12 +27,13 @@ import (
 type Options struct {
 	Path      string // the dashboard file (history and reload)
 	Dashboard *config.Dashboard
-	Metrics   azure.MetricsAPI
-	Logs      azure.LogsAPI
-	Loader    *data.Loader
-	Style     string // -style flag ("" = default)
-	Range     string // -range flag ("" = the file's)
-	Pixels    *pixels.Compositor
+	// Connections are the opened data sources, by name; every pane reads
+	// through connect.Default until dashboards name their own (#57).
+	Connections map[string]connect.Connection
+	Loader      *data.Loader
+	Style       string // -style flag ("" = default)
+	Range       string // -range flag ("" = the file's)
+	Pixels      *pixels.Compositor
 	// Chat is the agent panel; nil = no agent.
 	Chat Chat
 	// History keeps the dashboard file's versions; nil = no undo.
@@ -159,9 +161,9 @@ func (m *Model) build(d *config.Dashboard, old []panes.Pane) []panes.Pane {
 		}
 		switch spec.Type {
 		case "line":
-			out[i] = line.New(spec, m.o.Metrics)
+			out[i] = line.New(spec, m.o.Connections[connect.Default])
 		case "table":
-			out[i] = table.New(spec, m.o.Logs)
+			out[i] = table.New(spec, m.o.Connections[connect.Default])
 		}
 	}
 	return out
@@ -242,8 +244,8 @@ func (m *Model) load() tea.Cmd {
 		}
 		for _, src := range p.Sources() {
 			k := lkey(src, w)
-			if r, ok := m.o.Loader.Cached(src, w); ok {
-				m.deliver(data.Msg{Source: src.ID(), Window: w, Result: r, Cached: true}, true)
+			if fs, ok := m.o.Loader.Cached(src, w); ok {
+				m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
 			}
 			if seen[k] || m.loading[k] {
 				continue
@@ -269,11 +271,11 @@ func (m *Model) deliver(msg data.Msg, onlyEmpty bool) {
 			if onlyEmpty && hasResult(p, msg.Window) {
 				continue
 			}
-			p.SetResult(msg.Window, msg.Result, msg.Err)
+			p.SetResult(msg.Window, msg.Frames, msg.Err)
 		}
 	}
 	if msg.Cached && msg.Window.Key == m.Window().Key && m.updated.IsZero() {
-		m.cachedAt = data.Fetched(msg.Result)
+		m.cachedAt = frame.Fetched(msg.Frames)
 	}
 }
 

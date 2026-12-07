@@ -10,6 +10,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/azdash/internal/connect"
+	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
 	"github.com/neilpeterson/azdash/internal/history"
 )
 
@@ -20,7 +22,7 @@ func TestServe(t *testing.T) {
 	e := &tools.Editor{Path: path, History: &history.Store{Dir: dir}}
 	ct, st := sdk.NewInMemoryTransports()
 	ctx := context.Background()
-	go Server("test", append(tools.Config(e), tools.Discovery(tools.Azure{})...)).Run(ctx, st)
+	go Server("test", append(tools.Config(e), tools.Lookups([]connect.Connection{connazure.Offline()}, connect.LookupOptions{})...)).Run(ctx, st)
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)

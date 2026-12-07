@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/chart"
@@ -32,7 +32,7 @@ func fake(split bool, agg string) (*Pane, data.Window) {
 	if split {
 		m.Split = "GatewayResponseCodeCategory"
 	}
-	p := New(config.Pane{Title: "apim", Type: "line", Metric: m}, &azure.FakeMetrics{})
+	p := New(config.Pane{Title: "apim", Type: "line", Metric: m}, nil)
 	w := data.PresetWindow("4h", now)
 	v, e := make([]float64, 48), make([]float64, 48)
 	for i := range v {
@@ -43,8 +43,35 @@ func fake(split bool, agg string) (*Pane, data.Window) {
 	if split {
 		dims = map[string][]float64{"2xx": v, "4xx": e}
 	}
-	p.SetResult(w, data.Series{Start: w.Start, Grain: w.Grain, Dims: dims, Unit: "Count", Fetched: now}, nil)
+	p.SetResult(w, frames(w, dims, m.Split), nil)
 	return p, w
+}
+
+// frames is a metrics connection's answer: a time field and one number
+// field per key, labeled with the split's value.
+func frames(w data.Window, dims map[string][]float64, split string) []frame.Frame {
+	f := frame.Frame{Meta: frame.Meta{Fetched: now, Grain: w.Grain}}
+	n := 0
+	for _, v := range dims {
+		n = len(v)
+	}
+	times := make([]any, n)
+	for i := range times {
+		times[i] = w.Start.Add(time.Duration(i) * w.Grain)
+	}
+	f.Fields = append(f.Fields, frame.Field{Name: "time", Type: frame.Time, Values: times})
+	for k, v := range dims {
+		vals := make([]any, len(v))
+		for i, x := range v {
+			vals[i] = x
+		}
+		fl := frame.Field{Name: "Requests", Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: "Count"}}
+		if split != "" {
+			fl.Labels = map[string]string{split: k}
+		}
+		f.Fields = append(f.Fields, fl)
+	}
+	return []frame.Frame{f}
 }
 
 func draw(p *Pane, ctx panes.DrawContext) string {
@@ -98,12 +125,12 @@ func TestStates(t *testing.T) {
 	if out := draw(p, panes.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
 		t.Error(out)
 	}
-	p.SetResult(w, nil, &azure.Error{Kind: azure.KindForbidden, Msg: "no read access to apim"})
+	p.SetResult(w, nil, errString("no read access to apim"))
 	if out := draw(p, panes.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "error: no read access to apim") {
 		t.Error(out)
 	}
 	q, w2 := fake(false, "")
-	q.SetResult(w2, nil, &azure.Error{Kind: azure.KindThrottled, Msg: "refresh delayed"})
+	q.SetResult(w2, nil, &data.Delayed{Wait: time.Minute})
 	if out := draw(q, panes.DrawContext{Window: w2, Style: "blocks", Hover: -1}); !strings.Contains(out, "refresh delayed") || strings.Contains(out, "loading") {
 		t.Errorf("throttle should keep data\n%s", out)
 	}
@@ -129,7 +156,7 @@ func TestValueLines(t *testing.T) {
 	for i, k := range []string{"eastus", "westus", "northeurope", "japaneast", "brazilsouth", "uksouth", "none"} {
 		dims[k] = []float64{float64(100 - i*10), float64(100 - i*10)}
 	}
-	s := data.Series{Grain: time.Minute, Dims: dims, ByValue: true}
+	s := Series{Grain: time.Minute, Dims: dims, ByValue: true}
 	ls := valueLines(s, theme.Default)
 	if len(ls) != MaxValues+1 || ls[0].Key != "eastus" || !ls[0].Fill || ls[1].Fill || ls[MaxValues].Key != OtherKey {
 		t.Fatalf("lines: %+v", ls)
@@ -151,15 +178,19 @@ func TestValueLines(t *testing.T) {
 		}
 		seen[l.G.At(0.15)] = true
 	}
-	if len(valueLines(data.Series{Dims: map[string][]float64{"Pass": {1}}, ByValue: true}, theme.Default)) != 1 {
+	if len(valueLines(Series{Dims: map[string][]float64{"Pass": {1}}, ByValue: true}, theme.Default)) != 1 {
 		t.Error("a single value is one line")
 	}
 
 	p, w := fake(false, "sum")
 	p.spec.Metric.Split = "Location"
-	p.SetResult(w, data.Series{Start: w.Start, Grain: w.Grain, Dims: map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, ByValue: true, Unit: "Count", Fetched: now}, nil)
+	p.SetResult(w, frames(w, map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, "Location"), nil)
 	out := draw(p, panes.DrawContext{Window: w, Style: "braille"})
 	if !strings.Contains(out, "eastus") || !strings.Contains(out, "westus") || strings.Contains(out, "None") {
 		t.Errorf("legend names the values:\n%s", out)
 	}
 }
+
+type errString string
+
+func (e errString) Error() string { return string(e) }

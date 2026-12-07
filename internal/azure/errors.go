@@ -45,6 +45,15 @@ type Error struct {
 func (e *Error) Error() string { return e.Msg }
 func (e *Error) Unwrap() error { return e.Err }
 
+// Delay is how long a throttled read asks to wait (0 for other failures);
+// the data loader backs off for it.
+func (e *Error) Delay() time.Duration {
+	if e.Kind == KindThrottled {
+		return e.RetryAfter
+	}
+	return 0
+}
+
 // Explain maps an SDK error to an *Error with the spec's message. resource
 // names the resource in the message ("" when there is none).
 func Explain(err error, resource string) error {

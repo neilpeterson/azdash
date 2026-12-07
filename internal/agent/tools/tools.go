@@ -2,6 +2,8 @@
 // dashboard file being edited: every change is validated against the schema,
 // saved as a version in history, and returns its diff. No tool runs commands,
 // reaches URLs or writes to Azure (spec component 16, items 1, 4 and 5).
+// Lookup tools (find_resources, list_metrics…) come from the data
+// connections that offer them, through Lookups.
 package tools
 
 import (

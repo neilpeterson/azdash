@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"os"
@@ -14,9 +15,10 @@ import (
 	"github.com/neilpeterson/azdash/internal/agent/fake"
 	"github.com/neilpeterson/azdash/internal/agent/tools"
 	"github.com/neilpeterson/azdash/internal/app/chat"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/history"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/panes/table"
@@ -25,27 +27,61 @@ import (
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
 
-func metrics() *azure.FakeMetrics {
-	return &azure.FakeMetrics{Fn: func(resource string, q azure.MetricQuery) (azure.MetricResponse, error) {
-		var two, four []azure.Point
-		for t, i := q.Start, 0; t.Before(q.End); t, i = t.Add(q.Grain), i+1 {
-			two = append(two, azure.Point{Time: t, Value: 1000 + 300*math.Sin(float64(i)/4)})
-			four = append(four, azure.Point{Time: t, Value: 90 + 60*math.Sin(float64(i)/2)})
+// kind reads a query's kind (metrics or logs).
+func kind(q connect.Query) string {
+	var v struct{ Kind, Split string }
+	json.Unmarshal(q.Fields, &v)
+	return v.Kind
+}
+
+// conn is the default connection: a 2xx/4xx split (or one total) for
+// metrics, n rows for logs.
+func conn(n int) *connect.Fake {
+	return &connect.Fake{Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+		if kind(q) == "logs" {
+			return logRows(n), nil
 		}
-		if q.Split == "" {
-			return azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{{Points: two}}}, nil
+		var mq connect.MetricsQuery
+		json.Unmarshal(q.Fields, &mq)
+		var times, two, four []any
+		for t, i := w.Start, 0; t.Before(w.End); t, i = t.Add(w.Grain), i+1 {
+			times = append(times, t)
+			two = append(two, 1000+300*math.Sin(float64(i)/4))
+			four = append(four, 90+60*math.Sin(float64(i)/2))
 		}
-		return azure.MetricResponse{Unit: "Count", Series: []azure.MetricSeries{{Dim: "2xx", Points: two}, {Dim: "4xx", Points: four}}}, nil
+		f := frame.Frame{Meta: frame.Meta{Fetched: time.Now(), Grain: w.Grain}, Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}}}
+		unit := frame.FieldConfig{Unit: "Count"}
+		if mq.Split == "" {
+			f.Fields = append(f.Fields, frame.Field{Name: mq.Metric, Type: frame.Number, Values: two, Config: unit})
+		} else {
+			f.Fields = append(f.Fields,
+				frame.Field{Name: mq.Metric, Type: frame.Number, Values: two, Config: unit, Labels: map[string]string{mq.Split: "2xx"}},
+				frame.Field{Name: mq.Metric, Type: frame.Number, Values: four, Config: unit, Labels: map[string]string{mq.Split: "4xx"}})
+		}
+		return []frame.Frame{f}, nil
 	}}
 }
 
-func logs(n int) *azure.FakeLogs {
-	r := azure.LogResponse{Cols: []azure.Column{{Name: "TimeGenerated", Type: "datetime"}, {Name: "url_s", Type: "string"}, {Name: "responseCode_d", Type: "real"}, {Name: "DurationMs", Type: "long"}}}
+func logRows(n int) []frame.Frame {
 	now := time.Now().UTC()
+	var ts, urls, codes, durs []any
 	for i := range n {
-		r.Rows = append(r.Rows, []any{now.Add(-time.Duration(i) * time.Second).Format(time.RFC3339Nano), "https://x.azure-api.net/orders/" + string(rune('a'+i%26)), float64([]int{200, 404, 500}[i%3]), float64(10 + i)})
+		ts = append(ts, now.Add(-time.Duration(i)*time.Second))
+		urls = append(urls, "https://x.azure-api.net/orders/"+string(rune('a'+i%26)))
+		codes = append(codes, float64([]int{200, 404, 500}[i%3]))
+		durs = append(durs, float64(10+i))
 	}
-	return &azure.FakeLogs{Resp: r}
+	return []frame.Frame{{Meta: frame.Meta{Fetched: now}, Fields: []frame.Field{
+		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
+		{Name: "url_s", Type: frame.String, Values: urls},
+		{Name: "responseCode_d", Type: frame.Number, Values: codes},
+		{Name: "DurationMs", Type: frame.Number, Values: durs},
+	}}}
+}
+
+// conns is the connection set for the app.
+func conns(c *connect.Fake) map[string]connect.Connection {
+	return map[string]connect.Connection{connect.Default: c}
 }
 
 func sample(t *testing.T) *config.Dashboard {
@@ -90,7 +126,7 @@ func settle(m *Model) {
 }
 
 func newModel(t *testing.T, w, h, rows int) *Model {
-	m := New(Options{Dashboard: sample(t), Metrics: metrics(), Logs: logs(rows)})
+	m := New(Options{Dashboard: sample(t), Connections: conns(conn(rows))})
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	run(m, m.load())
 	return m
@@ -225,7 +261,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 
 func TestRangesStylesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
-	f := m.o.Metrics.(*azure.FakeMetrics)
+	f := m.o.Connections[connect.Default].(*connect.Fake)
 	n := f.Count()
 	key(m, "1")
 	if w := m.Window(); w.Key != "15m" || w.End.Sub(w.Start) != 15*time.Minute || w.Grain != time.Minute || f.Count() <= n {
@@ -371,10 +407,13 @@ func TestReloadAndErrors(t *testing.T) {
 		t.Errorf("an invalid file keeps the last good dashboard\n%s", out)
 	}
 	// a failed refresh keeps data
-	f := m.o.Metrics.(*azure.FakeMetrics)
-	f.Fn = func(string, azure.MetricQuery) (azure.MetricResponse, error) {
-		return azure.MetricResponse{}, &azure.Error{Kind: azure.KindForbidden, Msg: "no read access to apim"}
-	}
+	f := m.o.Connections[connect.Default].(*connect.Fake)
+	f.SetFn(func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+		if kind(q) == "logs" {
+			return logRows(5), nil
+		}
+		return nil, errors.New("no read access to apim")
+	})
 	key(m, "r")
 	if out = plain(m); !strings.Contains(out, "refresh failed: no read access") {
 		t.Error("refresh failure should show above kept data")
@@ -389,7 +428,7 @@ func TestUndoHistory(t *testing.T) {
 	os.WriteFile(path, raw, 0o644)
 	st := &history.Store{Dir: filepath.Join(dir, "state")}
 	st.SaveBytes(path, raw, history.ByStart, "opened")
-	m := New(Options{Path: path, Dashboard: d, Metrics: metrics(), Logs: logs(5), History: st})
+	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), History: st})
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
 	d2 := d.Clone()
 	d2.Range = "1d"
@@ -455,7 +494,7 @@ func TestChatAppliesAgentChange(t *testing.T) {
 	}}}
 	panel := chat.New(prov, tools.Config(ed))
 	d, _ := config.Load(path)
-	m := New(Options{Path: path, Dashboard: d, Metrics: metrics(), Logs: logs(5), Chat: panel})
+	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), Chat: panel})
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
 	run(m, m.load())
 
