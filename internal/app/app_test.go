@@ -714,3 +714,43 @@ func mapKeys(m map[string]bool) []string {
 	}
 	return out
 }
+
+// TestDiscoBallLinePane: the ball hangs only in the first line pane, never a
+// stat, heatmap (also a chart) or table above it; with no line pane there is no ball, but the light
+// still shows.
+func TestDiscoBallLinePane(t *testing.T) {
+	m := newModel(t, 140, 44, 10)
+	d := *m.dash
+	var line, table config.Pane
+	for _, p := range d.Panes {
+		switch p.Type {
+		case "line":
+			line = p
+		case "table":
+			table = p
+		}
+	}
+	stat, heat := line, line
+	stat.Type, stat.Title = "stat", "tile"
+	heat.Type, heat.Title = "heatmap", "heat"
+	d.Panes = []config.Pane{stat, heat, table, line, line}
+	run(m, m.apply(&d))
+	key(m, "b")
+	if i := m.ballPane(); i != 3 {
+		t.Fatalf("the ball should hang in the first line pane (3), got %d", i)
+	}
+
+	d.Panes = []config.Pane{stat, heat, table}
+	run(m, m.apply(&d))
+	if i := m.ballPane(); i != -1 {
+		t.Fatalf("no line pane, no ball; got %d", i)
+	}
+	sparkles := func() int {
+		return strings.Count(plain(m), "✦") + strings.Count(plain(m), "+") + strings.Count(plain(m), "·")
+	}
+	lit := sparkles()
+	key(m, "d") // plain disco: no ball, no light
+	if dark := sparkles(); lit <= dark {
+		t.Errorf("with no line pane the light should still show: %d sparkles lit, %d without", lit, dark)
+	}
+}
