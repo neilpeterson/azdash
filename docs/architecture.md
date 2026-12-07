@@ -10,6 +10,7 @@ Status: **draft**, written before the rebuild. Change it when a boundary turns o
 - **Dependencies point one way** (see the diagram). Rendering knows nothing about Azure; data knows nothing about drawing; only `app` sees everything.
 - **Every Azure request goes through the read-only guard.** No package builds its own HTTP client or Azure client outside `internal/azure`.
 - **The UI never blocks.** Fetches, rasterizing and agent turns run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
+- **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history, themes and the agent framework never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/azdash` wiring do. A test checks the import graph. This keeps a general, non-Azure product possible later.
 - **Each task owns folders.** Two tasks never edit the same file; shared types live in packages owned by the foundation task and change only through a small, reviewed edit.
 
 ## Packages
@@ -207,6 +208,81 @@ func Restore(path string, v Version) (*config.Dashboard, error) // saved as a ne
 ```
 
 Versions live in the user state folder, keyed by the dashboard file's absolute path, never next to the file (so repos don't fill with history).
+
+## Widgets and data connections (decided, #44)
+
+The target shape for adding data sources and pane types without either knowing about the other (see spec, Scope). Today's `panes`, `data.Series`/`data.Table` and `MetricSource`/`LogSource` move onto it in one refactor with no visible change; the package list above is updated in that change.
+
+```
+internal/frame/             Frame, Field, FieldConfig; encoding for the disk cache
+internal/connect/           Connector, Connection, Query; the list of connectors
+internal/connect/azure/     the azure connector: metrics, logs, resource graph, health (uses internal/azure + guard)
+internal/widgets/           Widget, Kind, DrawContext, shared helpers (today's internal/panes); the list of widgets
+internal/widgets/line/      …and table, stat, state, text, bar, pie, heatmap
+internal/data/              windows, grains, scheduling, cache (stores frames)
+```
+
+```go
+// internal/frame
+type Frame struct {
+    Name   string
+    Fields []Field
+    Meta   Meta // fetched time, capped, notices
+}
+type Field struct {
+    Name   string
+    Type   FieldType         // Time, Number, String, Bool
+    Values any               // []time.Time, []float64, []string, []bool
+    Labels map[string]string // a split: {"Location": "East US"}
+    Config FieldConfig       // unit, decimals, display name, color, thresholds, mappings
+}
+
+// internal/connect
+type Connector interface {
+    Type() string                      // "azure"
+    ConfigSchema() json.RawMessage     // the connection's settings
+    QuerySchema() json.RawMessage      // one query's fields
+    Open(name string, cfg json.RawMessage, env Env) (Connection, error) // env: guarded HTTP, credential, audit
+}
+type Connection interface {
+    Name() string
+    Query(ctx context.Context, q Query, w data.Window) ([]frame.Frame, error)
+}
+type Query struct {
+    Connection string
+    Fields     json.RawMessage // decoded by the connector
+}
+// Optional, found by type assertion:
+//   Validator  – checks a query before it's saved (the agent's test_query)
+//   Discoverer – lookups the agent can call (find_resources, list_metrics…)
+//   Choices    – a parameter's choices (#39)
+var Connectors = []Connector{azure.Connector}
+
+// internal/widgets
+type Widget interface {
+    SetData(w data.Window, frames []frame.Frame, err error) // err with no frames keeps the last good data, marked stale
+    Draw(c *render.Canvas, r render.Rect, ctx DrawContext)
+    Key(k string) bool
+    Mouse(m tea.MouseMsg) bool
+    Hints() []Hint
+}
+type Kind struct {
+    Type    string                   // the pane's `type:`
+    Summary string                   // one line, for the agent
+    Options func() any               // a pointer to the options struct, decoded from `options:`
+    Schema  json.RawMessage          // options schema; a test checks it against Options
+    Accepts func([]frame.Frame) error
+    New     func(spec config.Pane) (Widget, error)
+}
+var Kinds = []Kind{line.Kind, table.Kind}
+```
+
+Rules:
+- **Explicit lists, no self-registration.** `connect.Connectors` and `widgets.Kinds` are plain slices in one file each. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
+- **The app runs queries, widgets draw.** The app resolves each pane's queries through its connections (with parameters, #39), fetches through `data` (cache, refresh, backoff), checks `Kind.Accepts`, and hands frames to `Widget.SetData`. A widget never fetches.
+- **One schema source.** `schema/dashboard.schema.json`, `config.Validate` and the agent's pane and query tool schemas are built from `Kind.Schema`, `ConfigSchema` and `QuerySchema`, so they can't drift.
+- **Field settings are applied by shared code** in `internal/widgets` (units, thresholds, mappings, colors from the theme), so every widget formats and colors the same way.
+- **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard.
 
 ## Testing
 
