@@ -146,7 +146,7 @@ func TestClientsUseGuard(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "prototype" || d.Name() == ".git") {
+		if d.IsDir() && (d.Name() == ".git") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
