@@ -20,6 +20,7 @@ import (
 	"github.com/neilpeterson/azdash/internal/history"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/panes/table"
+	"github.com/neilpeterson/azdash/internal/render"
 )
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
@@ -78,6 +79,13 @@ func run(m *Model, cmd tea.Cmd) {
 	case data.Msg, ReloadMsg, ApplyMsg:
 		_, next := m.Update(msg)
 		run(m, next)
+	}
+}
+
+// settle runs animation ticks until the slides finish (at most 30).
+func settle(m *Model) {
+	for i := 0; i < 30; i++ {
+		m.Update(animMsg{})
 	}
 }
 
@@ -419,6 +427,7 @@ func TestChatAppliesAgentChange(t *testing.T) {
 	if !panel.IsOpen() || !panel.Focused() {
 		t.Fatal("/ did not open the chat")
 	}
+	settle(m)
 	out := plain(m)
 	if !strings.Contains(out, "Describe a change") || m.frame.screen[0].X+m.frame.screen[0].W > 120 {
 		t.Fatalf("chat not drawn beside a narrowed dashboard: %+v", m.frame.screen)
@@ -445,8 +454,23 @@ func TestChatAppliesAgentChange(t *testing.T) {
 	if out := plain(m); !strings.Contains(out, "Done.") || !strings.Contains(out, "lagoon") {
 		t.Fatal("reply or diff missing")
 	}
+	// full screen covers the dashboard, which keeps its narrowed layout, and
+	// pixel charts are cut out under it
+	narrowed := m.frame.screen[0]
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
+	settle(m)
+	out = plain(m)
+	if !strings.Contains(out, "full screen · ctrl+f side panel") || m.frame.screen[0] != narrowed {
+		t.Fatalf("full screen: %+v", m.frame.screen[0])
+	}
+	if occ := m.frame.occ; len(occ) == 0 || occ[len(occ)-1] != (render.Rect{X: 0, Y: 2, W: 160, H: 48}) {
+		t.Fatalf("chat not an occluder: %+v", occ)
+	}
+	if !strings.Contains(strings.SplitN(out, "\n", 2)[0], "ctrl+f side panel") {
+		t.Fatal("header hint should offer the side panel")
+	}
 	key(m, "esc")
-	if panel.IsOpen() {
+	if panel.IsOpen() || panel.Full() {
 		t.Fatal("esc did not close the chat")
 	}
 }

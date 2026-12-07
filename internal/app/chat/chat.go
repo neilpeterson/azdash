@@ -65,6 +65,15 @@ type Panel struct {
 	sug         int
 	scroll      int // lines up from the bottom
 	maxScroll   int
+
+	t, ft    float64 // fly-in and full-screen progress, 0..1
+	full     bool    // full screen (ctrl+f)
+	sel      selection
+	view     view        // what the last frame drew, for mouse mapping
+	screen   render.Rect // where the panel is on screen this frame
+	copied   int
+	copiedAt time.Time
+	osc      string // pending OSC 52 clipboard write
 }
 
 // New makes a panel; the session starts on the first message.
@@ -90,12 +99,22 @@ func (p *Panel) Init() tea.Cmd { return nil }
 func (p *Panel) IsOpen() bool  { return p.open }
 func (p *Panel) Focused() bool { return p.open && p.focus }
 func (p *Panel) Open()         { p.open, p.focus = true, true }
-func (p *Panel) Close()        { p.open, p.focus = false, false }
+func (p *Panel) Full() bool    { return p.full }
+
+// Close starts the fly-out; full screen and any selection reset, so the next
+// open is the side panel again.
+func (p *Panel) Close()        { p.open, p.focus, p.full, p.sel = false, false, false, selection{} }
 func (p *Panel) Focus(on bool) { p.focus = on }
 func (p *Panel) Busy() bool    { return p.busy || p.starting }
 
-// Animating is true while a turn runs (the spinner moves).
-func (p *Panel) Animating() bool { return p.open && p.Busy() }
+// Animating is true while a turn runs (the spinner moves), the panel slides,
+// or the copied note shows.
+func (p *Panel) Animating() bool {
+	return (p.open && p.Busy()) ||
+		(p.open && p.t < 1) || (!p.open && p.t > 0) ||
+		(p.full && p.ft < 1) || (!p.full && p.ft > 0) ||
+		p.now().Sub(p.copiedAt) < copiedFor+100*time.Millisecond
+}
 
 func (p *Panel) Scroll(d int) { p.scroll = max(0, min(p.maxScroll, p.scroll-d)) }
 
@@ -108,7 +127,19 @@ func (p *Panel) add(e *entry) *entry {
 // Key handles a key while the panel is focused.
 func (p *Panel) Key(k tea.KeyMsg) tea.Cmd {
 	switch k.Type {
+	case tea.KeyCtrlF:
+		p.full = !p.full
+	case tea.KeyCtrlY:
+		for i := len(p.msgs) - 1; i >= 0; i-- {
+			if e := p.msgs[i]; e.role == roleText {
+				return p.copyText(strings.TrimSpace(e.text))
+			}
+		}
 	case tea.KeyEsc:
+		if p.sel.on { // the first esc drops a selection
+			p.sel = selection{}
+			return nil
+		}
 		if p.Busy() {
 			p.stop()
 			return nil
@@ -297,6 +328,7 @@ func toolLabel(n string) string {
 }
 
 type line struct {
+	soft     bool // continues the line above (a wrap, not a line break)
 	prefix   string
 	prefixFg render.RGB
 	text     string
@@ -356,8 +388,9 @@ func (p *Panel) lines(w int, t theme.Theme) []line {
 		switch e.role {
 		case roleUser:
 			out = append(out, line{})
-			for _, l := range Wrap(e.text, w-3) {
-				out = append(out, line{prefix: "▍ ", prefixFg: g0, text: l, fg: render.Title, bg: &userBg})
+			ls, soft := wrapSoft(e.text, w-3)
+			for i, l := range ls {
+				out = append(out, line{soft: soft[i], prefix: "▍ ", prefixFg: g0, text: l, fg: render.Title, bg: &userBg})
 			}
 			header = false
 		case roleTool:
@@ -379,12 +412,12 @@ func (p *Panel) lines(w int, t theme.Theme) []line {
 			}
 		case roleText:
 			agentHeader()
-			ls := Wrap(strings.TrimSpace(e.text), w-2)
+			ls, soft := wrapSoft(strings.TrimSpace(e.text), w-2)
 			for i, l := range ls {
 				if i == len(ls)-1 && p.busy && e == p.msgs[len(p.msgs)-1] {
 					l += "▌"
 				}
-				out = append(out, line{prefix: "  ", text: l, fg: render.Text})
+				out = append(out, line{soft: soft[i], prefix: "  ", text: l, fg: render.Text})
 			}
 		case roleDiff:
 			agentHeader()
@@ -393,12 +426,13 @@ func (p *Panel) lines(w int, t theme.Theme) []line {
 			out = append(out, line{prefix: "  ", text: e.text, fg: render.Dim})
 		case roleError:
 			agentHeader()
-			for i, l := range Wrap(e.text, w-4) {
+			ls, soft := wrapSoft(e.text, w-4)
+			for i, l := range ls {
 				pre := "    "
 				if i == 0 {
 					pre = "  ✗ "
 				}
-				out = append(out, line{prefix: pre, prefixFg: t.C5, text: l, fg: render.Text})
+				out = append(out, line{soft: soft[i], prefix: pre, prefixFg: t.C5, text: l, fg: render.Text})
 			}
 		}
 	}
@@ -475,13 +509,19 @@ func (p *Panel) Draw(c *render.Canvas, r render.Rect, t theme.Theme) {
 	c.Frame(r, border)
 	x := c.Text(r.X+2, r.Y, " ◆ ", g1, true)
 	c.Text(x, r.Y, "agent ", render.Title, true)
-	if p.prov != nil {
+	switch {
+	case p.now().Sub(p.copiedAt) < copiedFor:
+		c.RightText(r.X+r.W-2, r.Y, " ✓ copied "+itoa(p.copied)+" chars ", g0, true)
+	case p.full:
+		c.RightText(r.X+r.W-2, r.Y, " full screen · ctrl+f side panel ", render.Dim, false)
+	case p.prov != nil:
 		c.RightText(r.X+r.W-2, r.Y, " "+p.prov.Name()+" ", render.Dim, false)
 	}
 
 	in := render.Rect{X: r.X + 2, Y: r.Y + 1, W: r.W - 4, H: r.H - 2}
 	const inputH = 3
 	hist := render.Rect{X: in.X, Y: in.Y, W: in.W, H: in.H - inputH - 1}
+	p.view = view{hist: hist}
 
 	if len(p.msgs) == 0 {
 		y := hist.Y + 1
@@ -506,6 +546,8 @@ func (p *Panel) Draw(c *render.Canvas, r render.Rect, t theme.Theme) {
 		p.scroll = min(p.scroll, p.maxScroll)
 		start := max(0, len(ls)-hist.H-p.scroll)
 		end := min(len(ls), start+hist.H)
+		p.view = view{hist: hist, start: start, lines: ls}
+		selBg := render.Lerp(render.Bg, g1, 0.4)
 		for i, l := range ls[start:end] {
 			y := hist.Y + i
 			if l.bg != nil {
@@ -515,6 +557,11 @@ func (p *Panel) Draw(c *render.Canvas, r render.Rect, t theme.Theme) {
 			}
 			x := c.Text(hist.X, y, l.prefix, l.prefixFg, true)
 			c.Text(x, y, render.Clip(l.text, hist.X+hist.W-x), l.fg, l.bold)
+			if a, b, ok := p.selCols(start+i, hist.W); ok {
+				for cx := a; cx < b; cx++ {
+					c.Paint(hist.X+cx, y, selBg)
+				}
+			}
 		}
 		if p.scroll > 0 {
 			c.RightText(hist.X+hist.W, hist.Y+hist.H-1, " ↓ "+itoa(p.scroll)+" more ", render.Dim, false)

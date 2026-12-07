@@ -137,6 +137,7 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.load()
 		case k == "esc" && m.o.Chat != nil && m.o.Chat.IsOpen():
 			m.o.Chat.Close()
+			return m, m.ensureTick()
 		case k == "esc":
 			return m, tea.Quit
 		}
@@ -237,15 +238,15 @@ func (m *Model) paneAt(x, y int) int {
 
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	chatOn := m.o.Chat != nil && m.o.Chat.IsOpen()
-	overChat := chatOn && msg.X >= m.dw
+	if m.o.Chat != nil {
+		if cmd, ok := m.o.Chat.Mouse(msg); ok {
+			return tea.Batch(cmd, m.ensureTick())
+		}
+	}
 	if msg.Action == tea.MouseActionPress && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
 		d := 3
 		if msg.Button == tea.MouseButtonWheelUp {
 			d = -3
-		}
-		if overChat {
-			m.o.Chat.Scroll(d)
-			return nil
 		}
 		// over a pane that scrolls itself (the table): its rows, then the page
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 && m.ps[pi].Mouse(m.toPane(msg)) {
@@ -256,10 +257,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
 		if chatOn {
-			m.o.Chat.Focus(overChat)
-		}
-		if overChat {
-			return nil
+			m.o.Chat.Focus(false) // a click on the dashboard
 		}
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
 			pm := m.toPane(msg)

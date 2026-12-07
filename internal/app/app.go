@@ -107,6 +107,7 @@ type frameInfo struct {
 	screen []render.Rect // pane rects on screen
 	dy     int           // pane canvas row + dy = screen row
 	view   render.Rect   // the pane area on screen
+	occ    []render.Rect // text panels drawn over charts; pixel images are cut out under them
 }
 
 // New builds the model.
@@ -448,6 +449,9 @@ func (m *Model) onAnim() tea.Cmd {
 		m.help.t = math.Min(1, m.help.t+0.2)
 	} else {
 		m.help.t = math.Max(0, m.help.t-0.25)
+	}
+	if m.o.Chat != nil {
+		m.o.Chat.Step()
 	}
 	return m.ensureTick()
 }

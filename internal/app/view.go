@@ -117,11 +117,9 @@ func (m *Model) View() string {
 	m.top = top
 	vh := h - top
 	dw := w
-	chatOn := m.o.Chat != nil && m.o.Chat.IsOpen()
-	if chatOn {
-		cw := max(40, min(60, w*30/100))
-		dw = w - cw
-		m.o.Chat.Draw(c, render.Rect{X: dw, Y: top, W: cw, H: vh}, m.baseTheme())
+	cw := max(40, min(60, w*30/100))
+	if m.o.Chat != nil && m.o.Chat.IsOpen() {
+		dw = w - cw // the dashboard narrows at once; the panel slides in over the gap
 	}
 	m.dw = dw
 	if len(m.ps) > 0 && m.sel.pos >= len(m.ps) {
@@ -219,7 +217,14 @@ func (m *Model) View() string {
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
+	if m.o.Chat != nil && m.o.Chat.Visible() { // over the panes, so full screen covers them
+		occluders = append(occluders, m.o.Chat.Place(c, render.Rect{X: w - cw, Y: top, W: cw, H: vh}, m.baseTheme()))
+	}
+	m.frame.occ = occluders
 	m.o.Pixels.Place(c, dy, view, occluders)
+	if m.o.Chat != nil {
+		c.Inject(0, 0, m.o.Chat.TakeOSC()) // clipboard write rides on the header row
+	}
 	return c.String()
 }
 
@@ -311,7 +316,12 @@ func (m *Model) anyLoading() bool {
 func (m *Model) hints() []panes.Hint {
 	hs := []panes.Hint{{Key: "?", Desc: "commands"}}
 	if m.o.Chat != nil && m.o.Chat.IsOpen() && m.o.Chat.Focused() {
-		return append(hs, panes.Hint{Key: "enter", Desc: "send"}, panes.Hint{Key: "tab", Desc: "ideas"}, panes.Hint{Key: "esc", Desc: "leave chat"})
+		full := "full screen"
+		if f, ok := m.o.Chat.(interface{ Full() bool }); ok && f.Full() {
+			full = "side panel"
+		}
+		return append(hs, panes.Hint{Key: "enter", Desc: "send"}, panes.Hint{Key: "ctrl+f", Desc: full}, panes.Hint{Key: "drag", Desc: "copy"},
+			panes.Hint{Key: "ctrl+y", Desc: "copy reply"}, panes.Hint{Key: "esc", Desc: "leave chat"})
 	}
 	if m.hist.open {
 		return append(hs, panes.Hint{Key: "enter", Desc: "go back to it"}, panes.Hint{Key: "esc", Desc: "close"})
@@ -368,7 +378,7 @@ var helpSections = []struct {
 	{"panes", [][2]string{{"click [ ]", "select a pane"}, {"enter f", "full screen"}, {"2× click", "full screen"}, {"esc", "back to dashboard"}}},
 	{"table", [][2]string{{"↑ ↓ wheel", "rows (selected)"}, {"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},
 	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
-	{"agent", [][2]string{{"/", "open chat"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
+	{"agent", [][2]string{{"/", "open chat"}, {"ctrl+f", "chat full screen"}, {"drag", "select and copy"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
 	{"colors", [][2]string{{"s", "style: as set, mixed, each"}, {"C", "next theme"}, {"d", "disco"}}},
 	{"app", [][2]string{{"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
 }
