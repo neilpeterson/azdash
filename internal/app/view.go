@@ -5,7 +5,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/panes"
@@ -248,7 +247,7 @@ func (m *Model) header(c *render.Canvas, dw int) {
 	x = c.Text(x, 0, m.dash.Name, render.Text, false)
 	if p := m.selectedPane(); m.sel.full && p != nil {
 		x = c.Text(x, 0, "  ›  ", render.Dim, false)
-		x = c.Text(x, 0, p.Spec().Title+" · "+azure.Name(p.Spec().Resource()), render.Title, true)
+		x = c.Text(x, 0, p.Spec().Title+" · "+config.ResourceName(p.Spec().Resource()), render.Title, true)
 	}
 
 	// range tabs on the right

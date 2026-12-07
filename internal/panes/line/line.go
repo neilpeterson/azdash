@@ -8,9 +8,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/chart"
@@ -25,20 +26,28 @@ const (
 // Pane is a line chart.
 type Pane struct {
 	spec    config.Pane
-	src     *data.MetricSource
+	src     connect.Source
 	results panes.Results
+	conv    map[string]converted // frames read as series, per window
 	arrived map[string]time.Time // first data per window, for the draw-in
 
 	graph render.Rect
 	tm    chart.Time
 }
 
-// New builds a line pane reading through api.
-func New(spec config.Pane, api azure.MetricsAPI) *Pane {
+// converted remembers the series read from a window's frames.
+type converted struct {
+	from *frame.Frame
+	s    Series
+}
+
+// New builds a line pane reading its metric through conn.
+func New(spec config.Pane, conn connect.Connection) *Pane {
 	return &Pane{
 		spec:    spec,
-		src:     &data.MetricSource{Spec: *spec.Metric, API: api},
+		src:     connect.Source{Conn: conn, Q: connect.LegacyQuery(spec)},
 		results: panes.Results{},
+		conv:    map[string]converted{},
 		arrived: map[string]time.Time{},
 	}
 }
@@ -62,11 +71,25 @@ func (p *Pane) TimeAt(f float64) (time.Time, bool) {
 }
 
 // SetResult stores a fetch outcome.
-func (p *Pane) SetResult(w data.Window, r data.Result, err error) {
-	if _, ok := p.arrived[w.Key]; !ok && r != nil {
+func (p *Pane) SetResult(w data.Window, fs []frame.Frame, err error) {
+	if _, ok := p.arrived[w.Key]; !ok && fs != nil {
 		p.arrived[w.Key] = time.Now()
 	}
-	p.results.Set(w.Key, r, err)
+	p.results.Set(w.Key, fs, err)
+}
+
+// read returns window k's frames as a series (converted once per fetch).
+func (p *Pane) read(k string, fs []frame.Frame) Series {
+	var from *frame.Frame
+	if len(fs) > 0 {
+		from = &fs[0]
+	}
+	if c, ok := p.conv[k]; ok && c.from == from {
+		return c.s
+	}
+	s := toSeries(fs, p.spec.Metric.Split)
+	p.conv[k] = converted{from, s}
+	return s
 }
 
 // Arrived returns when the window's first data landed (for the app's
@@ -78,7 +101,7 @@ var order = []string{"2xx", "3xx", "1xx", "other", "4xx", "5xx"}
 
 var labels = map[string]string{"other": "None"}
 
-func (p *Pane) unit(s data.Series) string {
+func (p *Pane) unit(s Series) string {
 	if p.spec.Metric.Unit != "" {
 		return render.NormalizeUnit(p.spec.Metric.Unit)
 	}
@@ -95,7 +118,7 @@ func (p *Pane) Caption() string {
 	return c
 }
 
-func (p *Pane) lines(s data.Series, t theme.Theme) []chart.Line {
+func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 	if p.spec.Metric.Split == "" {
 		v := s.Dims["total"]
 		if v == nil {
@@ -138,7 +161,7 @@ const OtherKey = "\x00other"
 // total) at the back and filled with the pane's gradient, the rest spread
 // along the gradient from its top color down, and any values past
 // MaxValues summed into a muted "other" line.
-func valueLines(s data.Series, t theme.Theme) []chart.Line {
+func valueLines(s Series, t theme.Theme) []chart.Line {
 	type kv struct {
 		k   string
 		v   []float64
@@ -194,17 +217,17 @@ func valueLines(s data.Series, t theme.Theme) []chart.Line {
 
 // series picks the data for the window: its own, else the parent's sliced
 // (instant zoom preview).
-func (p *Pane) series(ctx panes.DrawContext) (data.Series, panes.Entry, bool) {
+func (p *Pane) series(ctx panes.DrawContext) (Series, panes.Entry, bool) {
 	e, ok := p.results[ctx.Window.Key]
-	if ok && e.Result != nil {
-		return e.Result.(data.Series), e, true
+	if ok && e.Frames != nil {
+		return p.read(ctx.Window.Key, e.Frames), e, true
 	}
 	if ctx.Parent != nil {
-		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Result != nil {
-			return pe.Result.(data.Series).Slice(ctx.Window.Start, ctx.Window.End), panes.Entry{}, true
+		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Frames != nil {
+			return p.read(ctx.Parent.Key, pe.Frames).Slice(ctx.Window.Start, ctx.Window.End), panes.Entry{}, true
 		}
 	}
-	return data.Series{}, e, false
+	return Series{}, e, false
 }
 
 // Draw renders the legend, chart, tags, axes and hover overlay.
@@ -215,7 +238,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	if style == "pixels" && !pixels {
 		title = "pixels (no kitty graphics → blocks)"
 	}
-	in := c.Box(r, ctx.Hotkey, title+" · "+p.spec.Title+" · "+azure.Name(p.spec.Metric.Resource), p.Caption())
+	in := c.Box(r, ctx.Hotkey, title+" · "+p.spec.Title+" · "+config.ResourceName(p.spec.Metric.Resource), p.Caption())
 	panes.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 
@@ -346,11 +369,11 @@ func last(v []float64) float64 {
 }
 
 func staleText(err error) string {
-	if e, ok := err.(*azure.Error); ok && e.Kind == azure.KindThrottled {
+	if data.DelayOf(err) > 0 {
 		return "refresh delayed"
 	}
 	return "refresh failed: " + err.Error()
 }
 
 // Has reports whether the pane has data for window key k.
-func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Result != nil }
+func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Frames != nil }

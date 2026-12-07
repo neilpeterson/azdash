@@ -67,21 +67,6 @@ var (
 // MinHeight is the smallest fixed pane height, in rows.
 const MinHeight = 16
 
-// AzureAggregation maps a file aggregation to Azure Monitor's name.
-func AzureAggregation(a string) string {
-	switch a {
-	case "avg":
-		return "Average"
-	case "min":
-		return "Minimum"
-	case "max":
-		return "Maximum"
-	case "count":
-		return "Count"
-	}
-	return "Total"
-}
-
 // Agg returns the pane's aggregation, defaulting to sum.
 func (m *MetricSpec) Agg() string {
 	if m == nil || m.Aggregation == "" {
@@ -376,6 +361,13 @@ func CacheDir() string {
 		d = filepath.Join(home, ".cache")
 	}
 	return filepath.Join(d, "azdash")
+}
+
+// ResourceName is the last segment of a resource ID (the resource's name),
+// for titles.
+func ResourceName(id string) string {
+	parts := strings.Split(strings.Trim(id, "/"), "/")
+	return parts[len(parts)-1]
 }
 
 // HasPlaceholder reports whether a resource ID still has <placeholders>.

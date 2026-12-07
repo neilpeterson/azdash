@@ -10,9 +10,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 )
@@ -25,8 +26,9 @@ const (
 // Pane is a log table.
 type Pane struct {
 	spec    config.Pane
-	src     *data.LogSource
+	src     connect.Source
 	results panes.Results
+	conv    map[string]converted // frames read as a table, per window
 
 	window   data.Window // last drawn
 	sortCol  int         // 1-based; 0 = query order
@@ -38,9 +40,51 @@ type Pane struct {
 	body     render.Rect
 }
 
-// New builds a table pane reading through api.
-func New(spec config.Pane, api azure.LogsAPI) *Pane {
-	return &Pane{spec: spec, src: &data.LogSource{Spec: *spec.Query, API: api}, results: panes.Results{}}
+// New builds a table pane reading its query through conn.
+func New(spec config.Pane, conn connect.Connection) *Pane {
+	return &Pane{spec: spec, src: connect.Source{Conn: conn, Q: connect.LegacyQuery(spec)}, results: panes.Results{}, conv: map[string]converted{}}
+}
+
+// Column is a table column.
+type Column struct {
+	Name string
+	Type frame.FieldType
+}
+
+// Table is a frame read as rows.
+type Table struct {
+	Cols   []Column
+	Rows   [][]any
+	Capped int // the row cap the query hit; 0 = all rows
+}
+
+type converted struct {
+	from *frame.Frame
+	t    Table
+}
+
+// toTable reads the first frame's fields as columns.
+func toTable(fs []frame.Frame) Table {
+	var t Table
+	if len(fs) == 0 {
+		return t
+	}
+	f := fs[0]
+	t.Capped = f.Meta.Capped
+	for _, fl := range f.Fields {
+		t.Cols = append(t.Cols, Column{fl.Name, fl.Type})
+	}
+	t.Rows = make([][]any, f.Len())
+	for r := range t.Rows {
+		row := make([]any, len(f.Fields))
+		for i, fl := range f.Fields {
+			if r < len(fl.Values) {
+				row[i] = fl.Values[r]
+			}
+		}
+		t.Rows[r] = row
+	}
+	return t
 }
 
 func (p *Pane) Spec() config.Pane { return p.spec }
@@ -52,7 +96,7 @@ func (p *Pane) Sources() []data.Source {
 }
 
 // SetResult stores a fetch outcome; the row offset is kept (clamped on draw).
-func (p *Pane) SetResult(w data.Window, r data.Result, err error) { p.results.Set(w.Key, r, err) }
+func (p *Pane) SetResult(w data.Window, fs []frame.Frame, err error) { p.results.Set(w.Key, fs, err) }
 
 // Hints while selected.
 func (p *Pane) Hints() []panes.Hint {
@@ -69,12 +113,22 @@ func (p *Pane) SortCol() (int, bool) { return p.sortCol, p.sortDesc }
 // Scroll is the first row shown.
 func (p *Pane) Scroll() int { return p.scroll }
 
-func (p *Pane) current() (data.Table, panes.Entry, bool) {
-	e, ok := p.results[p.window.Key]
-	if !ok || e.Result == nil {
-		return data.Table{}, e, false
+func (p *Pane) current() (Table, panes.Entry, bool) {
+	k := p.window.Key
+	e, ok := p.results[k]
+	if !ok || e.Frames == nil {
+		return Table{}, e, false
 	}
-	return e.Result.(data.Table), e, true
+	var from *frame.Frame
+	if len(e.Frames) > 0 {
+		from = &e.Frames[0]
+	}
+	if c, ok := p.conv[k]; ok && c.from == from {
+		return c.t, e, true
+	}
+	t := toTable(e.Frames)
+	p.conv[k] = converted{from, t}
+	return t, e, true
 }
 
 // Key handles sorting and row scrolling while selected.
@@ -181,16 +235,16 @@ const (
 )
 
 // KindOf picks a column's kind from its type and name.
-func KindOf(c data.Column) Kind {
+func KindOf(c Column) Kind {
 	n := strings.ToLower(c.Name)
 	switch {
-	case c.Type == "datetime":
+	case c.Type == frame.Time:
 		return Time
 	case strings.Contains(n, "responsecode") || strings.Contains(n, "statuscode") || n == "resultcode":
 		return Status
 	case strings.Contains(n, "duration") || strings.HasSuffix(n, "ms"):
 		return Duration
-	case c.Type == "int" || c.Type == "long" || c.Type == "real" || c.Type == "decimal":
+	case c.Type == frame.Number:
 		return Number
 	}
 	return Text
@@ -229,9 +283,8 @@ func Cell(v any, k Kind, long bool) string {
 	}
 	switch k {
 	case Time:
-		s, _ := v.(string)
-		t, err := time.Parse(time.RFC3339Nano, s)
-		if err != nil {
+		t, ok := v.(time.Time)
+		if !ok {
 			return fmt.Sprint(v)
 		}
 		if long {
@@ -267,14 +320,14 @@ func (p *Pane) tableName() string {
 }
 
 // Caption is the bottom border text.
-func (p *Pane) caption(t data.Table, ok bool) string {
+func (p *Pane) caption(t Table, ok bool) string {
 	s := "logs · " + p.tableName()
 	if !ok {
 		return s
 	}
 	s += fmt.Sprintf(" · %d rows", len(t.Rows))
-	if t.Capped {
-		s += fmt.Sprintf(" (newest %d)", data.RowCap)
+	if t.Capped > 0 {
+		s += fmt.Sprintf(" (newest %d)", t.Capped)
 	}
 	if p.sortCol > 0 && p.sortCol <= len(t.Cols) {
 		s += " · sorted by " + Header(t.Cols[p.sortCol-1].Name)
@@ -289,7 +342,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	p.window = ctx.Window
 	p.heads, p.body = p.heads[:0], render.Rect{}
 	t, e, ok := p.current()
-	name := azure.Name(p.spec.Query.Resource)
+	name := config.ResourceName(p.spec.Query.Resource)
 	in := c.Box(r, ctx.Hotkey, "table · "+p.spec.Title+" · "+name, p.caption(t, ok))
 	panes.Border(c, r, ctx)
 	th := ctx.Theme
@@ -450,7 +503,12 @@ func (p *Pane) sorted(rows [][]any, kinds []Kind) [][]any {
 		return nil
 	}
 	less := func(a, b any) bool {
-		if kinds[col] == Text || kinds[col] == Time { // RFC3339 times sort as text
+		if ta, ok := a.(time.Time); ok {
+			if tb, ok := b.(time.Time); ok {
+				return ta.Before(tb)
+			}
+		}
+		if kinds[col] == Text || kinds[col] == Time {
 			return fmt.Sprint(a) < fmt.Sprint(b)
 		}
 		fa, _ := num(a)
@@ -471,4 +529,4 @@ func (p *Pane) sorted(rows [][]any, kinds []Kind) [][]any {
 }
 
 // Has reports whether the pane has data for window key k.
-func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Result != nil }
+func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Frames != nil }

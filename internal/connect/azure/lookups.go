@@ -1,4 +1,4 @@
-package tools
+package azure
 
 import (
 	"context"
@@ -9,19 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
+	"bytes"
+
+	az "github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 )
 
-// Azure is what the discovery tools read through. Every call goes through
-// the read-only guard (internal/azure builds the clients).
-type Azure struct {
-	Discovery azure.DiscoveryAPI
-	Logs      azure.LogsAPI
-	// SendData lets test_query return sample rows; off, it returns only the
-	// shape (columns and a row count). Spec component 15.
-	SendData bool
-	Now      func() time.Time
+// lookups is what the lookups read through. Every call goes through the
+// read-only guard (internal/azure builds the clients).
+type lookups struct {
+	c az.Clients
+	connect.LookupOptions
 }
 
 const (
@@ -38,7 +38,7 @@ var tableRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // aggNames maps Azure's aggregation names to the ones a pane uses.
 var aggNames = map[string]string{"Total": "sum", "Average": "avg", "Minimum": "min", "Maximum": "max", "Count": "count"}
 
-func (a Azure) now() time.Time {
+func (a lookups) now() time.Time {
 	if a.Now != nil {
 		return a.Now()
 	}
@@ -46,15 +46,18 @@ func (a Azure) now() time.Time {
 }
 
 func needResource(r string) error {
-	if azure.Subscription(r) == "" {
+	if az.Subscription(r) == "" {
 		return fmt.Errorf("%q isn't a resource ID; find one with find_resources", r)
 	}
 	return nil
 }
 
-// Discovery returns the read-only discovery tools.
-func Discovery(a Azure) []Tool {
-	return []Tool{
+// Lookups are the read-only lookups for the agent: find_resources,
+// list_metrics, list_tables and test_query. SendData lets test_query return
+// sample rows; off, it returns only the shape (spec component 15).
+func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
+	a := lookups{c.c, o}
+	return []connect.Lookup{
 		{
 			Name: "find_resources",
 			Description: "Find Azure resources the user can read, through Azure Resource Graph. Give at least one filter: type (exact, e.g. Microsoft.ApiManagement/service, Microsoft.Cdn/profiles, Microsoft.Web/sites), name (substring), resource_group, or tag (name or name=value). " +
@@ -71,15 +74,15 @@ func Discovery(a Azure) []Tool {
 				if err := decode(args, &in); err != nil {
 					return nil, err
 				}
-				if a.Discovery == nil {
+				if a.c.Discovery == nil {
 					return nil, errors.New("Azure isn't available")
 				}
-				rs, err := a.Discovery.FindResources(ctx, azure.ResourceQuery{Type: in.Type, Name: in.Name, ResourceGroup: in.ResourceGroup, Tag: in.Tag, Limit: in.Limit})
+				rs, err := a.c.Discovery.FindResources(ctx, az.ResourceQuery{Type: in.Type, Name: in.Name, ResourceGroup: in.ResourceGroup, Tag: in.Tag, Limit: in.Limit})
 				if err != nil {
 					return nil, forModel(err)
 				}
 				if rs == nil {
-					rs = []azure.Resource{} // [] for the model, never null
+					rs = []az.Resource{} // [] for the model, never null
 				}
 				out := map[string]any{"resources": rs, "count": len(rs)}
 				if len(rs) == 0 {
@@ -103,15 +106,15 @@ func Discovery(a Azure) []Tool {
 				if err := needResource(in.Resource); err != nil {
 					return nil, err
 				}
-				if a.Discovery == nil {
+				if a.c.Discovery == nil {
 					return nil, errors.New("Azure isn't available")
 				}
-				defs, err := a.Discovery.MetricDefinitions(ctx, in.Resource)
+				defs, err := a.c.Discovery.MetricDefinitions(ctx, in.Resource)
 				if err != nil {
 					return nil, forModel(err)
 				}
 				if defs == nil {
-					defs = []azure.MetricDefinition{}
+					defs = []az.MetricDefinition{}
 				}
 				for i := range defs {
 					defs[i].Primary = aggName(defs[i].Primary)
@@ -142,13 +145,13 @@ func Discovery(a Azure) []Tool {
 				if err := needResource(in.Resource); err != nil {
 					return nil, err
 				}
-				if a.Logs == nil {
+				if a.c.Logs == nil {
 					return nil, errors.New("Azure isn't available")
 				}
 				end := a.now().Truncate(time.Minute)
 				start := end.Add(-24 * time.Hour)
 				if in.Table == "" {
-					r, err := a.Logs.QueryResource(ctx, in.Resource, fmt.Sprintf("union withsource=_Table * | distinct _Table | order by _Table asc | take %d", maxTables), start, end)
+					r, err := a.c.Logs.QueryResource(ctx, in.Resource, fmt.Sprintf("union withsource=_Table * | distinct _Table | order by _Table asc | take %d", maxTables), start, end)
 					if err != nil {
 						return nil, forModel(err)
 					}
@@ -169,16 +172,16 @@ func Discovery(a Azure) []Tool {
 				if !tableRE.MatchString(in.Table) {
 					return nil, fmt.Errorf("%q isn't a table name", in.Table)
 				}
-				r, err := a.Logs.QueryResource(ctx, in.Resource, in.Table+" | getschema | project ColumnName, ColumnType", start, end)
+				r, err := a.c.Logs.QueryResource(ctx, in.Resource, in.Table+" | getschema | project ColumnName, ColumnType", start, end)
 				if err != nil {
 					return nil, forModel(err)
 				}
-				cols := []azure.Column{}
+				cols := []az.Column{}
 				for _, row := range r.Rows {
 					if len(row) >= 2 {
 						n, _ := row[0].(string)
 						t, _ := row[1].(string)
-						cols = append(cols, azure.Column{Name: n, Type: t})
+						cols = append(cols, az.Column{Name: n, Type: t})
 					}
 				}
 				return map[string]any{"resource": in.Resource, "table": in.Table, "columns": columns(cols)}, nil
@@ -201,38 +204,57 @@ func Discovery(a Azure) []Tool {
 				if err := needResource(in.Resource); err != nil {
 					return nil, err
 				}
-				if strings.TrimSpace(in.KQL) == "" {
-					return nil, errors.New("kql is empty")
-				}
-				if a.Logs == nil {
-					return nil, errors.New("Azure isn't available")
-				}
 				if in.Range == "" {
 					in.Range = data.DefaultRange
 				}
-				w := data.PresetWindow(in.Range, a.now())
-				kql := strings.TrimRight(strings.TrimSpace(in.KQL), ";") + fmt.Sprintf("\n| take %d", testQueryCap)
-				r, err := a.Logs.QueryResource(ctx, in.Resource, kql, w.Start, w.End)
+				q, _ := json.Marshal(connect.LogsQuery{Kind: "logs", Resource: in.Resource, KQL: in.KQL})
+				out, err := c.Validate(ctx, connect.Query{Connection: c.name, Fields: q}, data.PresetWindow(in.Range, a.now()), o)
 				if err != nil {
-					return nil, forModel(err)
+					return nil, err
 				}
-				out := map[string]any{"columns": columns(r.Cols), "rows": len(r.Rows), "capped": len(r.Rows) >= testQueryCap, "range": in.Range}
-				if len(r.Rows) == 0 {
-					out["note"] = "no rows in this range: the query is valid, but the table may be empty or the filter too narrow"
-				}
-				if a.SendData && len(r.Rows) > 0 {
-					out["sample"] = r.Rows[:min(sampleRows, len(r.Rows))]
-				}
+				out["range"] = in.Range
 				return out, nil
 			},
 		},
 	}
 }
 
+// Validate runs a logs query (at most testQueryCap rows) and describes what
+// came back: columns, row count and, with SendData, a few sample rows.
+// Errors carry Log Analytics' detail, so the agent can fix the query.
+func (c *Connection) Validate(ctx context.Context, q connect.Query, w data.Window, o connect.LookupOptions) (map[string]any, error) {
+	v, err := decodeQuery(q)
+	if err != nil {
+		return nil, err
+	}
+	if v.Kind != "logs" {
+		return nil, fmt.Errorf("only logs queries can be tested, not %q", v.Kind)
+	}
+	if strings.TrimSpace(v.KQL) == "" {
+		return nil, errors.New("kql is empty")
+	}
+	if c.c.Logs == nil {
+		return nil, errors.New("Azure isn't available")
+	}
+	kql := strings.TrimRight(strings.TrimSpace(v.KQL), ";") + fmt.Sprintf("\n| take %d", testQueryCap)
+	r, err := c.c.Logs.QueryResource(ctx, v.Resource, kql, w.Start, w.End)
+	if err != nil {
+		return nil, forModel(err)
+	}
+	out := map[string]any{"columns": columns(r.Cols), "rows": len(r.Rows), "capped": len(r.Rows) >= testQueryCap}
+	if len(r.Rows) == 0 {
+		out["note"] = "no rows in this range: the query is valid, but the table may be empty or the filter too narrow"
+	}
+	if o.SendData && len(r.Rows) > 0 {
+		out["sample"] = r.Rows[:min(sampleRows, len(r.Rows))]
+	}
+	return out, nil
+}
+
 // forModel adds Azure's detail to an error, so the model can fix its input
 // (for example the place a KQL query failed to parse).
 func forModel(err error) error {
-	var e *azure.Error
+	var e *az.Error
 	if errors.As(err, &e) && e.Detail != "" {
 		return fmt.Errorf("%s: %s", e.Msg, e.Detail)
 	}
@@ -244,6 +266,33 @@ func aggName(s string) string {
 		return n
 	}
 	return strings.ToLower(s)
+}
+
+// rangeEnum is the JSON list of range labels, kept in step with the file format.
+func rangeEnum() string {
+	b, _ := json.Marshal(config.Ranges)
+	return string(b)
+}
+
+func schema(props string, required ...string) json.RawMessage {
+	req, _ := json.Marshal(required)
+	if required == nil {
+		req = []byte("[]")
+	}
+	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + props + `},"required":` + string(req) + `}`)
+}
+
+// decode reads args strictly: unknown fields are errors.
+func decode(args json.RawMessage, v any) error {
+	if len(bytes.TrimSpace(args)) == 0 {
+		args = []byte("{}")
+	}
+	dec := json.NewDecoder(bytes.NewReader(args))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("bad arguments: %v", err)
+	}
+	return nil
 }
 
 func sampleNote(send bool) string {
@@ -258,7 +307,7 @@ type col struct {
 	Type string `json:"type"`
 }
 
-func columns(cs []azure.Column) []col {
+func columns(cs []az.Column) []col {
 	out := make([]col, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, col{c.Name, c.Type})

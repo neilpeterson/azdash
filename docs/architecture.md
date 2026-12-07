@@ -16,24 +16,27 @@ Status: **draft**, written before the rebuild. Change it when a boundary turns o
 ## Packages
 
 ```
-cmd/azdash/                 CLI: open, list, validate, new, edit; flags
+cmd/azdash/                 CLI: open, list, validate, new, edit; flags; the list of connectors
 internal/config/            dashboard schema (Go types), YAML load, lookup paths, validation
 internal/config/watch.go    hot reload (file watching)
 internal/history/           saved versions of a dashboard: undo, redo, history list
 internal/guard/             read-only request policy, audit log
-internal/azure/             credential and Azure clients (metrics, logs; later Resource Graph, metric definitions)
-internal/data/              windows and grains, sources, fetch scheduling, memory + disk cache
+internal/azure/             credential and guarded Azure clients (metrics, logs, Resource Graph, metric definitions)
+internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
+internal/connect/           Connector, Connection, Query, Source, Validator/Discoverer, a fake for tests
+internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
+internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
 internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay
 internal/render/pixels/     Kitty graphics: detection, cell size, rasterizer, image compositor
 internal/theme/             named themes, disco generator
 internal/panes/             the Pane interface and shared helpers
-internal/panes/line/        the line chart pane
-internal/panes/table/       the table pane
+internal/panes/line/        the line chart pane (reads time-series frames)
+internal/panes/table/       the table pane (reads a frame as rows)
 internal/app/               Bubble Tea model: layout, header, keys, selection, full screen, scroll, zoom, help, disco, style cycling
 internal/app/chat/          the agent chat panel (UI only)
 internal/agent/             provider interface, events, the agent loop glue
-internal/agent/tools/       the typed tools (config tools; later discovery tools)
+internal/agent/tools/       the typed tools: config tools, and connections' lookups as tools
 internal/agent/mcp/         the tools served over MCP on stdio
 internal/agent/copilot/     the Copilot provider (Microsoft Copilot SDK v2, github.com/microsoft/copilot-sdk/go/v2)
 internal/agent/fake/        a scripted provider for tests
@@ -98,18 +101,16 @@ type Window struct {
 
 type Source interface {
     ID() string                                  // stable, for the cache
-    Fetch(ctx context.Context, w Window) (Result, error)
+    Fetch(ctx context.Context, w Window) ([]frame.Frame, error)
 }
 
-type Result interface{ isResult() }
-type Series struct { Start time.Time; Grain time.Duration; Dims map[string][]float64; Fetched time.Time }
-type Table  struct { Cols []Column; Rows [][]any; Capped bool; Fetched time.Time }
+type Delayer interface{ Delay() time.Duration } // a throttled source's error: back off this long
 
 func PresetWindow(label string, now time.Time) Window  // fixed Azure-style grains
 func ZoomWindow(start, end time.Time) Window           // finest grain with ≤ 240 points
 ```
 
-`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. Metric and log sources live here and call `internal/azure` through small interfaces, so tests use fakes.
+`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. It knows nothing about where data comes from: a source is a connection and a query (`connect.Source`). A source error that implements `Delayer` (the azure connector's 429) makes the loader back off without asking again. The disk cache stores frames in `frame.Encode`'s versioned format; a file in any other format (from an older azdash) reads as a miss.
 
 ### Azure and the guard (`internal/azure`, `internal/guard`)
 
@@ -117,9 +118,12 @@ func ZoomWindow(start, end time.Time) Window           // finest grain with ≤ 
 func NewCredential() (azcore.TokenCredential, error)  // Azure CLI credential
 func ClientOptions() *policy.ClientOptions            // always includes guard.Policy()
 
-type MetricsAPI interface { List(ctx, resource string, q MetricQuery) (MetricResponse, error) }
-type LogsAPI    interface { QueryResource(ctx, resource, kql string, w Window) (LogResponse, error) }
+type MetricsAPI   interface { List(ctx, resource string, q MetricQuery) (MetricResponse, error) }
+type LogsAPI      interface { QueryResource(ctx, resource, kql string, start, end time.Time) (LogResponse, error) }
+type DiscoveryAPI interface { FindResources(ctx, q ResourceQuery) ([]Resource, error); MetricDefinitions(ctx, resource string) ([]MetricDefinition, error) }
 ```
+
+Only the azure connector (`internal/connect/azure`) and `cmd/azdash` use these; everything else reads through a connection.
 
 `guard.Policy()` is an azcore per-call policy that checks every request against the allowlist in spec component 16 and fails closed. Every client in `internal/azure` is built with `ClientOptions()`; a test walks the package and fails if any client is built without it.
 
@@ -146,7 +150,7 @@ type Style interface {
 type Pane interface {
     Spec() config.Pane
     Sources() []data.Source
-    SetResult(key string, r data.Result, err error)
+    SetResult(w data.Window, fs []frame.Frame, err error)
     Draw(c *render.Canvas, r render.Rect, ctx DrawContext)
     Key(k string) bool               // keys while selected (table: sort, rows); false = not handled
     Mouse(m tea.MouseMsg) bool       // e.g. table header click, wheel over rows
@@ -195,7 +199,7 @@ type Tool struct {
 }
 ```
 
-Config tools validate, write through `history` (which saves a version) and return the diff. The Copilot provider registers these tools with the SDK (v2, locked-down session options, its own Copilot home) and denies every other tool in the pre-tool-use hook. `agent/mcp` serves the same `[]Tool` on stdio for later providers.
+Config tools validate, write through `history` (which saves a version) and return the diff. The lookup tools (`find_resources`, `list_metrics`, `list_tables`, `test_query`) are each connection's `Discoverer` lookups, turned into tools by `tools.Lookups`; the azure connector implements them on the guarded clients. The Copilot provider registers these tools with the SDK (v2, locked-down session options, its own Copilot home) and denies every other tool in the pre-tool-use hook. `agent/mcp` serves the same `[]Tool` on stdio for later providers.
 
 ### History (`internal/history`)
 
@@ -211,7 +215,7 @@ Versions live in the user state folder, keyed by the dashboard file's absolute p
 
 ## Widgets and data connections (decided, #44)
 
-The target shape for adding data sources and pane types without either knowing about the other (see spec, Scope). Today's `panes`, `data.Series`/`data.Table` and `MetricSource`/`LogSource` move onto it in one refactor with no visible change; the package list above is updated in that change.
+The target shape for adding data sources and pane types without either knowing about the other (see spec, Scope). The data side landed in #56 with no visible change: frames, connections and the azure connector exist, `data` caches frames, and the line and table panes read frames (they still live in `internal/panes` and read today's `metric:`/`query:` blocks through `connect.LegacyQuery`). The widget side (`internal/widgets`, `Kind`, the new file format) is #57.
 
 ```
 internal/frame/             Frame, Field, FieldConfig; encoding for the disk cache
@@ -227,22 +231,25 @@ internal/data/              windows, grains, scheduling, cache (stores frames)
 type Frame struct {
     Name   string
     Fields []Field
-    Meta   Meta // fetched time, capped, notices
+    Meta   Meta // fetched time, grain, the row cap hit
 }
 type Field struct {
     Name   string
     Type   FieldType         // Time, Number, String, Bool
-    Values any               // []time.Time, []float64, []string, []bool
+    Values []any             // one per row: time.Time, float64, string or bool by Type; nil = missing
     Labels map[string]string // a split: {"Location": "East US"}
-    Config FieldConfig       // unit, decimals, display name, color, thresholds, mappings
+    Config FieldConfig       // unit now; decimals, display name, color, thresholds, mappings later
 }
+// Meta: Fetched, Grain (time series), Capped (the row cap hit, 0 = none).
+// A time series is one frame: a time field, then a number field per series
+// labeled with its split value. A table is one frame, a field per column.
 
 // internal/connect
 type Connector interface {
     Type() string                      // "azure"
     ConfigSchema() json.RawMessage     // the connection's settings
     QuerySchema() json.RawMessage      // one query's fields
-    Open(name string, cfg json.RawMessage, env Env) (Connection, error) // env: guarded HTTP, credential, audit
+    Open(name string, cfg json.RawMessage, env Env) (Connection, error) // env: empty today; later guarded HTTP and the audit log for connectors that make their own calls
 }
 type Connection interface {
     Name() string
@@ -253,10 +260,16 @@ type Query struct {
     Fields     json.RawMessage // decoded by the connector
 }
 // Optional, found by type assertion:
-//   Validator  – checks a query before it's saved (the agent's test_query)
-//   Discoverer – lookups the agent can call (find_resources, list_metrics…)
+type Validator interface {   // checks a query before it's saved (the agent's test_query)
+    Validate(ctx context.Context, q Query, w data.Window, o LookupOptions) (map[string]any, error)
+}
+type Discoverer interface {  // lookups the agent can call (find_resources, list_metrics…)
+    Lookups(o LookupOptions) []Lookup // Lookup{Name, Description, Schema, Run}; tools.Lookups adapts them
+}
 //   Choices    – a parameter's choices (#39)
-var Connectors = []Connector{azure.Connector}
+
+// cmd/azdash/connectors.go (connect can't import its connectors: they import it)
+func connectors() []connect.Connector { return []connect.Connector{&connazure.Connector{}} }
 
 // internal/widgets
 type Widget interface {
@@ -278,15 +291,17 @@ var Kinds = []Kind{line.Kind, table.Kind}
 ```
 
 Rules:
-- **Explicit lists, no self-registration.** `connect.Connectors` and `widgets.Kinds` are plain slices in one file each. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
+- **Explicit lists, no self-registration.** The connectors list (`cmd/azdash/connectors.go`) and `widgets.Kinds` are plain slices in one file each. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
 - **The app runs queries, widgets draw.** The app resolves each pane's queries through its connections (with parameters, #39), fetches through `data` (cache, refresh, backoff), checks `Kind.Accepts`, and hands frames to `Widget.SetData`. A widget never fetches.
 - **One schema source.** `schema/dashboard.schema.json`, `config.Validate` and the agent's pane and query tool schemas are built from `Kind.Schema`, `ConfigSchema` and `QuerySchema`, so they can't drift.
 - **Field settings are applied by shared code** in `internal/widgets` (units, thresholds, mappings, colors from the theme), so every widget formats and colors the same way.
-- **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard.
+- **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard. When its clients can't be built (no Azure CLI), the azure connection still opens and every query fails with that error, so the dashboard opens and panes show it.
+- **Until #57** every pane reads through one connection named `azure` (`connect.Default`), and the line pane does the status-class and value-split keying (#32) from the split label; field settings take that over later.
 
 ## Testing
 
-- **Fakes, not Azure.** `azure` is behind interfaces; tests use fakes or recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
+- **Fakes, not Azure.** Panes, the app and the agent are tested against `connect.Fake`, a connection that returns frames. The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
+- **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/azdash` (tests included) imports `internal/azure`.
 - **Live smoke tests** run only with `AZDASH_LIVE=1` and resource IDs in `AZDASH_AFD` / `AZDASH_APIM`; never in CI.
 - **Golden frames.** Panes and the app render to a `Canvas`; tests compare the ANSI-stripped text against `testdata/golden/*.txt`, refreshed with `go test ./... -update`. A PNG snapshot helper is optional for looking at changes.
 - **App behavior** is tested by sending Bubble Tea messages (keys, mouse, window size, data) to the model and checking state and frames.

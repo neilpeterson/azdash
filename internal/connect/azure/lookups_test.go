@@ -1,4 +1,4 @@
-package tools
+package azure
 
 import (
 	"context"
@@ -7,20 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/config"
+	az "github.com/neilpeterson/azdash/internal/azure"
+	"github.com/neilpeterson/azdash/internal/connect"
 )
 
 const prod = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim-prod"
 
 // logsFn is a LogsAPI that answers per query and records them.
 type logsFn struct {
-	fn    func(kql string) (azure.LogResponse, error)
+	fn    func(kql string) (az.LogResponse, error)
 	calls []string
 	spans [][2]time.Time
 }
 
-func (l *logsFn) QueryResource(_ context.Context, _, kql string, start, end time.Time) (azure.LogResponse, error) {
+func (l *logsFn) QueryResource(_ context.Context, _, kql string, start, end time.Time) (az.LogResponse, error) {
 	l.calls = append(l.calls, kql)
 	l.spans = append(l.spans, [2]time.Time{start, end})
 	return l.fn(kql)
@@ -28,19 +28,24 @@ func (l *logsFn) QueryResource(_ context.Context, _, kql string, start, end time
 
 var fixedNow = time.Date(2026, 12, 1, 15, 0, 30, 0, time.UTC)
 
-func discovery(send bool, logs *logsFn) (map[string]Tool, *azure.FakeDiscovery) {
-	fd := &azure.FakeDiscovery{
-		Resources: []azure.Resource{
+func discovery(send bool, logs *logsFn) (map[string]connect.Lookup, *az.FakeDiscovery) {
+	fd := &az.FakeDiscovery{
+		Resources: []az.Resource{
 			{ID: prod, Name: "apim-prod", Type: "Microsoft.ApiManagement/service", ResourceGroup: "g", Subscription: "s"},
 			{ID: strings.Replace(prod, "prod", "test", 1), Name: "apim-test", Type: "Microsoft.ApiManagement/service", ResourceGroup: "g", Subscription: "s"},
 			{ID: "/subscriptions/s/resourceGroups/g/providers/Microsoft.Cdn/profiles/fd", Name: "fd", Type: "Microsoft.Cdn/profiles", ResourceGroup: "g", Subscription: "s"},
 		},
-		Defs: map[string][]azure.MetricDefinition{prod: {
+		Defs: map[string][]az.MetricDefinition{prod: {
 			{Name: "Requests", Unit: "Count", Primary: "Total", Aggregations: []string{"Total", "Average", "Count"}, Dimensions: []string{"GatewayResponseCodeCategory"}},
 		}},
 	}
-	m := map[string]Tool{}
-	for _, tl := range Discovery(Azure{Discovery: fd, Logs: logs, SendData: send, Now: func() time.Time { return fixedNow }}) {
+	m := map[string]connect.Lookup{}
+	var lg az.LogsAPI
+	if logs != nil {
+		lg = logs
+	}
+	c := &Connection{name: "azure", c: az.Clients{Discovery: fd, Logs: lg}}
+	for _, tl := range c.Lookups(connect.LookupOptions{SendData: send, Now: func() time.Time { return fixedNow }}) {
 		var s map[string]any
 		if err := json.Unmarshal(tl.Schema, &s); err != nil {
 			panic(tl.Name + ": " + err.Error())
@@ -48,6 +53,11 @@ func discovery(send bool, logs *logsFn) (map[string]Tool, *azure.FakeDiscovery) 
 		m[tl.Name] = tl
 	}
 	return m, fd
+}
+
+func call(t *testing.T, m map[string]connect.Lookup, name, args string) (any, error) {
+	t.Helper()
+	return m[name].Run(context.Background(), json.RawMessage(args))
 }
 
 func asJSON(t *testing.T, v any) string {
@@ -108,11 +118,11 @@ func TestListMetrics(t *testing.T) {
 }
 
 func TestListTables(t *testing.T) {
-	logs := &logsFn{fn: func(kql string) (azure.LogResponse, error) {
+	logs := &logsFn{fn: func(kql string) (az.LogResponse, error) {
 		if strings.HasPrefix(kql, "union") {
-			return azure.LogResponse{Cols: []azure.Column{cl("_Table", "string")}, Rows: [][]any{{"AzureDiagnostics"}, {"ApiManagementGatewayLogs"}}}, nil
+			return az.LogResponse{Cols: []az.Column{cl("_Table", "string")}, Rows: [][]any{{"AzureDiagnostics"}, {"ApiManagementGatewayLogs"}}}, nil
 		}
-		return azure.LogResponse{Rows: [][]any{{"TimeGenerated", "System.DateTime"}, {"ResponseCode", "System.Int32"}}}, nil
+		return az.LogResponse{Rows: [][]any{{"TimeGenerated", "System.DateTime"}, {"ResponseCode", "System.Int32"}}}, nil
 	}}
 	m, _ := discovery(false, logs)
 	out, err := call(t, m, "list_tables", `{"resource":"`+prod+`"}`)
@@ -139,7 +149,7 @@ func TestListTables(t *testing.T) {
 	if len(logs.calls) != 2 {
 		t.Errorf("a refused table still queried: %v", logs.calls)
 	}
-	empty := &logsFn{fn: func(string) (azure.LogResponse, error) { return azure.LogResponse{}, nil }}
+	empty := &logsFn{fn: func(string) (az.LogResponse, error) { return az.LogResponse{}, nil }}
 	m, _ = discovery(false, empty)
 	out, _ = call(t, m, "list_tables", `{"resource":"`+prod+`"}`)
 	if !strings.Contains(asJSON(t, out), "diagnostic logging") {
@@ -147,7 +157,7 @@ func TestListTables(t *testing.T) {
 	}
 }
 
-func cl(name, typ string) azure.Column { return azure.Column{Name: name, Type: typ} }
+func cl(name, typ string) az.Column { return az.Column{Name: name, Type: typ} }
 
 func rows(n int) [][]any {
 	var r [][]any
@@ -158,8 +168,8 @@ func rows(n int) [][]any {
 }
 
 func TestTestQueryShapeOnly(t *testing.T) {
-	logs := &logsFn{fn: func(string) (azure.LogResponse, error) {
-		return azure.LogResponse{Cols: []azure.Column{cl("TimeGenerated", "datetime"), cl("Url", "string"), cl("ResponseCode", "int")}, Rows: rows(50)}, nil
+	logs := &logsFn{fn: func(string) (az.LogResponse, error) {
+		return az.LogResponse{Cols: []az.Column{cl("TimeGenerated", "datetime"), cl("Url", "string"), cl("ResponseCode", "int")}, Rows: rows(50)}, nil
 	}}
 	m, _ := discovery(false, logs)
 	out, err := call(t, m, "test_query", `{"resource":"`+prod+`","kql":"ApiManagementGatewayLogs | where ResponseCode >= 500;","range":"1h"}`)
@@ -185,8 +195,8 @@ func TestTestQueryShapeOnly(t *testing.T) {
 }
 
 func TestTestQuerySampleWithSendData(t *testing.T) {
-	logs := &logsFn{fn: func(string) (azure.LogResponse, error) {
-		return azure.LogResponse{Cols: []azure.Column{cl("a", "string")}, Rows: rows(8)}, nil
+	logs := &logsFn{fn: func(string) (az.LogResponse, error) {
+		return az.LogResponse{Cols: []az.Column{cl("a", "string")}, Rows: rows(8)}, nil
 	}}
 	m, _ := discovery(true, logs)
 	out, err := call(t, m, "test_query", `{"resource":"`+prod+`","kql":"T"}`)
@@ -200,8 +210,8 @@ func TestTestQuerySampleWithSendData(t *testing.T) {
 }
 
 func TestTestQueryErrors(t *testing.T) {
-	logs := &logsFn{fn: func(string) (azure.LogResponse, error) {
-		return azure.LogResponse{}, &azure.Error{Msg: "bad request: BadArgumentError", Detail: "Query could not be parsed at 'whre' on line [1,5]"}
+	logs := &logsFn{fn: func(string) (az.LogResponse, error) {
+		return az.LogResponse{}, &az.Error{Msg: "bad request: BadArgumentError", Detail: "Query could not be parsed at 'whre' on line [1,5]"}
 	}}
 	m, _ := discovery(false, logs)
 	if _, err := call(t, m, "test_query", `{"resource":"`+prod+`","kql":"T | whre x"}`); err == nil || err.Error() != "bad request: BadArgumentError: Query could not be parsed at 'whre' on line [1,5]" {
@@ -212,7 +222,7 @@ func TestTestQueryErrors(t *testing.T) {
 			t.Errorf("%s accepted", bad)
 		}
 	}
-	none := Discovery(Azure{})
+	none := (&Connection{}).Lookups(connect.LookupOptions{})
 	for _, tl := range none {
 		args := map[string]string{
 			"find_resources": `{"name":"x"}`,
@@ -223,29 +233,5 @@ func TestTestQueryErrors(t *testing.T) {
 		if _, err := tl.Run(context.Background(), json.RawMessage(args)); err == nil {
 			t.Errorf("%s ran without Azure", tl.Name)
 		}
-	}
-}
-
-// TestDiscoverThenAdd is the flow the agent follows: find the resource,
-// check the metric, add the pane with the ID it found.
-func TestDiscoverThenAdd(t *testing.T) {
-	e, cfg, changes := setup(t)
-	disc, _ := discovery(false, nil)
-	out, _ := call(t, disc, "find_resources", `{"type":"Microsoft.ApiManagement/service","name":"prod"}`)
-	id := out.(map[string]any)["resources"].([]azure.Resource)[0].ID
-	if _, err := call(t, disc, "list_metrics", `{"resource":"`+id+`"}`); err != nil {
-		t.Fatal(err)
-	}
-	pane := `{"pane":{"title":"prod apim","type":"line","metric":{"resource":"` + id + `","name":"Requests","aggregation":"sum","split":"GatewayResponseCodeCategory"}}}`
-	if _, err := call(t, cfg, "add_pane", pane); err != nil {
-		t.Fatal(err)
-	}
-	d, _ := config.Load(e.Path)
-	last := d.Panes[len(d.Panes)-1]
-	if last.Metric == nil || last.Metric.Resource != prod || len(*changes) != 1 {
-		t.Fatalf("%+v", last)
-	}
-	if ph := config.Placeholders(&config.Dashboard{Panes: []config.Pane{last}}); len(ph) != 0 {
-		t.Errorf("placeholders left: %v", ph)
 	}
 }

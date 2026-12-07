@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/theme"
@@ -19,7 +20,7 @@ func fake(rows int) (*Pane, data.Window) {
 	p := New(config.Pane{Title: "apim requests", Type: "table", Query: &config.QuerySpec{Resource: res, KQL: "AzureDiagnostics | project x"}}, nil)
 	now := time.Now().UTC().Truncate(time.Minute)
 	w := data.PresetWindow("4h", now)
-	t := data.Table{Cols: []data.Column{{Name: "TimeGenerated", Type: "datetime"}, {Name: "url_s", Type: "string"}, {Name: "responseCode_d", Type: "real"}, {Name: "DurationMs", Type: "long"}}, Fetched: now}
+	t := Table{Cols: []Column{{Name: "TimeGenerated", Type: frame.Time}, {Name: "url_s", Type: frame.String}, {Name: "responseCode_d", Type: frame.Number}, {Name: "DurationMs", Type: frame.Number}}}
 	paths := []string{"/orders/v1/orders?page=2", "/catalog/items/8812", "/auth/token", "/orders/v1/orders/77/lines", "/health"}
 	codes := []float64{200, 200, 201, 404, 200, 500, 200, 304, 429, 200}
 	for i := range rows {
@@ -30,8 +31,21 @@ func fake(rows int) (*Pane, data.Window) {
 		t.Rows = append(t.Rows, []any{now.Add(-time.Duration(i*7) * time.Second).Format(time.RFC3339Nano),
 			"https://example.azure-api.net" + paths[i%len(paths)], codes[i%len(codes)], d})
 	}
-	p.SetResult(w, t, nil)
+	p.SetResult(w, frames(t), nil)
 	return p, w
+}
+
+// frames is a logs connection's answer for t.
+func frames(t Table) []frame.Frame {
+	f := frame.Frame{Meta: frame.Meta{Fetched: time.Now(), Capped: t.Capped}}
+	for i, c := range t.Cols {
+		vals := make([]any, len(t.Rows))
+		for r, row := range t.Rows {
+			vals[r] = frame.Value(c.Type, row[i])
+		}
+		f.Fields = append(f.Fields, frame.Field{Name: c.Name, Type: c.Type, Values: vals})
+	}
+	return []frame.Frame{f}
 }
 
 func draw(p *Pane, w data.Window, W, H int) string {
@@ -87,7 +101,7 @@ func TestNav(t *testing.T) {
 	// the offset survives a refresh, clamped
 	p.Key("G")
 	short, _ := fake(30)
-	p.SetResult(w, short.results[w.Key].Result, nil)
+	p.SetResult(w, short.results[w.Key].Frames, nil)
 	draw(p, w, 160, 20)
 	if p.scroll != p.maxRows {
 		t.Errorf("clamp after refresh: %d of %d", p.scroll, p.maxRows)
@@ -100,7 +114,7 @@ func TestSort(t *testing.T) {
 	kinds := []Kind{Time, Text, Status, Duration}
 	col := func(c int) []any {
 		var v []any
-		for _, r := range p.sorted(p.results[w.Key].Result.(data.Table).Rows, kinds) {
+		for _, r := range p.sorted(toTable(p.results[w.Key].Frames).Rows, kinds) {
 			v = append(v, r[c])
 		}
 		return v
@@ -142,7 +156,7 @@ func TestStates(t *testing.T) {
 	if out := draw(p, w, 100, 16); !strings.Contains(out, "loading 1h from Log Analytics") {
 		t.Error(out)
 	}
-	p.SetResult(w, data.Table{Cols: []data.Column{{Name: "a"}}}, nil)
+	p.SetResult(w, frames(Table{Cols: []Column{{Name: "a", Type: frame.String}}}), nil)
 	if out := draw(p, w, 100, 16); !strings.Contains(out, "no rows") {
 		t.Error(out)
 	}

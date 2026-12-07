@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/azure"
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/guard"
 )
@@ -43,35 +44,29 @@ func TestLiveSample(t *testing.T) {
 	if errs := config.Validate(d); len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	c, err := azure.New()
+	conn, err := connazure.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := data.PresetWindow("4h", time.Now())
 	for _, p := range d.Panes {
-		var src data.Source
-		if p.Metric != nil {
-			src = &data.MetricSource{Spec: *p.Metric, API: c.Metrics}
-		} else {
-			src = &data.LogSource{Spec: *p.Query, API: c.Logs}
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), azure.Timeout)
-		r, err := src.Fetch(ctx, w)
+		ctx, cancel := context.WithTimeout(context.Background(), data.Timeout)
+		fs, err := conn.Query(ctx, connect.LegacyQuery(p), w)
 		cancel()
 		if err != nil {
 			t.Errorf("%s: %v", p.Title, err)
 			continue
 		}
-		switch v := r.(type) {
-		case data.Series:
-			t.Logf("%s: %d points, keys %v, unit %s", p.Title, v.N(), keys(v.Dims), v.Unit)
-			if v.N() == 0 {
-				t.Errorf("%s: no data", p.Title)
+		for _, f := range fs {
+			var labels []string
+			for _, fl := range f.Fields {
+				for k, v := range fl.Labels {
+					labels = append(labels, k+"="+v)
+				}
 			}
-		case data.Table:
-			t.Logf("%s: %d rows, %d columns, capped %v", p.Title, len(v.Rows), len(v.Cols), v.Capped)
-			if len(v.Rows) == 0 {
-				t.Errorf("%s: no rows", p.Title)
+			t.Logf("%s: %d rows, %d fields %v, capped %d", p.Title, f.Len(), len(f.Fields), labels, f.Meta.Capped)
+			if f.Len() == 0 {
+				t.Errorf("%s: no data", p.Title)
 			}
 		}
 	}
@@ -79,12 +74,4 @@ func TestLiveSample(t *testing.T) {
 	if strings.Contains(string(log), "BLOCK") || strings.Count(string(log), "allow") < 3 {
 		t.Errorf("audit log:\n%s", log)
 	}
-}
-
-func keys(m map[string][]float64) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
 }

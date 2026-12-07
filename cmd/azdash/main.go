@@ -234,7 +234,7 @@ func open(name string, f flags, stderr io.Writer) int {
 		settings.Agent.Model = f.model
 	}
 
-	clients := clientsOrFailing() // on failure panes show the error; the dashboard still opens
+	conns := openConnections(connectors()) // on failure panes show the error; the dashboard still opens
 	hist := history.Default()
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
@@ -242,18 +242,17 @@ func open(name string, f flags, stderr io.Writer) int {
 	cw, ch := pixels.CellSize()
 	comp := pixels.New(on, cw, ch)
 
-	chatPanel, bindChat := newChat(path, hist, settings, clients)
+	chatPanel, bindChat := newChat(path, hist, settings, conns)
 	m := app.New(app.Options{
-		Path:      path,
-		Dashboard: d,
-		Metrics:   clients.Metrics,
-		Logs:      clients.Logs,
-		Loader:    data.NewLoader(filepath.Join(config.CacheDir(), "data")),
-		Style:     f.style,
-		Range:     f.rng,
-		Pixels:    comp,
-		History:   hist,
-		Chat:      chatPanel,
+		Path:        path,
+		Dashboard:   d,
+		Connections: conns,
+		Loader:      data.NewLoader(filepath.Join(config.CacheDir(), "data")),
+		Style:       f.style,
+		Range:       f.rng,
+		Pixels:      comp,
+		History:     hist,
+		Chat:        chatPanel,
 	})
 	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
 	comp.Send = prog.Send
