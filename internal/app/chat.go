@@ -24,4 +24,16 @@ type Chat interface {
 	Animating() bool
 	// Scroll moves the transcript (mouse wheel over the panel).
 	Scroll(d int)
+	// Step advances the fly-in and full-screen slides one animation tick.
+	Step()
+	// Visible is true while any of the panel is on screen (open or sliding out).
+	Visible() bool
+	// Place draws the panel over c at its slide position; side is where the
+	// side panel rests. It returns the screen rect it covers.
+	Place(c *render.Canvas, side render.Rect, t theme.Theme) render.Rect
+	// Mouse handles the mouse over the panel (or a drag that began there);
+	// handled is false when the event is the dashboard's.
+	Mouse(msg tea.MouseMsg) (cmd tea.Cmd, handled bool)
+	// TakeOSC returns a pending OSC 52 clipboard write, once.
+	TakeOSC() string
 }
