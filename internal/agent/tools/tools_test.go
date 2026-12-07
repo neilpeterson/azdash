@@ -139,7 +139,7 @@ func TestRejects(t *testing.T) {
 
 func TestOnlyConfigTools(t *testing.T) {
 	_, m, _ := setup(t)
-	want := []string{"add_pane", "get_dashboard", "move_pane", "remove_pane", "set_range", "set_theme", "update_pane"}
+	want := []string{"add_pane", "add_parameter", "get_dashboard", "move_pane", "remove_pane", "remove_parameter", "set_range", "set_theme", "update_pane", "update_parameter"}
 	if len(m) != len(want) {
 		t.Fatalf("tools: %v", m)
 	}

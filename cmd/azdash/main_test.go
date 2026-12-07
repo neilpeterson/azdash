@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/neilpeterson/azdash/examples"
+	"github.com/neilpeterson/azdash/internal/config"
 )
 
 func TestCommands(t *testing.T) {
@@ -55,6 +56,49 @@ func TestCommands(t *testing.T) {
 	}
 	if code := run([]string{"missing"}, &out, &errb); code != 1 {
 		t.Error("missing dashboard")
+	}
+}
+
+// TestParamFlag (#39): -param name=value is repeatable and checked against
+// the dashboard's parameters before anything opens.
+func TestParamFlag(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("APPDATA", filepath.Join(dir, "cfg"))
+	wd, _ := os.Getwd()
+	defer os.Chdir(wd)
+	os.Chdir(dir)
+	os.WriteFile("p.yaml", []byte(`name: p
+parameters:
+  - {name: env, type: choice, choices: [prod, staging]}
+  - {name: region, type: text, default: westus2}
+panes:
+  - {title: "${env}", type: line, query: {kind: metrics, resource: "/subscriptions/s/resourceGroups/rg-${env}/providers/P.X/y/z", metric: M}}
+`), 0o644)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-param", "env=dev", "p"}, `"dev" is not one of prod, staging`},
+		{[]string{"-param", "region=x' or 1==1", "p"}, "letters, digits"},
+		{[]string{"-param", "nope=1", "p"}, "no parameter named nope (parameters: env, region)"},
+		{[]string{"-param", "env=prod", "-param", "env=staging", "p"}, "given twice"},
+		{[]string{"-param", "env", "p"}, "name=value"},
+		{[]string{"-param", "x=1", "demo"}, "no parameter"},
+	}
+	for _, c := range cases {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 2 || !strings.Contains(errb.String(), c.want) {
+			t.Errorf("%v: %d %q, want %q", c.args, code, errb.String(), c.want)
+		}
+	}
+	d, err := config.Load("p.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := startParams(d, paramFlag{"env=staging", "region=eastus"})
+	if err != nil || got["env"] != "staging" || got["region"] != "eastus" {
+		t.Errorf("%v %v", got, err)
 	}
 }
 

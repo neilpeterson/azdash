@@ -24,7 +24,7 @@ var version = "dev"
 
 // newChat builds the agent panel for the dashboard at path. bind gives it
 // the program, so a saved change reaches the app as an ApplyMsg.
-func newChat(path string, hist *history.Store, s config.Settings, conns map[string]connect.Connection) (c app.Chat, bind func(*tea.Program)) {
+func newChat(path string, hist *history.Store, s config.Settings, conns map[string]connect.Connection, sel *liveParams) (c app.Chat, bind func(*tea.Program)) {
 	var mu sync.Mutex
 	var prog *tea.Program
 	ed := editor(path, hist, func(msg app.ApplyMsg) {
@@ -35,6 +35,7 @@ func newChat(path string, hist *history.Store, s config.Settings, conns map[stri
 			p.Send(msg)
 		}
 	})
+	ed.Selection = sel.get
 	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData, Guidance: catalog.Guidance()}}
 	return chat.New(prov, agentTools(ed, conns, s.Agent.SendData)), func(p *tea.Program) {
 		mu.Lock()
@@ -54,7 +55,31 @@ func editor(path string, hist *history.Store, send func(app.ApplyMsg)) *tools.Ed
 // agentTools are the config tools for ed's dashboard plus the connections'
 // read-only lookups.
 func agentTools(ed *tools.Editor, conns map[string]connect.Connection, sendData bool) []tools.Tool {
-	return append(tools.Config(ed), tools.Lookups(sorted(conns), connect.LookupOptions{SendData: sendData})...)
+	lookups := tools.ResolveParams(tools.Lookups(sorted(conns), connect.LookupOptions{SendData: sendData}), ed.Values)
+	return append(tools.Config(ed), lookups...)
+}
+
+// liveParams is the session's parameter selection, shared by the app
+// (which sets it) and the agent's tools (which only read it).
+type liveParams struct {
+	mu   sync.Mutex
+	vals map[string]string
+}
+
+func (l *liveParams) set(v map[string]string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.vals = v
+}
+
+func (l *liveParams) get() map[string]string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make(map[string]string, len(l.vals))
+	for k, v := range l.vals {
+		out[k] = v
+	}
+	return out
 }
 
 // serveMCP serves the config and discovery tools for one dashboard over

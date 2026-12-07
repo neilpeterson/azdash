@@ -331,11 +331,16 @@ func (f failing) MetricDefinitions(context.Context, string) ([]az.MetricDefiniti
 	return nil, f.err
 }
 
+func (f failing) Subscriptions(context.Context) ([]az.Named, error) { return nil, f.err }
+
+func (f failing) ResourceGroups(context.Context, string) ([]az.Named, error) { return nil, f.err }
+
 var (
 	_ connect.Connector  = (*Connector)(nil)
 	_ connect.Validator  = (*Connection)(nil)
 	_ connect.Discoverer = (*Connection)(nil)
 	_ connect.Keyer      = (*Connection)(nil)
+	_ connect.Chooser    = (*Connection)(nil)
 )
 
 // Connection runs metrics and logs queries.
@@ -591,4 +596,38 @@ func logsFrame(resp az.LogResponse, now time.Time) frame.Frame {
 		f.Fields = append(f.Fields, fl)
 	}
 	return f
+}
+
+// Choices lists a subscription or resource-group parameter's choices
+// (#39): ARM GET /subscriptions or GET /subscriptions/{id}/resourcegroups,
+// reads the guard allows.
+func (c *Connection) Choices(ctx context.Context, q connect.ChoiceQuery) ([]connect.Choice, error) {
+	if c.c.Discovery == nil {
+		return nil, errors.New("Azure isn't available")
+	}
+	var ns []az.Named
+	var err error
+	switch q.Type {
+	case "subscription":
+		ns, err = c.c.Discovery.Subscriptions(ctx)
+	case "resource-group":
+		if q.Subscription == "" {
+			return nil, errors.New("a resource-group parameter needs a subscription")
+		}
+		ns, err = c.c.Discovery.ResourceGroups(ctx, q.Subscription)
+	default:
+		return nil, fmt.Errorf("an azure connection doesn't list %s choices", q.Type)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]connect.Choice, 0, len(ns))
+	for _, n := range ns {
+		ch := connect.Choice{Value: n.ID}
+		if n.Name != n.ID {
+			ch.Label = n.Name
+		}
+		out = append(out, ch)
+	}
+	return out, nil
 }

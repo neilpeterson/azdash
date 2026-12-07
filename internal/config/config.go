@@ -19,10 +19,12 @@ import (
 
 // Dashboard is one dashboard file.
 type Dashboard struct {
-	Name        string                `yaml:"name" json:"name"`
-	Range       string                `yaml:"range,omitempty" json:"range,omitempty"`
-	Theme       string                `yaml:"theme,omitempty" json:"theme,omitempty"`
-	Style       string                `yaml:"style,omitempty" json:"style,omitempty"`
+	Name  string `yaml:"name" json:"name"`
+	Range string `yaml:"range,omitempty" json:"range,omitempty"`
+	Theme string `yaml:"theme,omitempty" json:"theme,omitempty"`
+	Style string `yaml:"style,omitempty" json:"style,omitempty"`
+	// Parameters are the dashboard's parameters, in order (#39).
+	Parameters  []Parameter           `yaml:"parameters,omitempty" json:"parameters,omitempty"`
 	Connections map[string]Connection `yaml:"connections,omitempty" json:"connections,omitempty"`
 	Panes       []Pane                `yaml:"panes" json:"panes"`
 }
@@ -345,6 +347,13 @@ func Marshal(d *Dashboard) ([]byte, error) {
 // Clone deep-copies a dashboard.
 func (d *Dashboard) Clone() *Dashboard {
 	c := *d
+	if d.Parameters != nil {
+		c.Parameters = make([]Parameter, len(d.Parameters))
+		for i, p := range d.Parameters {
+			p.Choices = append([]string(nil), p.Choices...)
+			c.Parameters[i] = p
+		}
+	}
 	if d.Connections != nil {
 		c.Connections = make(map[string]Connection, len(d.Connections))
 		for k, v := range d.Connections {
@@ -412,9 +421,26 @@ func where(i int, p Pane) string {
 }
 
 // Validate checks values the YAML decoder can't: required keys, allowed
-// values, and (through the catalog) pane types, options, connections and
-// query fields. Errors name the pane by position and title.
+// values, the parameters, and (through the catalog) pane types, options,
+// connections and query fields. Errors name the pane by position and
+// title. Panes and connections are checked with the parameters' defaults
+// substituted (an unknown ${name} is an error).
 func Validate(d *Dashboard) []error {
+	if errs := checkParameters(d.Parameters); len(errs) > 0 {
+		return errs
+	}
+	r, err := d.Resolve(nil)
+	if err != nil {
+		if j, ok := err.(interface{ Unwrap() []error }); ok {
+			return j.Unwrap()
+		}
+		return []error{err}
+	}
+	return validate(r)
+}
+
+// validate checks a dashboard whose parameters are substituted.
+func validate(d *Dashboard) []error {
 	var errs []error
 	add := func(f string, a ...any) { errs = append(errs, fmt.Errorf(f, a...)) }
 	if strings.TrimSpace(d.Name) == "" {
@@ -632,6 +658,9 @@ func firstPlaceholder(v any) string {
 // Placeholders lists the panes that still have <placeholders> (as in the
 // sample), so the UI can say what to fill in.
 func Placeholders(d *Dashboard) []string {
+	if r, err := d.Resolve(nil); err == nil {
+		d = r // a parameter's default may be a <placeholder>
+	}
 	var out []string
 	for _, p := range d.Panes {
 		if d.Placeholder(p) != "" {

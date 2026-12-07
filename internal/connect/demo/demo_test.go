@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
@@ -395,6 +396,28 @@ func TestLookups(t *testing.T) {
 	}
 	if _, err := ls[0].Run(context.Background(), nil); !errors.Is(err, ErrNotInDemo) || err.Error() != "not in demo" {
 		t.Errorf("%v", err)
+	}
+}
+
+// TestChoices (#39): demo mode lists subscription and resource-group
+// parameters' choices from built-in fakes.
+func TestChoices(t *testing.T) {
+	c := New(nil)
+	subs, err := c.Choices(context.Background(), connect.ChoiceQuery{Type: "subscription"})
+	if err != nil || len(subs) != len(Subscriptions) || subs[0].Label == "" {
+		t.Fatalf("%+v %v", subs, err)
+	}
+	gs, err := c.Choices(context.Background(), connect.ChoiceQuery{Type: "resource-group", Subscription: subs[0].Value})
+	if err != nil || len(gs) != len(ResourceGroups) || gs[0].Value != ResourceGroups[0] {
+		t.Fatalf("%+v %v", gs, err)
+	}
+	for _, ch := range append(subs, gs...) {
+		if err := config.CheckValue(ch.Value); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := c.Choices(context.Background(), connect.ChoiceQuery{Type: "text"}); err == nil {
+		t.Error("only discovered types")
 	}
 }
 

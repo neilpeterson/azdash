@@ -169,3 +169,26 @@ func (s Source) ID() string {
 func (s Source) Fetch(ctx context.Context, w data.Window) ([]frame.Frame, error) {
 	return s.Conn.Query(ctx, s.Q, w)
 }
+
+// ---------- parameter choices ----------
+
+// Choice is one value a dashboard parameter can take: the value
+// substituted into queries, and what to show for it.
+type Choice struct {
+	Value string `json:"value"`
+	Label string `json:"label,omitempty"` // "" = the value
+}
+
+// ChoiceQuery asks a connection for a discovered parameter's choices:
+// its type (subscription, resource-group) and, for resource-group, the
+// subscription to list.
+type ChoiceQuery struct {
+	Type         string
+	Subscription string
+}
+
+// Chooser is a connection that lists a parameter's choices (#39). Every
+// listing is a read.
+type Chooser interface {
+	Choices(ctx context.Context, q ChoiceQuery) ([]Choice, error)
+}

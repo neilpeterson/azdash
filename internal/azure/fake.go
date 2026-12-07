@@ -67,6 +67,27 @@ type FakeDiscovery struct {
 	Defs      map[string][]MetricDefinition
 	Err       error
 	Queries   []ResourceQuery
+	// Subs and Groups (by subscription) are what the parameter lists return.
+	Subs   []Named
+	Groups map[string][]Named
+}
+
+func (f *FakeDiscovery) Subscriptions(context.Context) ([]Named, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	return append([]Named(nil), f.Subs...), nil
+}
+
+func (f *FakeDiscovery) ResourceGroups(_ context.Context, sub string) ([]Named, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	return append([]Named(nil), f.Groups[sub]...), nil
 }
 
 func (f *FakeDiscovery) FindResources(_ context.Context, q ResourceQuery) ([]Resource, error) {

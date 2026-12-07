@@ -80,6 +80,7 @@ See [agent.md](agent.md).
 
 | Key | What it does |
 |---|---|
+| `p` | Dashboard parameters (when the file has them): pick a parameter, `enter` opens its choices, type to filter, `enter` applies, `esc` backs out. Choices last for this session; the file keeps its defaults |
 | `?` | The key list (scrolls with `↑` `↓` when it doesn't fit) |
 | `.` | Header key hints on / off |
 | `q`, `ctrl+c` | Quit (`esc` also quits from the plain dashboard) |

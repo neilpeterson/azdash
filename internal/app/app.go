@@ -42,6 +42,11 @@ type Options struct {
 	// connection, <placeholders> don't block fetching, data refreshes every
 	// DemoRefresh and the header shows a demo badge.
 	Demo connect.Connection
+	// Params are starting parameter values (-param), already checked.
+	Params map[string]string
+	// OnParams, when set, hears the session's parameter selection each
+	// time it changes (the agent's tools read it; they never set it).
+	OnParams func(map[string]string)
 }
 
 // DemoRefresh is how often demo mode refreshes, so it looks alive.
@@ -51,8 +56,15 @@ const DemoRefresh = 5 * time.Second
 type Model struct {
 	o    Options
 	w, h int
-	dash *config.Dashboard
-	ps   []*pane
+	dash *config.Dashboard // as in the file: ${name} and defaults
+	// res is dash with the parameters' current values substituted: what
+	// the panes run (see params.go).
+	res     *config.Dashboard
+	pick    map[string]string // parameter selections (session only)
+	params  []config.Resolved
+	choices map[string]choiceList
+	pp      paramState
+	ps      []*pane
 	// conns are the connections opened for the file, by name and settings.
 	conns map[string]connect.Connection
 
@@ -143,12 +155,17 @@ func New(o Options) *Model {
 	}
 	m := &Model{o: o, loading: map[string]bool{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}, conns: map[string]connect.Connection{}}
 	m.dash = o.Dashboard
+	m.pick = map[string]string{}
+	for k, v := range o.Params {
+		m.pick[k] = v
+	}
+	m.resolve(m.dash)
 	r := o.Range
 	if r == "" {
 		r = m.dash.Range
 	}
 	m.rangeIdx = data.PresetIndex(r)
-	m.ps = m.build(m.dash, nil)
+	m.ps = m.build(m.res, nil)
 	return m
 }
 
@@ -209,7 +226,7 @@ func (m *Model) every() tea.Cmd {
 
 // Init starts the refresh timer and the first load.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.every(), m.load()}
+	cmds := []tea.Cmd{m.every(), m.load(), m.listChoices()}
 	if m.o.Chat != nil {
 		cmds = append(cmds, m.o.Chat.Init())
 	}
@@ -512,7 +529,8 @@ func (m *Model) apply(d *config.Dashboard) tea.Cmd {
 	old := m.ps
 	rangeChanged := d.Range != m.dash.Range && d.Range != ""
 	m.dash = d
-	m.ps = m.build(d, old)
+	m.resolve(d)
+	m.ps = m.build(m.res, old)
 	now := m.o.Now()
 	for i, p := range m.ps {
 		reused := false
@@ -534,5 +552,5 @@ func (m *Model) apply(d *config.Dashboard) tea.Cmd {
 	if rangeChanged {
 		return tea.Batch(m.selectRange(data.PresetIndex(d.Range)), m.ensureTick())
 	}
-	return tea.Batch(m.load(), m.ensureTick())
+	return tea.Batch(m.load(), m.listChoices(), m.ensureTick())
 }

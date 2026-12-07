@@ -29,7 +29,7 @@ func TestServe(t *testing.T) {
 	}
 	defer cs.Close()
 	lt, err := cs.ListTools(ctx, nil)
-	if err != nil || len(lt.Tools) != 11 {
+	if err != nil || len(lt.Tools) != 14 {
 		t.Fatalf("tools: %v %v", lt, err)
 	}
 	r, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "set_range", Arguments: map[string]any{"range": "7d"}})
