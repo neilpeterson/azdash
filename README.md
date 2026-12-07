@@ -109,6 +109,31 @@ panes:
         | sort by p95_ms desc
 ```
 
+### `stat`
+
+One big value per series, with a sparkline of the window under it and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`). A split, several queries or several number fields draw a row of tiles, largest first; tiles that don't fit are counted as `+N more`. With field `thresholds`, a value at warning or critical turns that color, and a change in the bad direction is in the warning color. A short pane (`height: 7`) shows the value on one bold line.
+
+- **Data**: a time series (a `metrics` query, or a logs query that bins by time) or a one-row logs query (`summarize` with no `by`).
+- **Options**: `reduce` (`auto`, the default: totals for `sum` and `count`, the last bucket otherwise; or `last`, `total`, `avg`, `min`, `max`), `sparkline` (`true` by default), `delta` (`previous`, the default, or `none`) and `field` (show only that field or split value). `fields:` sets the unit, decimals and thresholds.
+
+```yaml
+name: stat-example
+panes:
+  - title: p95 latency
+    type: stat
+    height: 9
+    fields:
+      defaults:
+        unit: ms
+        thresholds: { warn: 250, critical: 500 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize p95_ms = percentile(DurationMs, 95)
+```
+
 ## Commands
 
 | Command | What it does |

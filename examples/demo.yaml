@@ -115,21 +115,20 @@ panes:
       metric: RequestCount
       aggregation: sum
 
-  - title: failed requests
+  - title: p95 latency
     type: stat
     height: 9
     theme: lagoon
     fields:
       defaults:
-        unit: percent
-        decimals: 2
-        thresholds: { warn: 1, critical: 5 }
+        unit: ms
+        thresholds: { warn: 250, critical: 500 }
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
         AppRequests
-        | summarize failed_pct = 100.0 * countif(Success == false) / count()
+        | summarize p95_ms = percentile(DurationMs, 95)
 
   - title: regions
     type: stat
