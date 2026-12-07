@@ -663,11 +663,11 @@ func summarize(q query, p plan, w data.Window) frame.Frame {
 		var typ frame.FieldType
 		var vals []any
 		var shares []float64
-		if b.step > 0 { // a number bin: buckets with a falling share
+		if b.step > 0 { // a number bin: a peak near the low end and a long tail, like latency
 			typ = frame.Number
-			for k := range 8 {
+			for k := range 12 {
 				vals = append(vals, float64(k)*b.step)
-				shares = append(shares, math.Pow(0.6, float64(k)))
+				shares = append(shares, math.Exp(-math.Pow(float64(k)-2.5, 2)/5)+0.04*math.Pow(0.8, float64(k)))
 			}
 		} else {
 			typ, vals, shares = categories(b.name)

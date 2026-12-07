@@ -174,6 +174,49 @@ panes:
         | summarize requests = count() by ApiId
 ```
 
+### `pie`
+
+Shares of a whole, as a donut with the total in its center (or a full pie), with a legend of values and percents beside it. Hover a slice or a legend row for its exact value and share.
+
+- **Data**: the same as `bar`: a table whose first text column labels the slices and first number column sizes them (a `logs` query with `summarize count() by StatusCodeCategory`), or time series, one slice per split value. Negative values can't be shown.
+- **Options**: `shape` (`donut`, the default; `pie`) and `limit` (default 5, 2–8; the rest are added into an `other` slice). Status classes (`2xx`, `5xx`) take their status colors.
+
+```yaml
+name: pie-example
+panes:
+  - title: requests by status
+    type: pie
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
+```
+
+### `heatmap`
+
+A distribution over time, such as request latency: time runs across, buckets go up the side, and each cell's color says how many fell in that bucket then, from the background (none) through the theme's bottom color to its top color at the busiest cell. Hover a cell for its time, bucket range and count; the crosshair and drag-to-zoom work as on a line chart.
+
+- **Data**: a `logs` query that counts by time and a bucket, `summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)` (a number bucket or a text one), or a `metrics` query with a `split` (one row per value). Numeric buckets go up from the bottom; text buckets are ordered by total, largest at the bottom. Gaps in time are 0.
+- **Options**: `color` (`log`, the default, or `linear`) and `buckets` (default 24, the most rows; neighboring buckets merge above it, and in a short pane). `fields:` sets the bucket field's unit for the labels; the count field's `min`/`max` pin the color range.
+
+```yaml
+name: heatmap-example
+panes:
+  - title: latency distribution
+    type: heatmap
+    fields:
+      overrides:
+        - { match: bucket, unit: ms }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
+```
+
 ### `text`
 
 Markdown notes with no query: section headers, runbook and on-call notes, links. The pane fits its content (at most half the screen) and scrolls when selected if it overflows.

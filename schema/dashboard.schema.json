@@ -162,6 +162,75 @@
             "if": {
               "properties": {
                 "type": {
+                  "const": "pie"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "description": "most slices shown (default 5); the rest are summed into an other slice",
+                      "maximum": 8,
+                      "minimum": 2,
+                      "type": "integer"
+                    },
+                    "shape": {
+                      "description": "donut (default, the total in the center) or pie",
+                      "enum": [
+                        "donut",
+                        "pie"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "heatmap"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "buckets": {
+                      "description": "most bucket rows (default 24); neighboring buckets merge above it",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "color": {
+                      "description": "color scale: log (default) or linear",
+                      "enum": [
+                        "log",
+                        "linear"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
                   "const": "text"
                 }
               }
@@ -582,6 +651,8 @@
               "table",
               "stat",
               "bar",
+              "pie",
+              "heatmap",
               "text"
             ]
           },
