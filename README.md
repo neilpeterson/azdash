@@ -69,7 +69,7 @@ A pane's `type:` picks its widget. Each one below says what it shows, the data i
 
 Time series on one smooth chart: one line per series, with a legend of totals (or last values), the peak, a last-value tag and a crosshair on hover. Drag across it to zoom every pane.
 
-- **Data**: time series, such as a `metrics` query. A `split` draws one line per value; HTTP status classes (2xx, 4xx, 5xx) get the theme's status colors. Several `queries:` share the chart.
+- **Data**: time series: a `metrics` query, or a `logs` query that bins time by `_grain` (`summarize count() by bin(TimeGenerated, _grain), ResultCode`; see [Line charts from KQL](docs/dashboards.md#line-charts-from-kql)). A `split` (or a KQL text column) draws one line per value; HTTP status classes (2xx, 4xx, 5xx) get the theme's status colors. Several `queries:` share the chart.
 - **Options**: none yet. `style:` picks how it's drawn (see Chart styles) and `fields:` sets units.
 
 ```yaml
@@ -154,6 +154,28 @@ panes:
       kql: |
         ApiManagementGatewayLogs
         | summarize requests = count() by ApiId
+```
+
+### `text`
+
+Markdown notes with no query: section headers, runbook and on-call notes, links. The pane fits its content (at most half the screen) and scrolls when selected if it overflows.
+
+- **Data**: none. A `text` pane has no `query:`; it never fetches or waits.
+- **Options**: `content` (required), Markdown: `#`, `##`, `###` headings, paragraphs, `**bold**`, `*italic*`, `` `code` ``, `-`/`*`/`1.` lists (one level of nesting), `>` quotes, `---` rules and links. Only `https:` links are clickable (cmd/ctrl-click in your terminal), and each shows its host, as in `edge runbook (wiki.example)`; other links stay as written. Anything else shows as written. `height:` may go down to 3.
+
+```yaml
+name: text-example
+panes:
+  - title: runbook
+    type: text
+    width: full
+    options:
+      content: |
+        ## When 5xx climbs
+        1. Check **requests by status** for the failing API.
+        2. Page the API team after 15 minutes.
+
+        Runbook: [edge runbook](https://wiki.example/runbooks/edge)
 ```
 
 ## Commands

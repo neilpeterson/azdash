@@ -136,6 +136,9 @@ func TestKindSizes(t *testing.T) {
 			t.Errorf("%s: catalog MinHeight %d", typ, got)
 		}
 	}
+	if k, _ := catalog.Kind("text"); k.MinHeight != 3 || k.MinWidth != 20 || k.Data || k.Fit == nil {
+		t.Errorf("text: %+v", k)
+	}
 	if (catalog.Catalog{}).MinHeight("nope") != 0 {
 		t.Error("unknown types have no minimum")
 	}
@@ -170,5 +173,26 @@ func TestFieldSchema(t *testing.T) {
 	th := def["properties"].(map[string]any)["thresholds"]
 	if got, want := props(th), yamlKeys(reflect.TypeOf(config.Thresholds{})); !reflect.DeepEqual(got, want) {
 		t.Errorf("thresholds: schema %v, Go %v", got, want)
+	}
+}
+
+// TestTextPaneChecks: a text pane needs content, takes no query and no
+// unknown options.
+func TestTextPaneChecks(t *testing.T) {
+	c := catalog.Catalog{}
+	q := &config.Query{Kind: "logs"}
+	for _, tc := range []struct {
+		p    config.Pane
+		want string
+	}{
+		{config.Pane{Type: "text", Options: map[string]any{"content": "hi"}}, ""},
+		{config.Pane{Type: "text"}, "options: content is required"},
+		{config.Pane{Type: "text", Options: map[string]any{"content": "hi", "color": "red"}}, "unknown field"},
+		{config.Pane{Type: "text", Options: map[string]any{"content": "hi"}, Query: q}, "a text pane has no query"},
+	} {
+		err := c.CheckPane(tc.p)
+		if (tc.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%+v: %v, want %q", tc.p, err, tc.want)
+		}
 	}
 }

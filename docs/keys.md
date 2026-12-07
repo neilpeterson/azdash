@@ -39,6 +39,14 @@ Every key, grouped as azdash's `?` panel groups them. Press `?` in azdash for th
 | `O` | Reverse the sort |
 | click a header | Sort by that column; click again to reverse |
 
+## Text (while a text pane is selected)
+
+| Key | What it does |
+|---|---|
+| `↑` `↓`, `j` `k`, wheel | Scroll notes that don't fit (the wheel passes to the page at either end) |
+| `pgup` `pgdn`, `space`, `g` `G` | Page, top and bottom |
+| cmd-click or ctrl-click a link | Your terminal opens it; azdash never opens URLs. azdash captures the mouse, so some terminals need shift-click too. Only `https:` links are links, and each shows its host. |
+
 ## Inspect
 
 | Key | What it does |

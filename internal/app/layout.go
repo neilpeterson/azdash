@@ -50,14 +50,15 @@ func sizeOf(p config.Pane, kind func(string) (widgets.Kind, bool)) paneSize {
 // screen, and in a taller row it is drawn at that height, centered.
 func (s paneSize) compact() bool { return s.minH < config.MinHeight }
 
-// natural is the height a compact widget draws at, w columns wide: its
-// pane's height:, else what its content needs (Fit), else its MinHeight.
-func (s paneSize) natural(p config.Pane, w int) int {
+// natural is the height a compact widget draws at, w columns wide in a
+// pane area vh rows high: its pane's height:, else what its content needs
+// (Fit, at most half the pane area), else its MinHeight.
+func (s paneSize) natural(p config.Pane, w, vh int) int {
 	if p.Height > 0 {
 		return p.Height
 	}
 	if s.fit != nil {
-		return max(s.minH, s.fit(p, w))
+		return max(s.minH, min(s.fit(p, w), vh/2))
 	}
 	return s.minH
 }
@@ -119,7 +120,7 @@ func layoutPanes(panes []config.Pane, kind func(string) (widgets.Kind, bool), dw
 		}
 		if r.h == 0 && allCompact {
 			for _, i := range r.idx {
-				r.h = max(r.h, sizes[i].natural(panes[i], rects[i].W))
+				r.h = max(r.h, sizes[i].natural(panes[i], rects[i].W, vh))
 			}
 		}
 	}
@@ -161,7 +162,7 @@ func layoutPanes(panes []config.Pane, kind func(string) (widgets.Kind, bool), dw
 			rc := &rects[i]
 			rc.Y, rc.H = y, h
 			if s := sizes[i]; s.compact() {
-				if nat := s.natural(panes[i], rc.W); nat < h {
+				if nat := s.natural(panes[i], rc.W, vh); nat < h {
 					rc.Y, rc.H = y+(h-nat)/2, nat
 				}
 			}

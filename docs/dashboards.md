@@ -77,13 +77,13 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
-| `type` | The widget: `line`, `table`, `stat` or `bar`. Required. |
-| `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. |
+| `type` | The widget: `line`, `table`, `stat`, `bar` or `text`. Required. |
+| `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
 | `fields` | Field settings (see [Field settings](#field-settings)). |
-| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s and [Bar panes](#bar-panes) for `bar`'s. Unknown options are errors. |
+| `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`; the error names both). Leave it out and rows share the screen, scrolling when they'd be shorter than the widget's minimum. |
+| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -109,7 +109,7 @@ A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by
 |---|---|
 | `resource` | A resource ID: the query reads that resource's logs (the workspace its diagnostic settings send to; you don't name the workspace). An Application Insights component's ID reads its telemetry. |
 | `workspace` | Instead of `resource`: a Log Analytics workspace, by its resource ID or its Workspace ID (a GUID). The query reads the whole workspace: every table, from every resource that sends to it. |
-| `kql` | The query. The dashboard's range is applied for you, so it needs no time filter. `\| take 200` is appended. |
+| `kql` | The query. The dashboard's range is applied for you, so it needs no time filter. `let _grain = <grain>;` is put in front (see [Line charts from KQL](#line-charts-from-kql)) and `\| take 200` is appended (`\| take 10000` when the query uses `_grain`). |
 
 Give `resource` or `workspace`, not both. A query with neither uses its connection's `workspace` (see [Connections](#connections)); with none at all it's an error: `a logs query needs resource or workspace (or a connection with workspace)`. A workspace ID is an address, not a credential: azdash still reads with your `az login`, and Log Analytics checks your access.
 
@@ -215,7 +215,75 @@ panes:
 
 On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
 
-Heights: a row containing panes with `height:` takes the largest of them. Other rows share the screen. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
+Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
+### Line charts from KQL
+
+A `line` pane can chart a `logs` query that bins time by `_grain`:
+
+```yaml
+name: kql line
+panes:
+  - title: requests by result
+    type: line
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize count(), avg(DurationMs) by bin(TimeGenerated, _grain), ResultCode
+```
+
+- **`_grain`.** Before running any logs query, azdash puts `let _grain = <grain>;` in front of it: the range's grain, the same as for metrics (1m for 15m and 1h, 5m for 4h, 15m for 1d, 1h for 7d, 6h for 30d), or a zoom's finer grain, so a zoom refetches at the right detail. To paste the query into the portal, add `let _grain = 5m;` yourself. Your own `let _grain` comes after azdash's, so it wins.
+- **Only `_grain` makes a time series.** A query that bins by a literal (`bin(TimeGenerated, 5m)`) shows `this line pane can't show this data: it isn't a time series: bin the time column by _grain`. `make-series` output (a `dynamic` column) shows `use summarize … by bin(TimeGenerated, _grain)`.
+- **Columns.** The first datetime column is time. Every number column is a series; every text column splits it (several are joined, `eastus, 200`). Bool columns are ignored. With more than one number column and a split, series are named `<column> · <value>`.
+- **Aggregation from the name.** `count_` is a count, `sum_*` a sum, `avg_*`, `min_*` and `max_*` what they say, `percentile*` an average. Counts and sums show their total in the legend and fill missing buckets with 0; the others show their last value and carry it forward over missing buckets, so an average doesn't dive to 0. Any other name (`requests = count()`) shows its last value and its axis isn't forced to start at 0, so name aggregates the KQL way when you want totals. Units come from [field settings](#field-settings).
+- **Rows.** Rows with the same time and split are summed, and buckets after the last row are trimmed. Up to 10,000 rows are read; when the cap is hit the caption ends `(truncated)`. No rows shows `no data for this range`.
+
+A `table` pane over the same query shows the raw rows.
+
+## Text panes
+
+A `text` pane shows Markdown notes: a section header, runbook steps, on-call notes, links. It has no query, so it never fetches or shows a loading message. With no `height:`, a row of text panes is as tall as its content needs (at most half the pane area); when the content doesn't fit, select the pane and scroll it with `↑` `↓`, `pgup` `pgdn`, `g` `G` or the wheel (the bottom border shows `↓ N more`).
+
+| Option | Meaning |
+|---|---|
+| `content` | Required. The Markdown to show (see below). |
+
+| Markdown | Shows as |
+|---|---|
+| `#`, `##`, `###` | Headings: the theme's top color, the title color, dim; all bold |
+| plain lines | Paragraphs, word-wrapped; lines next to each other join |
+| `**bold**`, `*italic*` | Bright and bold; bright |
+| `` `code` `` | On a darker background |
+| `-`, `*`, `1.` | Lists with `•` (numbered ones keep their numbers); indent two spaces for one level of nesting |
+| `>` | A quote, with a bar in the theme's color |
+| `---` | A hairline across the pane |
+| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). azdash never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
+
+Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `C` and disco recolor them.
+
+```yaml
+name: notes
+panes:
+  - title: on call
+    type: text
+    width: full
+    options:
+      content: "# Edge · production"
+  - title: runbook
+    type: text
+    width: full
+    options:
+      content: |
+        ## When 5xx climbs
+        1. Check **requests by status** and the `apim requests` table.
+        2. Compare *edge traffic*.
+           - Purge the cache only if the hit ratio is falling.
+        > Page the API team after 15 minutes of 5xx above 1%.
+
+        ---
+        Runbook: [edge runbook](https://wiki.example/runbooks/edge)
+```
 
 ## Several queries
 

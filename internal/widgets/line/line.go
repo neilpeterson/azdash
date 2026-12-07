@@ -30,7 +30,7 @@ type Options struct{}
 // Kind declares the line widget.
 var Kind = widgets.Kind{
 	Type:      "line",
-	Summary:   "line: time series from metrics queries, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
+	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	Accepts:   Accepts,
@@ -40,9 +40,16 @@ var Kind = widgets.Kind{
 	Data:      true,
 }
 
-// Accepts takes time series: every frame needs a time field and a grain.
+// Accepts takes time series: every frame needs a time field and a grain. A
+// long frame (KQL rows) must also fit the pivot (frame.ShapeOf).
 func Accepts(fs []frame.Frame) error {
 	for _, f := range fs {
+		if frame.Long(f) {
+			if _, err := frame.ShapeOf(f); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, ok := f.Field(frame.Time); !ok || f.Meta.Grain <= 0 {
 			return errors.New("it isn't a time series")
 		}
@@ -54,8 +61,9 @@ func Accepts(fs []frame.Frame) error {
 type Pane struct {
 	spec    config.Pane
 	results widgets.Results
-	conv    map[string]converted // frames read as series, per window
-	arrived map[string]time.Time // first data per window, for the draw-in
+	conv    map[string]converted   // frames read as series, per window
+	windows map[string]data.Window // each window's span, for the pivot's grid
+	arrived map[string]time.Time   // first data per window, for the draw-in
 
 	graph render.Rect
 	tm    chart.Time
@@ -73,6 +81,7 @@ func New(spec config.Pane) *Pane {
 		spec:    spec,
 		results: widgets.Results{},
 		conv:    map[string]converted{},
+		windows: map[string]data.Window{},
 		arrived: map[string]time.Time{},
 	}
 }
@@ -93,6 +102,7 @@ func (p *Pane) SetData(w data.Window, fs []frame.Frame, err error) {
 	if _, ok := p.arrived[w.Key]; !ok && fs != nil {
 		p.arrived[w.Key] = time.Now()
 	}
+	p.windows[w.Key] = w
 	p.results.Set(w.Key, fs, err)
 }
 
@@ -105,14 +115,21 @@ func (p *Pane) read(k string, fs []frame.Frame) Series {
 	if c, ok := p.conv[k]; ok && c.from == from {
 		return c.s
 	}
-	var s Series
-	if len(fs) == 1 {
-		s = toSeries(fs[0], p.spec.Fields)
-	} else {
-		ss := make([]Series, len(fs))
-		for i, f := range fs {
-			ss[i] = toSeries(f, p.spec.Fields)
+	ss := make([]Series, len(fs))
+	for i, f := range fs {
+		if frame.Long(f) { // KQL rows: pivot onto the window's grid
+			pf, err := frame.Pivot(f, p.windows[k].Start)
+			if err != nil {
+				pf = frame.Frame{Meta: f.Meta}
+			}
+			f = pf
 		}
+		ss[i] = toSeries(f, p.spec.Fields)
+	}
+	var s Series
+	if len(ss) == 1 {
+		s = ss[0]
+	} else {
 		s = combine(ss)
 	}
 	p.conv[k] = converted{from, s}
@@ -241,7 +258,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if style == "pixels" && !pixels {
 		title = "pixels (no kitty graphics → blocks)"
 	}
-	in := c.Box(r, ctx.Hotkey, widgets.Title(title, p.spec.Title, ctx.Name()), ctx.Caption())
+	in := c.Box(r, ctx.Hotkey, widgets.Title(title, p.spec.Title, ctx.Name()), p.caption(ctx))
 	widgets.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 
@@ -343,10 +360,30 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 }
 
+// caption is the queries' captions, ending "(truncated)" when a query hit
+// its row cap (the series may be missing rows).
+func (p *Pane) caption(ctx widgets.DrawContext) string {
+	s := ctx.Caption()
+	key := ctx.Window.Key
+	if e, ok := p.results[key]; !ok || e.Frames == nil {
+		if ctx.Parent == nil {
+			return s
+		}
+		key = ctx.Parent.Key
+	}
+	for _, f := range p.results[key].Frames {
+		if f.Meta.Capped > 0 {
+			return s + " (truncated)"
+		}
+	}
+	return s
+}
+
 // scale picks the y-axis: 0-based for counts, sums and bytes; fitted to the
-// data for avg/min/max of time and percent metrics.
+// data for avg/min/max of time and percent metrics, and for "last" (a KQL
+// column whose aggregation its name doesn't say).
 func scale(agg, unit string, mn, mx float64) chart.Scale {
-	fit := (agg == "avg" || agg == "min" || agg == "max") &&
+	fit := agg == "last" || (agg == "avg" || agg == "min" || agg == "max") &&
 		(unit == render.UnitMs || unit == render.UnitSeconds || unit == render.UnitPercent)
 	if fit {
 		lo, step := render.NiceRange(mn, mx, unit == render.UnitPercent)

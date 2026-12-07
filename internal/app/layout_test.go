@@ -336,3 +336,25 @@ func TestLayoutFractionalGolden(t *testing.T) {
 	}
 	golden(t, "layout_fractional.txt", b.String())
 }
+
+// TestLayoutStandIns: the stand-in kinds the layout tests use have the real
+// widgets' sizes, and text fits its content.
+func TestLayoutStandIns(t *testing.T) {
+	for _, typ := range []string{"stat", "bar", "text"} {
+		real, ok := catalog.Kind(typ)
+		fake, _ := testKinds(typ)
+		if !ok || real.MinWidth != fake.MinWidth || real.MinHeight != fake.MinHeight || (real.Fit != nil) != (fake.Fit != nil) {
+			t.Errorf("%s: real %d×%d, stand-in %d×%d", typ, real.MinWidth, real.MinHeight, fake.MinWidth, fake.MinHeight)
+		}
+	}
+	// a real text pane beside a stat: the row takes the taller natural
+	// height, at most half the pane area, and the shorter one is centered
+	ps := []config.Pane{
+		{Title: "a", Type: "text", Width: "1/2", Options: map[string]any{"content": strings.Repeat("- step\n", 30)}},
+		{Title: "b", Type: "stat", Width: "1/2"},
+	}
+	rs, _ := layoutPanes(ps, catalog.Kind, 160, 40)
+	if rs[0].H != 20 || rs[1].H != 7 || rs[1].Y != (20-7)/2 {
+		t.Errorf("text beside stat: %+v", rs)
+	}
+}
