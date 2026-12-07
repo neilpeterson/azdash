@@ -578,3 +578,83 @@ func TestDiscoBallPinned(t *testing.T) {
 		t.Errorf("with a table first, the ball should hang in pane 1, got %d", i)
 	}
 }
+
+// TestHelpScrollsAtMinimum: at the minimum size every key in the ? panel is
+// reachable by scrolling, markers say what's hidden, and nothing draws over
+// the footer.
+func TestHelpScrollsAtMinimum(t *testing.T) {
+	m := newModel(t, MinW, MinH, 10)
+	key(m, "?")
+	m.help.t = 1
+	panel := func() []string {
+		var out []string
+		for _, l := range strings.Split(plain(m), "\n") {
+			r := []rune(l)
+			if len(r) >= 44 {
+				out = append(out, strings.TrimSpace(string(r[len(r)-43:len(r)-1])))
+			}
+		}
+		return out
+	}
+	seen := map[string]bool{}
+	for step := 0; step < 200; step++ {
+		p := panel()
+		foot := p[len(p)-2]
+		if !strings.HasSuffix(foot, "? or esc to close") || !strings.HasPrefix(foot, "↑↓ scroll") {
+			t.Fatalf("step %d: footer overdrawn: %q", step, foot)
+		}
+		if step == 0 && !strings.Contains(strings.Join(p, "\n"), "↓") {
+			t.Error("a ↓ more marker at the top of a long list")
+		}
+		for _, l := range p {
+			seen[l] = true
+		}
+		if m.help.scroll == m.help.max {
+			break
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	p := panel()
+	ti := 0
+	for i, l := range p {
+		if strings.Contains(l, "? commands") {
+			ti = i
+		}
+	}
+	if m.help.max == 0 || !strings.Contains(p[ti+1], "↑") { // the row under the panel title
+		t.Errorf("scrolled to the end with an ↑ marker (max %d)", m.help.max)
+	}
+	all := strings.Join(mapKeys(seen), "\n")
+	for _, s := range helpSections {
+		for _, k := range s.keys {
+			if !strings.Contains(all, k[1]) {
+				t.Errorf("%s %q never shown", s.title, k[1])
+			}
+		}
+	}
+	for _, s := range helpSections {
+		for _, k := range s.keys {
+			if n := render.Width(k[1]); n > 44-21 {
+				t.Errorf("%q is %d wide; the panel fits %d", k[1], n, 44-21)
+			}
+		}
+	}
+	before := m.scroll
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	if m.help.scroll != m.help.max-1 || m.scroll != before {
+		t.Error("↑ scrolls the panel, not the page")
+	}
+	key(m, "?")
+	key(m, "?")
+	if m.help.scroll != 0 {
+		t.Error("reopening starts at the top")
+	}
+}
+
+func mapKeys(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

@@ -71,6 +71,28 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.hist.open {
 		return m, m.histKey(k)
 	}
+	if m.help.open { // the panel's own scroll keys, before the page and panes
+		switch k {
+		case "up", "k":
+			m.scrollHelp(-1)
+			return m, nil
+		case "down", "j":
+			m.scrollHelp(1)
+			return m, nil
+		case "pgup":
+			m.scrollHelp(-(m.help.rect.H - 5))
+			return m, nil
+		case "pgdown", " ":
+			m.scrollHelp(m.help.rect.H - 5)
+			return m, nil
+		case "g", "home":
+			m.help.scroll = 0
+			return m, nil
+		case "G", "end":
+			m.help.scroll = m.help.max
+			return m, nil
+		}
+	}
 	if p := m.selectedPane(); p != nil && k != "esc" && p.Key(k) {
 		if !m.sel.full {
 			m.ensureVisible(m.sel.pos)
@@ -82,6 +104,7 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "?":
 		m.help.open = !m.help.open
+		m.help.scroll = 0
 		return m, m.ensureTick()
 	case "up", "k":
 		m.scrollBy(-2)
@@ -249,6 +272,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		d := 3
 		if msg.Button == tea.MouseButtonWheelUp {
 			d = -3
+		}
+		if m.help.open && m.help.rect.Contains(msg.X, msg.Y) {
+			m.scrollHelp(d)
+			return nil
 		}
 		// over a pane that scrolls itself (the table): its rows, then the page
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 && m.ps[pi].Mouse(m.toPane(msg)) {
