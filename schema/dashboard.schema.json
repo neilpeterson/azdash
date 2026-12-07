@@ -162,6 +162,41 @@
             "if": {
               "properties": {
                 "type": {
+                  "const": "pie"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "description": "most slices shown (default 5); the rest are summed into an other slice",
+                      "maximum": 8,
+                      "minimum": 2,
+                      "type": "integer"
+                    },
+                    "shape": {
+                      "description": "donut (default, the total in the center) or pie",
+                      "enum": [
+                        "donut",
+                        "pie"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
                   "const": "heatmap"
                 }
               }
@@ -616,6 +651,7 @@
               "table",
               "stat",
               "bar",
+              "pie",
               "heatmap",
               "text"
             ]

@@ -210,6 +210,30 @@ panes:
         AppRequests
         | summarize p95_ms = percentile(DurationMs, 95) by OperationName
 
+  # ---------- pie ----------
+  # Share by status class as a donut, beside a full pie.
+  - title: status mix
+    type: pie
+    width: 1/2
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
+
+  - title: cosmos share by region
+    type: pie
+    width: 1/2
+    theme: lagoon
+    options: { shape: pie }
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
+      metric: TotalRequests
+      aggregation: count
+      split: Region
+
   # ---------- heatmap ----------
   - title: latency distribution
     type: heatmap
