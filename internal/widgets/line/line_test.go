@@ -8,15 +8,14 @@ import (
 	"time"
 
 	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/chart"
 	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
-
-const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
 
 // now is a fixed clock, and TestMain fixes the time zone, so the axis labels
 // are the same on every run (the 4h window ends at 3 PM UTC: 12 PM to 2 PM).
@@ -28,11 +27,11 @@ func TestMain(m *testing.M) {
 }
 
 func fake(split bool, agg string) (*Pane, data.Window) {
-	m := &config.MetricSpec{Resource: res, Name: "Requests", Aggregation: agg}
+	splitBy := ""
 	if split {
-		m.Split = "GatewayResponseCodeCategory"
+		splitBy = "GatewayResponseCodeCategory"
 	}
-	p := New(config.Pane{Title: "apim", Type: "line", Metric: m}, nil)
+	p := New(config.Pane{Title: "apim", Type: "line"})
 	w := data.PresetWindow("4h", now)
 	v, e := make([]float64, 48), make([]float64, 48)
 	for i := range v {
@@ -43,7 +42,13 @@ func fake(split bool, agg string) (*Pane, data.Window) {
 	if split {
 		dims = map[string][]float64{"2xx": v, "4xx": e}
 	}
-	p.SetResult(w, frames(w, dims, m.Split), nil)
+	fs := frames(w, dims, splitBy)
+	for i := range fs[0].Fields {
+		if agg != "" {
+			fs[0].Fields[i].Config.Aggregation = agg
+		}
+	}
+	p.SetData(w, fs, nil)
 	return p, w
 }
 
@@ -65,7 +70,7 @@ func frames(w data.Window, dims map[string][]float64, split string) []frame.Fram
 		for i, x := range v {
 			vals[i] = x
 		}
-		fl := frame.Field{Name: "Requests", Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: "Count"}}
+		fl := frame.Field{Name: "Requests", Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: "Count", Aggregation: "sum"}}
 		if split != "" {
 			fl.Labels = map[string]string{split: k}
 		}
@@ -74,13 +79,16 @@ func frames(w data.Window, dims map[string][]float64, split string) []frame.Fram
 	return []frame.Frame{f}
 }
 
-func draw(p *Pane, ctx panes.DrawContext) string {
+func draw(p *Pane, ctx widgets.DrawContext) string {
 	c := render.NewCanvas(90, 20)
 	if ctx.Theme.Name == "" {
 		ctx.Theme = theme.Default
 	}
 	if ctx.Now.IsZero() {
 		ctx.Now = now.Add(time.Hour)
+	}
+	if ctx.Desc == nil {
+		ctx.Desc = []connect.Description{{Name: "apim", Caption: "Requests (sum) by GatewayResponseCodeCategory", From: "Azure Monitor"}}
 	}
 	p.Draw(c, render.Rect{W: 90, H: 20}, ctx)
 	return c.Plain()
@@ -89,7 +97,7 @@ func draw(p *Pane, ctx panes.DrawContext) string {
 func TestStyles(t *testing.T) {
 	for _, st := range chart.Names {
 		p, w := fake(true, "")
-		out := draw(p, panes.DrawContext{Window: w, Style: st, Hover: -1, Hotkey: 1})
+		out := draw(p, widgets.DrawContext{Window: w, Style: st, Hover: -1, Hotkey: 1})
 		want := st
 		if st == "pixels" {
 			want = "pixels (no kitty graphics → blocks)"
@@ -104,7 +112,7 @@ func TestStyles(t *testing.T) {
 
 func TestHoverAndZoomPreview(t *testing.T) {
 	p, w := fake(false, "")
-	out := draw(p, panes.DrawContext{Window: w, Style: "braille", Hover: 0.5, Inspect: true})
+	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: 0.5, Inspect: true})
 	if !strings.Contains(out, "per 5m") {
 		t.Errorf("tooltip missing\n%s", out)
 	}
@@ -113,25 +121,32 @@ func TestHoverAndZoomPreview(t *testing.T) {
 	}
 	tm, ok := p.TimeAt(0.5)
 	z := data.ZoomWindow(tm, tm.Add(time.Hour))
-	out = draw(p, panes.DrawContext{Window: z, Parent: &w, Style: "blocks", Hover: -1})
+	out = draw(p, widgets.DrawContext{Window: z, Parent: &w, Style: "blocks", Hover: -1})
 	if !ok || strings.Contains(out, "loading") || !strings.Contains(out, "Requests") {
 		t.Errorf("zoom preview should slice the parent's data\n%s", out)
 	}
 }
 
 func TestStates(t *testing.T) {
-	p := New(config.Pane{Title: "fd", Type: "line", Metric: &config.MetricSpec{Resource: res, Name: "RequestCount"}}, nil)
+	p := New(config.Pane{Title: "fd", Type: "line"})
 	w := data.PresetWindow("1h", now)
-	if out := draw(p, panes.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
+	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
 		t.Error(out)
 	}
-	p.SetResult(w, nil, errString("no read access to apim"))
-	if out := draw(p, panes.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "error: no read access to apim") {
+	p.SetData(w, nil, errString("no read access to apim"))
+	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "error: no read access to apim") {
+		t.Error(out)
+	}
+	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1, Placeholder: "<subscription-id>"}); !strings.Contains(out, "fill in this pane's <subscription-id> in the dashboard file") {
+		t.Error(out)
+	}
+	rej := errString("this line pane can't show this data: it isn't a time series")
+	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1, Rejected: rej}); !strings.Contains(out, string(rej)) || strings.Contains(out, "error:") {
 		t.Error(out)
 	}
 	q, w2 := fake(false, "")
-	q.SetResult(w2, nil, &data.Delayed{Wait: time.Minute})
-	if out := draw(q, panes.DrawContext{Window: w2, Style: "blocks", Hover: -1}); !strings.Contains(out, "refresh delayed") || strings.Contains(out, "loading") {
+	q.SetData(w2, nil, &data.Delayed{Wait: time.Minute})
+	if out := draw(q, widgets.DrawContext{Window: w2, Style: "blocks", Hover: -1}); !strings.Contains(out, "refresh delayed") || strings.Contains(out, "loading") {
 		t.Errorf("throttle should keep data\n%s", out)
 	}
 }
@@ -183,9 +198,8 @@ func TestValueLines(t *testing.T) {
 	}
 
 	p, w := fake(false, "sum")
-	p.spec.Metric.Split = "Location"
-	p.SetResult(w, frames(w, map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, "Location"), nil)
-	out := draw(p, panes.DrawContext{Window: w, Style: "braille"})
+	p.SetData(w, frames(w, map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, "Location"), nil)
+	out := draw(p, widgets.DrawContext{Window: w, Style: "braille"})
 	if !strings.Contains(out, "eastus") || !strings.Contains(out, "westus") || strings.Contains(out, "None") {
 		t.Errorf("legend names the values:\n%s", out)
 	}
@@ -194,3 +208,52 @@ func TestValueLines(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// TestFieldSettings: fields set the unit and how a split is keyed, over
+// what the data suggests.
+func TestFieldSettings(t *testing.T) {
+	w := data.PresetWindow("1h", now)
+	status := frames(w, map[string][]float64{"2xx": {5, 6}, "4xx": {1, 2}}, "code")
+	values := frames(w, map[string][]float64{"200": {5, 6}, "404": {1, 2}}, "code")
+	cases := []struct {
+		f       *config.Fields
+		fs      []frame.Frame
+		byValue bool
+		unit    string
+	}{
+		{nil, status, false, "Count"},
+		{nil, values, true, "Count"},
+		{&config.Fields{Defaults: config.FieldConfig{Unit: "ms"}}, status, false, "ms"},
+		{&config.Fields{Overrides: []config.FieldOverride{{Match: "Requests", FieldConfig: config.FieldConfig{Display: "text"}}}}, status, true, "Count"},
+		{&config.Fields{Overrides: []config.FieldOverride{{Match: "Requests", FieldConfig: config.FieldConfig{Mapping: "http-status"}}}}, values, false, "Count"},
+		{&config.Fields{Overrides: []config.FieldOverride{{Match: "Other", FieldConfig: config.FieldConfig{Display: "text"}}}}, status, false, "Count"},
+	}
+	for i, c := range cases {
+		s := toSeries(c.fs[0], c.f)
+		if s.ByValue != c.byValue || s.Unit != c.unit || !s.Split {
+			t.Errorf("%d: by value %v unit %q, want %v %q", i, s.ByValue, s.Unit, c.byValue, c.unit)
+		}
+	}
+	if s := toSeries(values[0], cases[4].f); s.Dims["2xx"] == nil || s.Dims["4xx"] == nil {
+		t.Errorf("http-status keys codes by class: %v", s.Dims)
+	}
+}
+
+// TestSeveralQueries: every series from every query is drawn, labeled
+// with its field name, cut to the shortest.
+func TestSeveralQueries(t *testing.T) {
+	w := data.PresetWindow("1h", now)
+	a := frames(w, map[string][]float64{"x": {5, 6, 7}}, "")
+	b := frames(w, map[string][]float64{"x": {1, 2}}, "")
+	b[0].Fields[1].Name = "Errors"
+	p := New(config.Pane{Title: "both", Type: "line"})
+	p.SetData(w, append(a, b...), nil)
+	s, _, _ := p.series(widgets.DrawContext{Window: w})
+	if s.N() != 2 || len(s.Dims) != 2 || s.Labels["1:total"] != "Requests" || s.Labels["2:total"] != "Errors" {
+		t.Fatalf("%+v", s)
+	}
+	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1, Desc: []connect.Description{{Name: "apim", Caption: "Requests (sum)"}, {Name: "apim", Caption: "Errors (sum)"}}})
+	if !strings.Contains(out, "Requests") || !strings.Contains(out, "Errors") || !strings.Contains(out, "Requests (sum) · Errors (sum)") {
+		t.Errorf("legend and caption name both:\n%s", out)
+	}
+}

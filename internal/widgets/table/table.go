@@ -1,8 +1,10 @@
-// Package table is the table pane: the rows of a KQL query, with column
-// kinds picked from type and name, row scrolling and client-side sorting.
+// Package table is the table widget: the rows of one query, with column
+// kinds picked from field settings (or type and name), row scrolling and
+// client-side sorting.
 package table
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -11,11 +13,10 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
 
 const (
@@ -23,11 +24,31 @@ const (
 	meterW = 12 // duration meter width
 )
 
-// Pane is a log table.
+// Options are the table widget's own settings (none yet; #38 adds some).
+type Options struct{}
+
+// Kind declares the table widget.
+var Kind = widgets.Kind{
+	Type:    "table",
+	Summary: "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters",
+	Options: func() any { return &Options{} },
+	Schema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Accepts: Accepts,
+	New:     func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+}
+
+// Accepts takes exactly one frame.
+func Accepts(fs []frame.Frame) error {
+	if len(fs) != 1 {
+		return fmt.Errorf("%d queries; a table shows one", len(fs))
+	}
+	return nil
+}
+
+// Pane is a table.
 type Pane struct {
 	spec    config.Pane
-	src     connect.Source
-	results panes.Results
+	results widgets.Results
 	conv    map[string]converted // frames read as a table, per window
 
 	window   data.Window // last drawn
@@ -40,15 +61,16 @@ type Pane struct {
 	body     render.Rect
 }
 
-// New builds a table pane reading its query through conn.
-func New(spec config.Pane, conn connect.Connection) *Pane {
-	return &Pane{spec: spec, src: connect.Source{Conn: conn, Q: connect.LegacyQuery(spec)}, results: panes.Results{}, conv: map[string]converted{}}
+// New builds a table widget.
+func New(spec config.Pane) *Pane {
+	return &Pane{spec: spec, results: widgets.Results{}, conv: map[string]converted{}}
 }
 
-// Column is a table column.
+// Column is a table column: its name, type and resolved field settings.
 type Column struct {
-	Name string
-	Type frame.FieldType
+	Name     string
+	Type     frame.FieldType
+	Settings config.FieldConfig
 }
 
 // Table is a frame read as rows.
@@ -64,7 +86,7 @@ type converted struct {
 }
 
 // toTable reads the first frame's fields as columns.
-func toTable(fs []frame.Frame) Table {
+func toTable(fs []frame.Frame, fields *config.Fields) Table {
 	var t Table
 	if len(fs) == 0 {
 		return t
@@ -72,7 +94,7 @@ func toTable(fs []frame.Frame) Table {
 	f := fs[0]
 	t.Capped = f.Meta.Capped
 	for _, fl := range f.Fields {
-		t.Cols = append(t.Cols, Column{fl.Name, fl.Type})
+		t.Cols = append(t.Cols, Column{fl.Name, fl.Type, widgets.Settings(fields, fl)})
 	}
 	t.Rows = make([][]any, f.Len())
 	for r := range t.Rows {
@@ -87,22 +109,14 @@ func toTable(fs []frame.Frame) Table {
 	return t
 }
 
-func (p *Pane) Spec() config.Pane { return p.spec }
-func (p *Pane) Sources() []data.Source {
-	if config.HasPlaceholder(p.spec.Resource()) {
-		return nil // nothing to fetch until the ID is filled in
-	}
-	return []data.Source{p.src}
-}
-
-// SetResult stores a fetch outcome; the row offset is kept (clamped on draw).
-func (p *Pane) SetResult(w data.Window, fs []frame.Frame, err error) { p.results.Set(w.Key, fs, err) }
+// SetData stores a window's frames; the row offset is kept (clamped on draw).
+func (p *Pane) SetData(w data.Window, fs []frame.Frame, err error) { p.results.Set(w.Key, fs, err) }
 
 // Hints while selected.
-func (p *Pane) Hints() []panes.Hint {
-	h := []panes.Hint{{Key: "o", Desc: "sort"}}
+func (p *Pane) Hints() []widgets.Hint {
+	h := []widgets.Hint{{Key: "o", Desc: "sort"}}
 	if p.maxRows > 0 {
-		h = append(h, panes.Hint{Key: "↑↓", Desc: "rows"})
+		h = append(h, widgets.Hint{Key: "↑↓", Desc: "rows"})
 	}
 	return h
 }
@@ -113,7 +127,7 @@ func (p *Pane) SortCol() (int, bool) { return p.sortCol, p.sortDesc }
 // Scroll is the first row shown.
 func (p *Pane) Scroll() int { return p.scroll }
 
-func (p *Pane) current() (Table, panes.Entry, bool) {
+func (p *Pane) current() (Table, widgets.Entry, bool) {
 	k := p.window.Key
 	e, ok := p.results[k]
 	if !ok || e.Frames == nil {
@@ -126,7 +140,7 @@ func (p *Pane) current() (Table, panes.Entry, bool) {
 	if c, ok := p.conv[k]; ok && c.from == from {
 		return c.t, e, true
 	}
-	t := toTable(e.Frames)
+	t := toTable(e.Frames, p.spec.Fields)
 	p.conv[k] = converted{from, t}
 	return t, e, true
 }
@@ -223,26 +237,40 @@ func (p *Pane) cycleSort() {
 
 // ---------- column kinds ----------
 
-// Kind is how a column renders.
-type Kind int
+// ColKind is how a column renders.
+type ColKind int
 
 const (
-	Text Kind = iota
+	Text ColKind = iota
 	Time
 	Number
 	Status
 	Duration
 )
 
-// KindOf picks a column's kind from its type and name.
-func KindOf(c Column) Kind {
-	n := strings.ToLower(c.Name)
+// KindOf picks a column's kind from its display setting, or for display
+// auto from its type and name; mapping http-status shows it as status.
+func KindOf(c Column) ColKind {
+	switch c.Settings.Display {
+	case "text":
+		return Text
+	case "number":
+		return Number
+	case "time":
+		return Time
+	case "status":
+		return Status
+	case "meter":
+		return Duration
+	}
 	switch {
+	case c.Settings.Mapping == "http-status":
+		return Status
 	case c.Type == frame.Time:
 		return Time
-	case strings.Contains(n, "responsecode") || strings.Contains(n, "statuscode") || n == "resultcode":
+	case widgets.StatusName(c.Name):
 		return Status
-	case strings.Contains(n, "duration") || strings.HasSuffix(n, "ms"):
+	case widgets.DurationName(c.Name):
 		return Duration
 	case c.Type == frame.Number:
 		return Number
@@ -277,7 +305,7 @@ func num(v any) (float64, bool) {
 }
 
 // Cell formats a value for its kind.
-func Cell(v any, k Kind, long bool) string {
+func Cell(v any, k ColKind, long bool) string {
 	if v == nil {
 		return ""
 	}
@@ -310,18 +338,9 @@ func Cell(v any, k Kind, long bool) string {
 	return s
 }
 
-// tableName guesses the log table from the query's first word.
-func (p *Pane) tableName() string {
-	f := strings.Fields(p.spec.Query.KQL)
-	if len(f) == 0 {
-		return "logs"
-	}
-	return f[0]
-}
-
 // Caption is the bottom border text.
-func (p *Pane) caption(t Table, ok bool) string {
-	s := "logs · " + p.tableName()
+func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool) string {
+	s := ctx.Caption()
 	if !ok {
 		return s
 	}
@@ -338,32 +357,31 @@ func (p *Pane) caption(t Table, ok bool) string {
 }
 
 // Draw renders the header, zebra rows, status colors and duration meters.
-func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
+func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	p.window = ctx.Window
 	p.heads, p.body = p.heads[:0], render.Rect{}
 	t, e, ok := p.current()
-	name := config.ResourceName(p.spec.Query.Resource)
-	in := c.Box(r, ctx.Hotkey, "table · "+p.spec.Title+" · "+name, p.caption(t, ok))
-	panes.Border(c, r, ctx)
+	if ctx.Rejected != nil {
+		t, ok = Table{}, false
+	}
+	in := c.Box(r, ctx.Hotkey, widgets.Title("table", p.spec.Title, ctx.Name()), p.caption(ctx, t, ok))
+	widgets.Border(c, r, ctx)
 	th := ctx.Theme
 	p.page, p.maxRows = 0, 0
-	switch {
-	case config.HasPlaceholder(p.spec.Resource()):
-		panes.Center(c, in, "fill in this pane's resource ID in the dashboard file", render.Dim)
+	if widgets.Waiting(c, in, ctx, ok, e.Err) {
 		return
-	case !ok && e.Err != nil:
-		panes.Center(c, in, "error: "+e.Err.Error(), render.Accent)
-		return
-	case !ok:
-		panes.Center(c, in, "loading "+ctx.Window.Label()+" from Log Analytics…", render.Dim)
-		return
-	case len(t.Rows) == 0:
-		panes.Center(c, in, "no rows for this range; is diagnostic logging on for "+name+"?", render.Dim)
+	}
+	if len(t.Rows) == 0 {
+		empty := "no rows for this range"
+		if len(ctx.Desc) > 0 && ctx.Desc[0].Empty != "" {
+			empty = ctx.Desc[0].Empty
+		}
+		widgets.Center(c, in, empty, render.Dim)
 		return
 	}
 
 	long := ctx.Window.End.Sub(ctx.Window.Start) > 20*time.Hour
-	kinds := make([]Kind, len(t.Cols))
+	kinds := make([]ColKind, len(t.Cols))
 	widths := make([]int, len(t.Cols))
 	maxDur := 0.0
 	for i, col := range t.Cols {
@@ -464,7 +482,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 				c.Text(x, y, render.Clip(s, w), render.Text, false)
 			case Status:
 				f, _ := num(row[i])
-				c.RightText(x+w, y, s, panes.Status(f, th), true)
+				c.RightText(x+w, y, s, widgets.HTTPStatus(f, th), true)
 			case Duration:
 				if f, ok := num(row[i]); ok { // blank when the log has no duration
 					vw := w - 1 - meterW
@@ -490,7 +508,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 
 // sorted returns the rows in the chosen order (a copy). Missing values sort
 // last either way.
-func (p *Pane) sorted(rows [][]any, kinds []Kind) [][]any {
+func (p *Pane) sorted(rows [][]any, kinds []ColKind) [][]any {
 	col := p.sortCol - 1
 	if col < 0 || col >= len(kinds) {
 		return rows

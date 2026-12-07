@@ -63,6 +63,9 @@ type Options struct {
 	// SendData allows metric values and log rows to reach the model. Off by
 	// default: only the dashboard file and tool results are sent.
 	SendData bool
+	// Guidance describes the kinds of pane and how to write each
+	// connector's queries (catalog.Guidance).
+	Guidance string
 }
 
 // Instructions is the system message every provider sends. It carries no
@@ -73,10 +76,10 @@ func Instructions(o Options) string {
 You change the dashboard only through the tools you are given. Call get_dashboard first to see the current file.
 Every change is applied at once and saved as a version; the user can undo with u. Make the smallest change that does what was asked, then say in one or two short sentences what you changed.
 You cannot run commands, read or write other files, reach URLs or change anything in Azure; do not offer to.
-Pane titles must be unique. A line pane charts one Azure Monitor metric (resource ID, metric name, aggregation, optional split dimension). A table pane runs a KQL query against a resource's logs.
-To add a pane for a resource you were not given, look it up with find_resources; if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query before adding a table pane.
-Use only resource IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
-The discovery tools only read; they cannot change anything in Azure.`)
+Pane titles must be unique. A pane has a title, a type, and its data as query: {connection, kind, …} (or queries: a list); options holds the widget's own settings and fields its field settings (unit, display, mapping).`)
+	if o.Guidance != "" {
+		b.WriteString("\n" + o.Guidance)
+	}
 	if !o.SendData {
 		b.WriteString("\nYou do not see metric values or log rows; answer questions about the data by pointing to the pane that shows it.")
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/neilpeterson/azdash/examples"
 	"github.com/neilpeterson/azdash/internal/agent/copilot"
 	"github.com/neilpeterson/azdash/internal/app"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/guard"
@@ -54,6 +55,7 @@ type flags struct {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	catalog.Use() // validation knows the widgets and connectors
 	fs := flag.NewFlagSet("azdash", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var f flags
@@ -159,7 +161,7 @@ func validate(name string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if ph := config.Placeholders(d); len(ph) > 0 {
-		fmt.Fprintf(stdout, "%s: valid; fill in the resource IDs for: %s\n", filepath.Base(path), strings.Join(ph, ", "))
+		fmt.Fprintf(stdout, "%s: valid; fill in the <placeholders> for: %s\n", filepath.Base(path), strings.Join(ph, ", "))
 		return 0
 	}
 	fmt.Fprintf(stdout, "%s: valid (%d panes)\n", filepath.Base(path), len(d.Panes))
@@ -234,7 +236,8 @@ func open(name string, f flags, stderr io.Writer) int {
 		settings.Agent.Model = f.model
 	}
 
-	conns := openConnections(connectors()) // on failure panes show the error; the dashboard still opens
+	cs := catalog.Connectors()
+	conns := openDefault(cs) // on failure panes show the error; the dashboard still opens
 	hist := history.Default()
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
@@ -246,6 +249,7 @@ func open(name string, f flags, stderr io.Writer) int {
 	m := app.New(app.Options{
 		Path:        path,
 		Dashboard:   d,
+		Connectors:  cs,
 		Connections: conns,
 		Loader:      data.NewLoader(filepath.Join(config.CacheDir(), "data")),
 		Style:       f.style,

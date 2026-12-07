@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neilpeterson/azdash/examples"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
 	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
@@ -32,15 +33,12 @@ func TestLiveSample(t *testing.T) {
 	for i := range d.Panes {
 		p := &d.Panes[i]
 		id := apim
-		if strings.Contains(p.Resource(), "Microsoft.Cdn") {
+		if strings.Contains(p.Query.String("resource"), "Microsoft.Cdn") {
 			id = afd
 		}
-		if p.Metric != nil {
-			p.Metric.Resource = id
-		} else {
-			p.Query.Resource = id
-		}
+		p.Query.Set("resource", id)
 	}
+	catalog.Use()
 	if errs := config.Validate(d); len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -51,7 +49,7 @@ func TestLiveSample(t *testing.T) {
 	w := data.PresetWindow("4h", time.Now())
 	for _, p := range d.Panes {
 		ctx, cancel := context.WithTimeout(context.Background(), data.Timeout)
-		fs, err := conn.Query(ctx, connect.LegacyQuery(p), w)
+		fs, err := conn.Query(ctx, connect.FromConfig(*p.Query), w)
 		cancel()
 		if err != nil {
 			t.Errorf("%s: %v", p.Title, err)

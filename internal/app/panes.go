@@ -1,0 +1,217 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/neilpeterson/azdash/internal/catalog"
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/widgets"
+)
+
+// pane is one pane on screen: its widget, plus what the app keeps for it
+// (the widget only draws): its queries' sources, what their connections
+// say about them, and each source's last outcome per window.
+type pane struct {
+	widgets.Widget
+	spec    config.Pane
+	accepts func([]frame.Frame) error
+	srcs    []connect.Source
+	desc    []connect.Description
+	// placeholder is a <placeholder> left in the pane's queries or their
+	// connections: nothing is fetched until it's filled in.
+	placeholder string
+	got         map[string][]outcome // window key -> one per source
+	rejected    map[string]error     // window key -> why the widget can't show it
+}
+
+// outcome is one source's result for a window, keeping the last good
+// frames when a refresh fails.
+type outcome struct {
+	frames []frame.Frame // nil = none yet
+	err    error
+	done   bool
+}
+
+// newPane builds the pane for spec. A type no widget declares (validation
+// rules that out) gets a pane that says so.
+func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
+	var w widgets.Widget
+	accepts := func([]frame.Frame) error { return nil }
+	k, ok := catalog.Kind(spec.Type)
+	if ok {
+		var err error
+		if w, err = k.New(spec); err != nil {
+			w = unknown{spec, err.Error()}
+		} else {
+			accepts = k.Accepts
+		}
+	} else {
+		w = unknown{spec, fmt.Sprintf("no widget for type %q", spec.Type)}
+	}
+	p := &pane{Widget: w, spec: spec, accepts: accepts, got: map[string][]outcome{}, rejected: map[string]error{}}
+	p.placeholder = d.Placeholder(spec)
+	for _, q := range spec.AllQueries() {
+		conn := m.connection(d, q.ConnectionName())
+		cq := connect.FromConfig(q)
+		p.desc = append(p.desc, connect.Describe(conn, cq))
+		if p.placeholder == "" {
+			p.srcs = append(p.srcs, connect.Source{Conn: conn, Q: cq})
+		}
+	}
+	return p
+}
+
+// same reports whether p can stand for spec in d unchanged: the same spec,
+// reading through the same connections.
+func (p *pane) same(m *Model, d *config.Dashboard, spec config.Pane) bool {
+	if p == nil || !reflect.DeepEqual(p.spec, spec) || p.placeholder != d.Placeholder(spec) {
+		return false
+	}
+	for i, q := range spec.AllQueries() {
+		if i < len(p.srcs) && p.srcs[i].Conn != m.connection(d, q.ConnectionName()) {
+			return false
+		}
+	}
+	return true
+}
+
+// sources are what the pane fetches (none while a placeholder is left).
+func (p *pane) sources() []data.Source {
+	out := make([]data.Source, len(p.srcs))
+	for i, s := range p.srcs {
+		out[i] = s
+	}
+	return out
+}
+
+// has reports whether source i already has frames for window k.
+func (p *pane) has(k string, i int) bool {
+	o := p.got[k]
+	return i < len(o) && o[i].frames != nil
+}
+
+// set stores source i's outcome for w and, once every source has one,
+// hands the widget the frames in query order (or the error, when a source
+// has nothing to show).
+func (p *pane) set(w data.Window, i int, fs []frame.Frame, err error) {
+	o := p.got[w.Key]
+	if len(o) != len(p.srcs) {
+		o = make([]outcome, len(p.srcs))
+		p.got[w.Key] = o
+	}
+	if fs == nil && err != nil && o[i].frames != nil {
+		o[i].err, o[i].done = err, true // keep the last good frames
+	} else {
+		o[i] = outcome{fs, err, true}
+	}
+	var all []frame.Frame
+	var first error
+	for _, x := range o {
+		if !x.done {
+			return // wait for the rest
+		}
+		if first == nil {
+			first = x.err
+		}
+		if x.frames == nil {
+			p.Widget.SetData(w, nil, x.err)
+			return
+		}
+		all = append(all, x.frames...)
+	}
+	if len(o) == 1 {
+		all = o[0].frames
+	}
+	if err := p.accepts(all); err != nil {
+		p.rejected[w.Key] = fmt.Errorf("this %s pane can't show this data: %w", p.spec.Type, err)
+		return
+	}
+	delete(p.rejected, w.Key)
+	p.Widget.SetData(w, all, first)
+}
+
+// context is what the pane's own state adds to a widget's DrawContext.
+func (p *pane) context(ctx widgets.DrawContext) widgets.DrawContext {
+	ctx.Desc = p.desc
+	ctx.Placeholder = p.placeholder
+	ctx.Rejected = p.rejected[ctx.Window.Key]
+	return ctx
+}
+
+// name is the pane's title with its data's short name, for the header.
+func (p *pane) name() string {
+	n := ""
+	if len(p.desc) > 0 {
+		n = p.desc[0].Name
+	}
+	return widgets.Title(p.spec.Title, n)
+}
+
+// unknown stands in for a widget that couldn't be built: a box that says why.
+type unknown struct {
+	spec config.Pane
+	why  string
+}
+
+func (unknown) SetData(data.Window, []frame.Frame, error) {}
+func (u unknown) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
+	in := c.Box(r, ctx.Hotkey, widgets.Title(u.spec.Type, u.spec.Title), "")
+	widgets.Border(c, r, ctx)
+	widgets.Center(c, in, u.why, render.Accent)
+}
+func (unknown) Key(string) bool         { return false }
+func (unknown) Mouse(tea.MouseMsg) bool { return false }
+func (unknown) Hints() []widgets.Hint   { return nil }
+
+// ---------- connections ----------
+
+// connection is the open connection called name in d (opened on first
+// use, and again when its settings change). One that can't open, or that
+// d doesn't declare, fails every query with why, so its panes say so.
+func (m *Model) connection(d *config.Dashboard, name string) connect.Connection {
+	if c, ok := m.o.Connections[name]; ok {
+		return c
+	}
+	cfg, ok := d.Connection(name)
+	if !ok {
+		return failing{name, fmt.Errorf("no connection named %q (declare it under connections)", name)}
+	}
+	b, _ := json.Marshal(cfg.Settings)
+	key := name + "\x00" + cfg.Type + "\x00" + string(b)
+	if c, ok := m.conns[key]; ok {
+		return c
+	}
+	var c connect.Connection = failing{name, fmt.Errorf("no connector for connection type %q", cfg.Type)}
+	for _, k := range m.o.Connectors {
+		if k.Type() != cfg.Type {
+			continue
+		}
+		if conn, err := k.Open(name, b, connect.Env{}); err == nil {
+			c = conn
+		} else {
+			c = failing{name, err}
+		}
+	}
+	m.conns[key] = c
+	return c
+}
+
+// failing is a connection that couldn't open: every query fails with why.
+type failing struct {
+	name string
+	err  error
+}
+
+func (f failing) Name() string { return f.name }
+func (f failing) Query(context.Context, connect.Query, data.Window) ([]frame.Frame, error) {
+	return nil, f.err
+}

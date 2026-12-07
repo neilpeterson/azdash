@@ -87,8 +87,8 @@ func TestUndoRedoRestore(t *testing.T) {
 func TestDiffAndSummary(t *testing.T) {
 	a, _ := config.Parse([]byte(src))
 	b := a.Clone()
-	b.Panes[0].Query.KQL = "T | take 5"
-	b.Panes = append(b.Panes, config.Pane{Title: "b", Type: "table", Query: &config.QuerySpec{Resource: "/subscriptions/s/resourceGroups/g/providers/P.X/y/z", KQL: "U"}})
+	b.Panes[0].Query.Set("kql", "T | take 5")
+	b.Panes = append(b.Panes, config.Pane{Title: "b", Type: "table", Query: &config.Query{Kind: "logs", Params: []config.Param{{Key: "resource", Value: "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"}, {Key: "kql", Value: "U"}}}})
 	diff := strings.Join(Diff(a, b), "\n")
 	if !strings.Contains(diff, "- ") || !strings.Contains(diff, "+       kql: T | take 5") || !strings.Contains(diff, "+   - title: b") {
 		t.Errorf("diff:\n%s", diff)
@@ -111,5 +111,18 @@ func TestKeyedOutsideRepo(t *testing.T) {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Errorf("temp file left: %s", e.Name())
 		}
+	}
+}
+
+// TestSummarizeConnections: connection changes are named in the summary.
+func TestSummarizeConnections(t *testing.T) {
+	a, _ := config.Parse([]byte(src))
+	b := a.Clone()
+	b.Connections = map[string]config.Connection{"prod": {Type: "azure"}}
+	if s := Summarize(a, b); s != "added connection prod" {
+		t.Errorf("summary %q", s)
+	}
+	if s := Summarize(b, a); s != "removed connection prod" {
+		t.Errorf("summary %q", s)
 	}
 }

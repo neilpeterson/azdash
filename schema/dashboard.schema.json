@@ -1,63 +1,390 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/neilpeterson/azdash/schema/dashboard.schema.json",
-  "title": "azdash dashboard",
-  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "required": ["name", "panes"],
   "properties": {
-    "name": { "type": "string", "minLength": 1, "description": "Shown in the header breadcrumb." },
-    "range": { "enum": ["15m", "1h", "4h", "1d", "7d", "30d"], "description": "Default time range (4h when omitted)." },
-    "theme": { "enum": ["ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"] },
-    "style": { "$ref": "#/$defs/style" },
-    "panes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pane" } }
-  },
-  "$defs": {
-    "style": { "enum": ["pixels", "blocks", "hd", "glow", "braille", "sextant"] },
-    "resource": {
-      "type": "string",
-      "pattern": "^/[sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN][sS]/[^/]+/[rR][eE][sS][oO][uU][rR][cC][eE][gG][rR][oO][uU][pP][sS]/[^/]+/[pP][rR][oO][vV][iI][dD][eE][rR][sS]/.+$",
-      "description": "An Azure resource ID."
-    },
-    "pane": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["title", "type"],
-      "properties": {
-        "title": { "type": "string", "minLength": 1 },
-        "type": { "enum": ["line", "table"] },
-        "width": { "enum": ["full"], "description": "full gives the pane its own row." },
-        "height": { "type": "integer", "minimum": 16, "description": "Fixed height in rows; omit to share the screen." },
-        "style": { "$ref": "#/$defs/style" },
-        "theme": { "enum": ["ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"] },
-        "metric": { "$ref": "#/$defs/metric" },
-        "query": { "$ref": "#/$defs/query" }
+    "connections": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "azure"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
       },
-      "allOf": [
-        { "if": { "properties": { "type": { "const": "line" } } }, "then": { "required": ["metric"], "not": { "required": ["query"] } } },
-        { "if": { "properties": { "type": { "const": "table" } } }, "then": { "required": ["query"], "not": { "required": ["metric"] } } }
+      "description": "Named data sources; an azure connection exists even when not named.",
+      "type": "object"
+    },
+    "name": {
+      "description": "Shown in the header breadcrumb.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "panes": {
+      "items": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "line"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "table"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "fields": {
+            "additionalProperties": false,
+            "properties": {
+              "defaults": {
+                "additionalProperties": false,
+                "properties": {
+                  "display": {
+                    "enum": [
+                      "auto",
+                      "text",
+                      "number",
+                      "time",
+                      "status",
+                      "meter"
+                    ]
+                  },
+                  "mapping": {
+                    "enum": [
+                      "http-status"
+                    ]
+                  },
+                  "unit": {
+                    "enum": [
+                      "count",
+                      "ms",
+                      "seconds",
+                      "percent",
+                      "bytes",
+                      "bytes/s",
+                      "count/s"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "overrides": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "display": {
+                      "enum": [
+                        "auto",
+                        "text",
+                        "number",
+                        "time",
+                        "status",
+                        "meter"
+                      ]
+                    },
+                    "mapping": {
+                      "enum": [
+                        "http-status"
+                      ]
+                    },
+                    "match": {
+                      "description": "the field's exact name",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "unit": {
+                      "enum": [
+                        "count",
+                        "ms",
+                        "seconds",
+                        "percent",
+                        "bytes",
+                        "bytes/s",
+                        "count/s"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "match"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "height": {
+            "description": "Fixed height in rows; omit to share the screen.",
+            "minimum": 16,
+            "type": "integer"
+          },
+          "metric": {
+            "deprecated": true,
+            "description": "The old form of a metrics query; upgraded when the file loads. Use query: { kind: metrics, … }.",
+            "type": "object"
+          },
+          "options": {
+            "description": "the widget's own settings",
+            "type": "object"
+          },
+          "queries": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aggregation": {
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max",
+                        "count"
+                      ]
+                    },
+                    "connection": {
+                      "description": "the connection it runs on (default azure)",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "metrics"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "description": "Azure resource ID",
+                      "type": "string"
+                    },
+                    "split": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "metric"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "connection": {
+                      "description": "the connection it runs on (default azure)",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "logs"
+                    },
+                    "kql": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "description": "Azure resource ID",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "kql"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "query": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "enum": [
+                      "sum",
+                      "avg",
+                      "min",
+                      "max",
+                      "count"
+                    ]
+                  },
+                  "connection": {
+                    "description": "the connection it runs on (default azure)",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "metrics"
+                  },
+                  "metric": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "description": "Azure resource ID",
+                    "type": "string"
+                  },
+                  "split": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resource",
+                  "metric"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "description": "the connection it runs on (default azure)",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "logs"
+                  },
+                  "kql": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "description": "Azure resource ID",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resource",
+                  "kql"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "style": {
+            "enum": [
+              "pixels",
+              "blocks",
+              "hd",
+              "glow",
+              "braille",
+              "sextant"
+            ]
+          },
+          "theme": {
+            "enum": [
+              "ember",
+              "tide",
+              "dusk",
+              "lagoon",
+              "neon",
+              "steel",
+              "copper",
+              "orchid",
+              "azure"
+            ]
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "line",
+              "table"
+            ]
+          },
+          "width": {
+            "description": "full gives the pane its own row.",
+            "enum": [
+              "full"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "range": {
+      "description": "Default time range (4h when omitted).",
+      "enum": [
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "7d",
+        "30d"
       ]
     },
-    "metric": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["resource", "name"],
-      "properties": {
-        "resource": { "$ref": "#/$defs/resource" },
-        "name": { "type": "string", "minLength": 1, "description": "Azure Monitor metric name, e.g. RequestCount." },
-        "aggregation": { "enum": ["sum", "avg", "min", "max", "count"], "default": "sum" },
-        "split": { "type": "string", "description": "Dimension to split by, e.g. GatewayResponseCodeCategory." },
-        "unit": { "enum": ["count", "ms", "seconds", "percent", "bytes", "bytes/s", "count/s"], "description": "Overrides the unit Azure reports." }
-      }
+    "style": {
+      "enum": [
+        "pixels",
+        "blocks",
+        "hd",
+        "glow",
+        "braille",
+        "sextant"
+      ]
     },
-    "query": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["resource", "kql"],
-      "properties": {
-        "resource": { "$ref": "#/$defs/resource" },
-        "kql": { "type": "string", "minLength": 1, "description": "KQL; the dashboard's time range is applied by the API." }
-      }
+    "theme": {
+      "enum": [
+        "ember",
+        "tide",
+        "dusk",
+        "lagoon",
+        "neon",
+        "steel",
+        "copper",
+        "orchid",
+        "azure"
+      ]
     }
-  }
+  },
+  "required": [
+    "name",
+    "panes"
+  ],
+  "title": "azdash dashboard",
+  "type": "object"
 }

@@ -20,29 +20,51 @@ import (
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
 	"github.com/neilpeterson/azdash/internal/history"
-	"github.com/neilpeterson/azdash/internal/panes"
-	"github.com/neilpeterson/azdash/internal/panes/table"
 	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/azdash/internal/widgets/table"
 )
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
 
-// kind reads a query's kind (metrics or logs).
-func kind(q connect.Query) string {
-	var v struct{ Kind, Split string }
+// azq is an azure query's fields.
+type azq struct{ Kind, Resource, Metric, Aggregation, Split, KQL string }
+
+func read(q connect.Query) azq {
+	var v azq
 	json.Unmarshal(q.Fields, &v)
-	return v.Kind
+	return v
+}
+
+// kind reads a query's kind (metrics or logs).
+func kind(q connect.Query) string { return read(q).Kind }
+
+// describe says what the azure connection would about q.
+func describe(q connect.Query) connect.Description {
+	v := read(q)
+	name := v.Resource[strings.LastIndex(v.Resource, "/")+1:]
+	if v.Kind == "logs" {
+		return connect.Description{Name: name, Caption: "logs · " + strings.Fields(v.KQL)[0], From: "Log Analytics"}
+	}
+	agg := v.Aggregation
+	if agg == "" {
+		agg = "sum"
+	}
+	c := v.Metric + " (" + agg + ")"
+	if v.Split != "" {
+		c += " by " + v.Split
+	}
+	return connect.Description{Name: name, Caption: c, From: "Azure Monitor"}
 }
 
 // conn is the default connection: a 2xx/4xx split (or one total) for
 // metrics, n rows for logs.
 func conn(n int) *connect.Fake {
-	return &connect.Fake{Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+	return &connect.Fake{Desc: describe, Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
 		if kind(q) == "logs" {
 			return logRows(n), nil
 		}
-		var mq connect.MetricsQuery
-		json.Unmarshal(q.Fields, &mq)
+		mq := read(q)
 		var times, two, four []any
 		for t, i := w.Start, 0; t.Before(w.End); t, i = t.Add(w.Grain), i+1 {
 			times = append(times, t)
@@ -81,7 +103,7 @@ func logRows(n int) []frame.Frame {
 
 // conns is the connection set for the app.
 func conns(c *connect.Fake) map[string]connect.Connection {
-	return map[string]connect.Connection{connect.Default: c}
+	return map[string]connect.Connection{config.DefaultConnection: c}
 }
 
 func sample(t *testing.T) *config.Dashboard {
@@ -90,12 +112,7 @@ func sample(t *testing.T) *config.Dashboard {
 		t.Fatal(err)
 	}
 	for i := range d.Panes { // fill the placeholders
-		if d.Panes[i].Metric != nil {
-			d.Panes[i].Metric.Resource = res
-		}
-		if d.Panes[i].Query != nil {
-			d.Panes[i].Query.Resource = res
-		}
+		d.Panes[i].Query.Set("resource", res)
 	}
 	return d
 }
@@ -236,7 +253,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	}
 	plain(m)
 	key(m, "down") // the table takes the scroll keys
-	tp := m.ps[2].(*table.Pane)
+	tp := m.ps[2].Widget.(*table.Pane)
 	if tp.Scroll() != 1 {
 		t.Errorf("table rows: %d", tp.Scroll())
 	}
@@ -261,7 +278,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 
 func TestRangesStylesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
-	f := m.o.Connections[connect.Default].(*connect.Fake)
+	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
 	n := f.Count()
 	key(m, "1")
 	if w := m.Window(); w.Key != "15m" || w.End.Sub(w.Start) != 15*time.Minute || w.Grain != time.Minute || f.Count() <= n {
@@ -317,7 +334,7 @@ func TestRangesStylesThemes(t *testing.T) {
 func TestDragZoom(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	plain(m)
-	gr := m.ps[0].(panes.Chart).Graph()
+	gr := m.ps[0].Widget.(widgets.Chart).Graph()
 	y := gr.Y + m.frame.dy + gr.H/2
 	m.Update(tea.MouseMsg{X: gr.X + gr.W/2, Y: y, Action: tea.MouseActionMotion})
 	if m.hover < 0.4 || m.hover > 0.6 {
@@ -362,8 +379,8 @@ func TestScrollAndWheel(t *testing.T) {
 	tr := m.frame.screen[2]
 	before := m.scroll
 	m.Update(tea.MouseMsg{X: tr.X + 5, Y: tr.Y + tr.H - 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
-	if m.ps[2].(*table.Pane).Scroll() != 3 || m.scroll != before {
-		t.Errorf("wheel: table %d page %d→%d", m.ps[2].(*table.Pane).Scroll(), before, m.scroll)
+	if m.ps[2].Widget.(*table.Pane).Scroll() != 3 || m.scroll != before {
+		t.Errorf("wheel: table %d page %d→%d", m.ps[2].Widget.(*table.Pane).Scroll(), before, m.scroll)
 	}
 	// wheel elsewhere scrolls the page
 	m.Update(tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
@@ -399,7 +416,7 @@ func TestReloadAndErrors(t *testing.T) {
 	if !strings.Contains(out, "edge") || m.flash[0].IsZero() {
 		t.Error("reload should show and flash the changed pane")
 	}
-	if m.ps[1] == nil || m.ps[2].(*table.Pane).Has(m.Window().Key) == false {
+	if m.ps[1] == nil || m.ps[2].Widget.(*table.Pane).Has(m.Window().Key) == false {
 		t.Error("unchanged panes keep their data")
 	}
 	m.Update(ReloadMsg{Err: errors.New("line 4: bad key")})
@@ -407,7 +424,7 @@ func TestReloadAndErrors(t *testing.T) {
 		t.Errorf("an invalid file keeps the last good dashboard\n%s", out)
 	}
 	// a failed refresh keeps data
-	f := m.o.Connections[connect.Default].(*connect.Fake)
+	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
 	f.SetFn(func(q connect.Query, w data.Window) ([]frame.Frame, error) {
 		if kind(q) == "logs" {
 			return logRows(5), nil
@@ -596,7 +613,7 @@ func TestDiscoBallPinned(t *testing.T) {
 	m := newModel(t, 140, 44, 10)
 	key(m, "b")
 	first := m.ballPane()
-	if first < 0 || m.ps[first].Spec().Type != "line" {
+	if first < 0 || m.ps[first].spec.Type != "line" {
 		t.Fatalf("ball pane %d", first)
 	}
 	key(m, "]")
@@ -613,7 +630,7 @@ func TestDiscoBallPinned(t *testing.T) {
 	}
 	d.Panes = append([]config.Pane{last}, d.Panes[:len(d.Panes)-1]...)
 	run(m, m.apply(&d))
-	if i := m.ballPane(); i != 1 || m.ps[i].Spec().Type != "line" {
+	if i := m.ballPane(); i != 1 || m.ps[i].spec.Type != "line" {
 		t.Errorf("with a table first, the ball should hang in pane 1, got %d", i)
 	}
 }

@@ -23,12 +23,17 @@ func TestCommands(t *testing.T) {
 		t.Error("new should refuse to overwrite")
 	}
 	b, _ := os.ReadFile("edge.yaml")
-	if !strings.Contains(string(b), "name: edge") || !strings.Contains(string(b), "<subscription-id>") {
+	if !strings.Contains(string(b), "name: edge") || !strings.Contains(string(b), "<subscription-id>") || !strings.Contains(string(b), "kind: metrics") || strings.Contains(string(b), "    metric:\n") {
 		t.Errorf("starter file:\n%s", b)
 	}
 	out.Reset()
-	if code := run([]string{"validate", "edge"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "fill in the resource IDs for: front door, apim, apim requests") {
+	if code := run([]string{"validate", "edge"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "fill in the <placeholders> for: front door, apim, apim requests") {
 		t.Errorf("validate: %d %s", code, out.String())
+	}
+	// the old form still validates
+	os.WriteFile("old.yaml", []byte("name: old\npanes:\n- {title: a, type: line, metric: {resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z, name: M, unit: ms}}\n"), 0o644)
+	if code := run([]string{"validate", "old"}, &out, &errb); code != 0 {
+		t.Errorf("validate old: %d %s", code, errb.String())
 	}
 	os.WriteFile("bad.yaml", []byte("name: bad\npanes:\n- {title: a, type: pie}\n"), 0o644)
 	errb.Reset()
@@ -37,7 +42,7 @@ func TestCommands(t *testing.T) {
 	}
 	out.Reset()
 	run([]string{"list"}, &out, &errb)
-	if !strings.Contains(out.String(), "edge") || !strings.Contains(out.String(), "bad") {
+	if !strings.Contains(out.String(), "edge") || !strings.Contains(out.String(), "bad") || !strings.Contains(out.String(), "old") {
 		t.Errorf("list: %s", out.String())
 	}
 	if code := run([]string{"-style", "nope", "edge"}, &out, &errb); code != 2 {

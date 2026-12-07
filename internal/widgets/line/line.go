@@ -1,21 +1,22 @@
-// Package line is the line chart pane: one metric, optionally split by a
-// dimension, drawn in any chart style.
+// Package line is the line chart widget: time series, optionally split by
+// a label, from one or more queries, drawn in any chart style.
 package line
 
 import (
+	"encoding/json"
+	"errors"
 	"math"
 	"sort"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/panes"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/render/chart"
 	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/azdash/internal/widgets"
 )
 
 const (
@@ -23,11 +24,33 @@ const (
 	gutter = 8 // right-side room for last-value tags
 )
 
+// Options are the line widget's own settings (none yet).
+type Options struct{}
+
+// Kind declares the line widget.
+var Kind = widgets.Kind{
+	Type:    "line",
+	Summary: "line: time series from metrics queries, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx)",
+	Options: func() any { return &Options{} },
+	Schema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Accepts: Accepts,
+	New:     func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
+}
+
+// Accepts takes time series: every frame needs a time field and a grain.
+func Accepts(fs []frame.Frame) error {
+	for _, f := range fs {
+		if _, ok := f.Field(frame.Time); !ok || f.Meta.Grain <= 0 {
+			return errors.New("it isn't a time series")
+		}
+	}
+	return nil
+}
+
 // Pane is a line chart.
 type Pane struct {
 	spec    config.Pane
-	src     connect.Source
-	results panes.Results
+	results widgets.Results
 	conv    map[string]converted // frames read as series, per window
 	arrived map[string]time.Time // first data per window, for the draw-in
 
@@ -41,27 +64,19 @@ type converted struct {
 	s    Series
 }
 
-// New builds a line pane reading its metric through conn.
-func New(spec config.Pane, conn connect.Connection) *Pane {
+// New builds a line widget.
+func New(spec config.Pane) *Pane {
 	return &Pane{
 		spec:    spec,
-		src:     connect.Source{Conn: conn, Q: connect.LegacyQuery(spec)},
-		results: panes.Results{},
+		results: widgets.Results{},
 		conv:    map[string]converted{},
 		arrived: map[string]time.Time{},
 	}
 }
 
-func (p *Pane) Spec() config.Pane { return p.spec }
-func (p *Pane) Sources() []data.Source {
-	if config.HasPlaceholder(p.spec.Resource()) {
-		return nil // nothing to fetch until the ID is filled in
-	}
-	return []data.Source{p.src}
-}
 func (p *Pane) Key(string) bool         { return false }
 func (p *Pane) Mouse(tea.MouseMsg) bool { return false }
-func (p *Pane) Hints() []panes.Hint     { return nil }
+func (p *Pane) Hints() []widgets.Hint   { return nil }
 func (p *Pane) Graph() render.Rect      { return p.graph }
 func (p *Pane) TimeAt(f float64) (time.Time, bool) {
 	if p.tm.N == 0 {
@@ -70,8 +85,8 @@ func (p *Pane) TimeAt(f float64) (time.Time, bool) {
 	return p.tm.At(f), true
 }
 
-// SetResult stores a fetch outcome.
-func (p *Pane) SetResult(w data.Window, fs []frame.Frame, err error) {
+// SetData stores a window's frames.
+func (p *Pane) SetData(w data.Window, fs []frame.Frame, err error) {
 	if _, ok := p.arrived[w.Key]; !ok && fs != nil {
 		p.arrived[w.Key] = time.Now()
 	}
@@ -87,7 +102,16 @@ func (p *Pane) read(k string, fs []frame.Frame) Series {
 	if c, ok := p.conv[k]; ok && c.from == from {
 		return c.s
 	}
-	s := toSeries(fs, p.spec.Metric.Split)
+	var s Series
+	if len(fs) == 1 {
+		s = toSeries(fs[0], p.spec.Fields)
+	} else {
+		ss := make([]Series, len(fs))
+		for i, f := range fs {
+			ss[i] = toSeries(f, p.spec.Fields)
+		}
+		s = combine(ss)
+	}
 	p.conv[k] = converted{from, s}
 	return s
 }
@@ -101,30 +125,13 @@ var order = []string{"2xx", "3xx", "1xx", "other", "4xx", "5xx"}
 
 var labels = map[string]string{"other": "None"}
 
-func (p *Pane) unit(s Series) string {
-	if p.spec.Metric.Unit != "" {
-		return render.NormalizeUnit(p.spec.Metric.Unit)
-	}
-	return render.NormalizeUnit(s.Unit)
-}
-
-// Caption is the bottom border text: metric (aggregation) and split.
-func (p *Pane) Caption() string {
-	m := p.spec.Metric
-	c := m.Name + " (" + m.Agg() + ")"
-	if m.Split != "" {
-		c += " by " + m.Split
-	}
-	return c
-}
-
 func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
-	if p.spec.Metric.Split == "" {
+	if !s.Split {
 		v := s.Dims["total"]
 		if v == nil {
 			return nil
 		}
-		return []chart.Line{{Key: "total", Label: p.spec.Metric.Name, Vals: v, G: t.G, Fill: true}}
+		return []chart.Line{{Key: "total", Label: s.Labels["total"], Vals: v, G: t.G, Fill: true}}
 	}
 	if s.ByValue {
 		return valueLines(s, t)
@@ -204,7 +211,9 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 			g = render.Flat(t.G.At(f))
 		}
 		label := e.k
-		if label == "none" {
+		if l, ok := s.Labels[e.k]; ok {
+			label = l
+		} else if label == "none" {
 			label = "None"
 		}
 		out = append(out, chart.Line{Key: e.k, Label: label, Vals: e.v, G: g, Fill: i == 0})
@@ -217,29 +226,29 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 
 // series picks the data for the window: its own, else the parent's sliced
 // (instant zoom preview).
-func (p *Pane) series(ctx panes.DrawContext) (Series, panes.Entry, bool) {
+func (p *Pane) series(ctx widgets.DrawContext) (Series, widgets.Entry, bool) {
 	e, ok := p.results[ctx.Window.Key]
 	if ok && e.Frames != nil {
 		return p.read(ctx.Window.Key, e.Frames), e, true
 	}
 	if ctx.Parent != nil {
 		if pe, ok := p.results[ctx.Parent.Key]; ok && pe.Frames != nil {
-			return p.read(ctx.Parent.Key, pe.Frames).Slice(ctx.Window.Start, ctx.Window.End), panes.Entry{}, true
+			return p.read(ctx.Parent.Key, pe.Frames).Slice(ctx.Window.Start, ctx.Window.End), widgets.Entry{}, true
 		}
 	}
 	return Series{}, e, false
 }
 
 // Draw renders the legend, chart, tags, axes and hover overlay.
-func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
+func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	style := ctx.Style
 	pixels := style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled
 	title := style
 	if style == "pixels" && !pixels {
 		title = "pixels (no kitty graphics → blocks)"
 	}
-	in := c.Box(r, ctx.Hotkey, title+" · "+p.spec.Title+" · "+config.ResourceName(p.spec.Metric.Resource), p.Caption())
-	panes.Border(c, r, ctx)
+	in := c.Box(r, ctx.Hotkey, widgets.Title(title, p.spec.Title, ctx.Name()), ctx.Caption())
+	widgets.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 
 	// three blank columns inside each side; in a full-height pane a blank row
@@ -257,20 +266,12 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	}
 
 	s, e, ok := p.series(ctx)
-	switch {
-	case config.HasPlaceholder(p.spec.Resource()):
-		panes.Center(c, in, "fill in this pane's resource ID in the dashboard file", render.Dim)
-		return
-	case !ok && e.Err != nil:
-		panes.Center(c, in, "error: "+e.Err.Error(), render.Accent)
-		return
-	case !ok:
-		panes.Center(c, in, "loading "+ctx.Window.Label()+" from Azure Monitor…", render.Dim)
+	if widgets.Waiting(c, in, ctx, ok, e.Err) {
 		return
 	}
 	lines := p.lines(s, ctx.Theme)
 	if len(lines) == 0 || s.N() == 0 {
-		panes.Center(c, in, "no data for this range", render.Dim)
+		widgets.Center(c, in, "no data for this range", render.Dim)
 		return
 	}
 	if e.Err != nil {
@@ -278,7 +279,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	}
 	p.graph = gr
 	p.tm = chart.Time{Start: s.Start, Grain: s.Grain, N: s.N()}
-	unit := p.unit(s)
+	unit := render.NormalizeUnit(s.Unit)
 
 	// legend: swatch, name, total (sum) or peak
 	mn, mx := math.Inf(1), math.Inf(-1)
@@ -288,7 +289,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 		}
 	}
 	peak := "peak " + render.Value(mx, unit)
-	if unit == render.UnitCount && p.spec.Metric.Agg() == "sum" {
+	if unit == render.UnitCount && s.Agg == "sum" {
 		peak += "/" + render.Grain(s.Grain)
 	}
 	rank := map[string]int{"total": 0, "2xx": 0, "4xx": 1, "5xx": 2, "3xx": 3, "other": 4, "1xx": 5}
@@ -299,7 +300,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	var entries []chart.LegendEntry
 	for _, l := range legend {
 		v := render.Value(chart.Sum(l.Vals), unit)
-		if p.spec.Metric.Agg() != "sum" && p.spec.Metric.Agg() != "count" {
+		if s.Agg != "sum" && s.Agg != "count" {
 			v = render.Value(last(l.Vals), unit)
 		}
 		entries = append(entries, chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)})
@@ -307,7 +308,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx panes.DrawContext) {
 	chart.Legend(c, in.X+side, legendY, in.X+in.W-render.Width(peak)-side-2, entries)
 	c.RightText(in.X+in.W-side, legendY, peak, render.Dim, false)
 
-	sc := scale(p.spec.Metric.Agg(), unit, mn, mx)
+	sc := scale(s.Agg, unit, mn, mx)
 	chart.Axis(c, gr, gr.X-2, sc, unit)
 
 	var tops [][]int

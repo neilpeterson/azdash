@@ -52,6 +52,10 @@ type Field struct {
 // field settings (decimals, display name, color, thresholds, mappings) later.
 type FieldConfig struct {
 	Unit string `json:"unit,omitempty"` // as the source reports it
+	// Aggregation is how each value was made from raw data (sum, avg, min,
+	// max, count), when the source says: widgets total sums and counts over
+	// a range and show the last value of the others.
+	Aggregation string `json:"aggregation,omitempty"`
 }
 
 // Len is the number of rows.

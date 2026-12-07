@@ -13,6 +13,7 @@ import (
 	"github.com/neilpeterson/azdash/internal/agent/tools"
 	"github.com/neilpeterson/azdash/internal/app"
 	"github.com/neilpeterson/azdash/internal/app/chat"
+	"github.com/neilpeterson/azdash/internal/catalog"
 	"github.com/neilpeterson/azdash/internal/config"
 	"github.com/neilpeterson/azdash/internal/connect"
 	"github.com/neilpeterson/azdash/internal/history"
@@ -26,7 +27,7 @@ var version = "dev"
 func newChat(path string, hist *history.Store, s config.Settings, conns map[string]connect.Connection) (c app.Chat, bind func(*tea.Program)) {
 	var mu sync.Mutex
 	var prog *tea.Program
-	ed := &tools.Editor{Path: path, History: hist, OnChange: func(d *config.Dashboard, ch tools.Change) {
+	ed := &tools.Editor{Path: path, History: hist, PaneSchema: catalog.PaneSchema(), OnChange: func(d *config.Dashboard, ch tools.Change) {
 		mu.Lock()
 		p := prog
 		mu.Unlock()
@@ -34,7 +35,7 @@ func newChat(path string, hist *history.Store, s config.Settings, conns map[stri
 			p.Send(app.ApplyMsg{Dashboard: d, Note: "agent: " + ch.Summary})
 		}
 	}}
-	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData}}
+	prov := &copilot.Provider{Options: agent.Options{Model: s.Agent.Model, SendData: s.Agent.SendData, Guidance: catalog.Guidance()}}
 	return chat.New(prov, agentTools(ed, conns, s.Agent.SendData)), func(p *tea.Program) {
 		mu.Lock()
 		prog = p
@@ -65,8 +66,8 @@ func serveMCP(name string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	ed := &tools.Editor{Path: path, History: history.Default()}
-	if err := mcp.ServeStdio(context.Background(), version, agentTools(ed, openConnections(connectors()), settings.Agent.SendData)); err != nil && err != io.EOF {
+	ed := &tools.Editor{Path: path, History: history.Default(), PaneSchema: catalog.PaneSchema()}
+	if err := mcp.ServeStdio(context.Background(), version, agentTools(ed, openDefault(catalog.Connectors()), settings.Agent.SendData)); err != nil && err != io.EOF {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

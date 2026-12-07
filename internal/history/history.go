@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -354,6 +356,28 @@ func Summarize(a, b *config.Dashboard) string {
 	}
 	if a.Style != b.Style {
 		parts = append(parts, "style "+b.Style)
+	}
+	var conns []string
+	for n := range a.Connections {
+		conns = append(conns, n)
+	}
+	for n := range b.Connections {
+		if _, ok := a.Connections[n]; !ok {
+			conns = append(conns, n)
+		}
+	}
+	sort.Strings(conns)
+	for _, n := range conns {
+		ca, inA := a.Connections[n]
+		cb, inB := b.Connections[n]
+		switch {
+		case !inA:
+			parts = append(parts, "added connection "+n)
+		case !inB:
+			parts = append(parts, "removed connection "+n)
+		case !reflect.DeepEqual(ca, cb):
+			parts = append(parts, "changed connection "+n)
+		}
 	}
 	titles := func(d *config.Dashboard) map[string]config.Pane {
 		m := map[string]config.Pane{}

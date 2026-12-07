@@ -1,0 +1,278 @@
+// Package catalog lists the kinds of widget and connector azdash knows: a
+// new widget or connector is its package plus one line here. It also turns
+// those lists into what the rest of azdash needs: validation for config,
+// the dashboard file's JSON Schema, the agent's pane schema and
+// instructions. (The lists can't live in widgets or connect, because the
+// packages they list import those.)
+package catalog
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/azdash/internal/connect"
+	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
+	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/azdash/internal/widgets/line"
+	"github.com/neilpeterson/azdash/internal/widgets/table"
+)
+
+// Kinds are the kinds of widget, in the order the agent and errors list
+// them.
+func Kinds() []widgets.Kind {
+	return []widgets.Kind{line.Kind, table.Kind}
+}
+
+// Connectors are the kinds of data source.
+func Connectors() []connect.Connector {
+	return []connect.Connector{&connazure.Connector{}}
+}
+
+// Kind finds a widget kind by type.
+func Kind(typ string) (widgets.Kind, bool) {
+	for _, k := range Kinds() {
+		if k.Type == typ {
+			return k, true
+		}
+	}
+	return widgets.Kind{}, false
+}
+
+// Catalog checks panes, connections and queries against the lists, for
+// config validation (config.SetCatalog).
+type Catalog struct{}
+
+func (Catalog) connector(typ string) connect.Connector {
+	for _, k := range Connectors() {
+		if k.Type() == typ {
+			return k
+		}
+	}
+	return nil
+}
+
+// Use sets the catalog config validates with (once, at startup and in
+// tests).
+func Use() { config.SetCatalog(Catalog{}) }
+
+func (Catalog) PaneTypes() []string {
+	var out []string
+	for _, k := range Kinds() {
+		out = append(out, k.Type)
+	}
+	return out
+}
+
+func (Catalog) ConnectionTypes() []string {
+	var out []string
+	for _, k := range Connectors() {
+		out = append(out, k.Type())
+	}
+	return out
+}
+
+// CheckPane checks a pane has a query and that its options decode, strictly,
+// into its kind's options.
+func (Catalog) CheckPane(p config.Pane) error {
+	k, ok := Kind(p.Type)
+	if !ok {
+		return fmt.Errorf("type %q: no such widget", p.Type)
+	}
+	if len(p.AllQueries()) == 0 {
+		return errors.New("query is required")
+	}
+	if len(p.Options) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(p.Options)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(k.Options()); err != nil {
+		return fmt.Errorf("options: %s", strings.TrimPrefix(err.Error(), "json: "))
+	}
+	return nil
+}
+
+func (c Catalog) CheckConnection(conn config.Connection) error {
+	k := c.connector(conn.Type)
+	if k == nil {
+		return fmt.Errorf("type %q: no such connector", conn.Type)
+	}
+	b, err := json.Marshal(conn.Settings)
+	if err != nil {
+		return err
+	}
+	return k.CheckConfig(b)
+}
+
+func (c Catalog) CheckQuery(connType string, q config.Query) error {
+	k := c.connector(connType)
+	if k == nil {
+		return fmt.Errorf("connection type %q: no such connector", connType)
+	}
+	return k.CheckQuery(q.Fields())
+}
+
+// Guidance is the agent's instructions about widgets and connectors: one
+// line per widget kind, then each connector's paragraph.
+func Guidance() string {
+	var b strings.Builder
+	b.WriteString("Kinds of pane (type):\n")
+	for _, k := range Kinds() {
+		b.WriteString("- " + k.Summary + "\n")
+	}
+	for _, c := range Connectors() {
+		if g := c.Guidance(); g != "" {
+			b.WriteString("\n" + g + "\n")
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// ---------- schemas ----------
+
+type obj = map[string]any
+
+func raw(b json.RawMessage) any {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		panic(err) // a declared schema that isn't JSON is a programming error
+	}
+	return v
+}
+
+func enum(vs []string) obj { return obj{"enum": vs} }
+
+// querySchema is one query on any connection: each connector's query
+// schema with the connection key added to every object it allows.
+func querySchema() any {
+	var alts []any
+	for _, c := range Connectors() {
+		alts = append(alts, withConnection(raw(c.QuerySchema())))
+	}
+	if len(alts) == 1 {
+		return alts[0]
+	}
+	return obj{"anyOf": alts}
+}
+
+func withConnection(v any) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	for _, k := range []string{"oneOf", "anyOf"} {
+		if alts, ok := m[k].([]any); ok {
+			for i := range alts {
+				alts[i] = withConnection(alts[i])
+			}
+		}
+	}
+	if props, ok := m["properties"].(map[string]any); ok {
+		props["connection"] = obj{"type": "string", "description": "the connection it runs on (default " + config.DefaultConnection + ")"}
+	}
+	return m
+}
+
+func fieldConfig(withMatch bool) obj {
+	props := obj{
+		"unit":    enum(config.Units),
+		"display": enum(config.Displays),
+		"mapping": enum(config.Mappings),
+	}
+	o := obj{"type": "object", "additionalProperties": false, "properties": props}
+	if withMatch {
+		props["match"] = obj{"type": "string", "minLength": 1, "description": "the field's exact name"}
+		o["required"] = []string{"match"}
+	}
+	return o
+}
+
+// PaneSchema is one pane in the new form: what add_pane takes and what a
+// file's pane may hold (the file also allows the old metric key).
+func PaneSchema() json.RawMessage {
+	b, _ := json.Marshal(paneSchema(false))
+	return b
+}
+
+func paneSchema(old bool) obj {
+	var types []string
+	var options []any
+	for _, k := range Kinds() {
+		types = append(types, k.Type)
+		options = append(options, obj{
+			"if":   obj{"properties": obj{"type": obj{"const": k.Type}}},
+			"then": obj{"properties": obj{"options": raw(k.Schema)}},
+		})
+	}
+	props := obj{
+		"title":   obj{"type": "string", "minLength": 1},
+		"type":    enum(types),
+		"width":   obj{"enum": []string{"full"}, "description": "full gives the pane its own row."},
+		"height":  obj{"type": "integer", "minimum": config.MinHeight, "description": "Fixed height in rows; omit to share the screen."},
+		"style":   enum(config.Styles),
+		"theme":   enum(config.Themes),
+		"query":   querySchema(),
+		"queries": obj{"type": "array", "minItems": 1, "items": querySchema()},
+		"options": obj{"type": "object", "description": "the widget's own settings"},
+		"fields": obj{"type": "object", "additionalProperties": false, "properties": obj{
+			"defaults":  fieldConfig(false),
+			"overrides": obj{"type": "array", "items": fieldConfig(true)},
+		}},
+	}
+	o := obj{"type": "object", "additionalProperties": false, "required": []string{"title", "type"}, "properties": props, "allOf": options}
+	if old {
+		props["metric"] = obj{"type": "object", "deprecated": true, "description": "The old form of a metrics query; upgraded when the file loads. Use query: { kind: metrics, … }."}
+	}
+	return o
+}
+
+// Schema is the dashboard file's JSON Schema (schema/dashboard.schema.json;
+// a test keeps the file in step).
+func Schema() []byte {
+	var conns []any
+	for _, c := range Connectors() {
+		cfg := raw(c.ConfigSchema()).(map[string]any)
+		props, _ := cfg["properties"].(map[string]any)
+		if props == nil {
+			props = obj{}
+			cfg["properties"] = props
+		}
+		props["type"] = obj{"const": c.Type()}
+		cfg["required"] = []string{"type"}
+		conns = append(conns, cfg)
+	}
+	var conn any = obj{"oneOf": conns}
+	if len(conns) == 1 {
+		conn = conns[0]
+	}
+	s := obj{
+		"$schema":              "https://json-schema.org/draft/2020-12/schema",
+		"$id":                  "https://github.com/neilpeterson/azdash/schema/dashboard.schema.json",
+		"title":                "azdash dashboard",
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"name", "panes"},
+		"properties": obj{
+			"name":        obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
+			"range":       obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
+			"theme":       enum(config.Themes),
+			"style":       enum(config.Styles),
+			"connections": obj{"type": "object", "description": "Named data sources; an azure connection exists even when not named.", "additionalProperties": conn},
+			"panes":       obj{"type": "array", "minItems": 1, "items": paneSchema(true)},
+		},
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	enc.Encode(s)
+	return buf.Bytes()
+}

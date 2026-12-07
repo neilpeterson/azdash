@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -67,6 +69,85 @@ func (*Connector) QuerySchema() json.RawMessage {
 		`"aggregation":{"enum":["sum","avg","min","max","count"]},"split":{"type":"string"}}},` +
 		`{"type":"object","additionalProperties":false,"required":["kind","resource","kql"],"properties":{` +
 		`"kind":{"const":"logs"},"resource":{"type":"string","description":"Azure resource ID"},"kql":{"type":"string"}}}]}`)
+}
+
+// Aggregations are a metrics query's aggregations; sum is the default.
+var Aggregations = []string{"sum", "avg", "min", "max", "count"}
+
+var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/[^/]+/[^/]+/[^/]+(/[^/]+/[^/]+)*$`)
+
+// CheckConfig: an azure connection takes no settings yet.
+func (*Connector) CheckConfig(cfg json.RawMessage) error {
+	var m map[string]any
+	if len(bytes.TrimSpace(cfg)) > 0 && string(bytes.TrimSpace(cfg)) != "null" {
+		if err := json.Unmarshal(cfg, &m); err != nil {
+			return err
+		}
+	}
+	for k := range m {
+		return fmt.Errorf("unknown setting %q: an azure connection takes only type (it signs in with az login)", k)
+	}
+	return nil
+}
+
+// CheckQuery checks a metrics or logs query's keys and values.
+func (*Connector) CheckQuery(fields json.RawMessage) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(fields, &raw); err != nil {
+		return err
+	}
+	var kind string
+	json.Unmarshal(raw["kind"], &kind)
+	allowed := map[string][]string{
+		"metrics": {"kind", "resource", "metric", "aggregation", "split"},
+		"logs":    {"kind", "resource", "kql"},
+	}[kind]
+	if allowed == nil {
+		return fmt.Errorf("kind %q: use metrics or logs", kind)
+	}
+	keys := make([]string, 0, len(raw))
+	for k := range raw {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if !slices.Contains(allowed, k) {
+			return fmt.Errorf("unknown key %q for a %s query: use %s", k, kind, strings.Join(allowed[1:], ", "))
+		}
+		var s string
+		if json.Unmarshal(raw[k], &s) != nil {
+			return fmt.Errorf("%s must be text", k)
+		}
+	}
+	v, err := decodeQuery(connect.Query{Fields: fields})
+	if err != nil {
+		return err
+	}
+	if !resourceRE.MatchString(v.Resource) {
+		return fmt.Errorf("resource %q is not an Azure resource ID", v.Resource)
+	}
+	switch kind {
+	case "metrics":
+		if strings.TrimSpace(v.Metric) == "" {
+			return errors.New("metric is required (an Azure Monitor metric name, e.g. Requests)")
+		}
+		if v.Aggregation != "" && !slices.Contains(Aggregations, v.Aggregation) {
+			return fmt.Errorf("aggregation %q: use one of %s", v.Aggregation, strings.Join(Aggregations, ", "))
+		}
+	case "logs":
+		if strings.TrimSpace(v.KQL) == "" {
+			return errors.New("kql is required")
+		}
+	}
+	return nil
+}
+
+// Guidance is the azure paragraph of the agent's instructions.
+func (*Connector) Guidance() string {
+	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource, kql} runs KQL against a resource's logs. A line pane usually charts a metrics query; a table pane usually shows a logs query.
+To add a pane for a resource you were not given, look it up with find_resources; if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query before adding a table pane.
+Use only resource IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
+The lookup tools only read; they cannot change anything in Azure.`
 }
 
 // Open opens a connection named name. When the clients can't be built (no
@@ -153,6 +234,38 @@ func azureAggregation(a string) string {
 	return "Total"
 }
 
+// Describe names a query's resource and says what it reads.
+func (c *Connection) Describe(q connect.Query) connect.Description {
+	v, _ := decodeQuery(q)
+	name := resourceName(v.Resource)
+	switch v.Kind {
+	case "metrics":
+		agg := v.Aggregation
+		if agg == "" {
+			agg = "sum"
+		}
+		caption := v.Metric + " (" + agg + ")"
+		if v.Split != "" {
+			caption += " by " + v.Split
+		}
+		return connect.Description{Name: name, Caption: caption, From: "Azure Monitor"}
+	case "logs":
+		table := "logs"
+		if f := strings.Fields(v.KQL); len(f) > 0 {
+			table = f[0]
+		}
+		return connect.Description{Name: name, Caption: "logs · " + table, From: "Log Analytics",
+			Empty: "no rows for this range; is diagnostic logging on for " + name + "?"}
+	}
+	return connect.Description{Name: name, Caption: v.Kind, From: "Azure"}
+}
+
+// resourceName is the last segment of a resource ID (the resource's name).
+func resourceName(id string) string {
+	parts := strings.Split(strings.Trim(id, "/"), "/")
+	return parts[len(parts)-1]
+}
+
 // Query runs q for w. Failures come back as *az.Error with a message for
 // the user.
 func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) ([]frame.Frame, error) {
@@ -231,7 +344,11 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 		for i := range vals {
 			vals[i] = dims[k][i]
 		}
-		fl := frame.Field{Name: q.Metric, Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: resp.Unit}}
+		agg := q.Aggregation
+		if agg == "" {
+			agg = "sum"
+		}
+		fl := frame.Field{Name: q.Metric, Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: resp.Unit, Aggregation: agg}}
 		if q.Split != "" {
 			fl.Labels = map[string]string{q.Split: k}
 		}

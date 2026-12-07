@@ -6,9 +6,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/panes"
-	"github.com/neilpeterson/azdash/internal/panes/table"
 	"github.com/neilpeterson/azdash/internal/render/pixels"
+	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/azdash/internal/widgets/table"
 )
 
 // Update handles every message.
@@ -189,7 +189,7 @@ func (m *Model) scrollBy(d int) {
 
 // ---------- selection ----------
 
-func (m *Model) selectedPane() panes.Pane {
+func (m *Model) selectedPane() *pane {
 	if !m.sel.on || m.sel.pos >= len(m.ps) {
 		return nil
 	}
@@ -290,7 +290,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
 			pm := m.toPane(msg)
-			if t, ok := m.ps[pi].(*table.Pane); ok && t.OverHeader(pm.X, pm.Y) {
+			if t, ok := m.ps[pi].Widget.(*table.Pane); ok && t.OverHeader(pm.X, pm.Y) {
 				// sort; never a double-click to full screen
 				m.sel.on, m.sel.pos = true, pi
 				m.sel.lastClick = time.Time{}
@@ -324,7 +324,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 // graphAt finds the chart plot under a screen point and the position across it.
 func (m *Model) graphAt(x, y int) (int, float64) {
 	for i, p := range m.ps {
-		c, ok := p.(panes.Chart)
+		c, ok := p.Widget.(widgets.Chart)
 		if !ok || i >= len(m.frame.screen) || m.frame.screen[i].Empty() {
 			continue
 		}
@@ -340,7 +340,7 @@ func (m *Model) graphAt(x, y int) (int, float64) {
 }
 
 func (m *Model) fracIn(pi, x int) float64 {
-	c, ok := m.ps[pi].(panes.Chart)
+	c, ok := m.ps[pi].Widget.(widgets.Chart)
 	if !ok {
 		return 0
 	}

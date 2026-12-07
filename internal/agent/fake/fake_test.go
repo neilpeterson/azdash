@@ -100,4 +100,7 @@ func TestInstructions(t *testing.T) {
 	if !strings.Contains(off, "do not see metric values") || strings.Contains(on, "do not see metric values") {
 		t.Fatal("data opt-in not reflected")
 	}
+	if g := agent.Instructions(agent.Options{Guidance: "Kinds of pane: line"}); !strings.Contains(g, "\nKinds of pane: line") {
+		t.Fatal("guidance missing")
+	}
 }
