@@ -137,8 +137,8 @@ func checkWorkspace(ws string) error {
 	return fmt.Errorf("workspace %q is not a workspace ARM ID (/subscriptions/…/providers/Microsoft.OperationalInsights/workspaces/<name>) or a Workspace ID (GUID)", ws)
 }
 
-// NeedTarget is the error for a logs query with nowhere to run.
-var NeedTarget = errors.New("a logs query needs resource or workspace (or a connection with workspace)")
+// ErrNeedTarget is the error for a logs query with nowhere to run.
+var ErrNeedTarget = errors.New("a logs query needs resource or workspace (or a connection with workspace)")
 
 // CheckQueryOn checks a query as CheckQuery does, and that a logs query
 // has a resource, a workspace or a connection whose workspace it uses.
@@ -152,7 +152,7 @@ func (c *Connector) CheckQueryOn(cfg, fields json.RawMessage) error {
 	}
 	v, _ := decodeQuery(connect.Query{Fields: fields})
 	if v.Kind == "logs" && v.Resource == "" && v.Workspace == "" && s.Workspace == "" {
-		return NeedTarget
+		return ErrNeedTarget
 	}
 	return nil
 }
@@ -327,7 +327,7 @@ func (c *Connection) target(v query) (id string, workspace bool, err error) {
 	case c.workspace != "":
 		return c.workspace, true, nil
 	}
-	return "", false, NeedTarget
+	return "", false, ErrNeedTarget
 }
 
 // runLogs runs kql against a resource or a workspace: an ARM ID through the
