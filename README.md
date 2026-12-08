@@ -272,14 +272,14 @@ The main ones; press `?` in azdash, or see [docs/keys.md](docs/keys.md), for all
 | `1`–`6`, `←` `→` | Time range: 15m, 1h, 4h, 1d, 7d, 30d |
 | drag, `esc` | Zoom every pane to a window; step back out |
 | hover, `i` | Crosshair and exact values; `i` turns them off |
-| click, `[` `]` | Select a pane; `enter` opens it full screen |
+| click, `tab` `shift+tab` | Select a pane; `enter` opens it full screen, `esc` backs out |
 | `o` `O` | Sort the selected table; reverse |
 | `/` | Agent chat |
-| `u` `U`, `H` | Undo / redo a change; history |
-| `s`, `C` | Cycle chart styles; next theme |
+| `u` `U`, `h` | Undo / redo a change; history |
+| `s`, `c` | Cycle chart styles; next theme |
 | `p` | Dashboard parameters: pick an environment, subscription or resource group |
 | `r` | Refresh now (live ranges refresh every 60 seconds) |
-| `q` | Quit |
+| `q` | Quit (`esc` never quits) |
 
 ## Chart styles
 

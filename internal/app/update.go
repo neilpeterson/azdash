@@ -132,11 +132,11 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.undo()
 	case "U":
 		return m, m.redo()
-	case "H":
+	case "h":
 		return m, m.openHistory()
 	case "p":
 		return m, m.openParams()
-	case "C":
+	case "c":
 		m.cycleTheme()
 	case "d":
 		return m, m.toggleDisco(false)
@@ -148,36 +148,36 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.noHints = !m.noHints
 	case "s":
 		m.cycleStyle()
-	case "[":
+	case "shift+tab":
 		m.moveSel(-1)
-	case "]":
+	case "tab":
 		m.moveSel(1)
-	case "enter", "f":
+	case "enter":
 		m.toggleFull()
-	case "esc", "backspace", "z":
+	case "esc": // back out one step; esc never quits
 		switch {
-		case k == "esc" && m.help.open:
+		case m.help.open:
 			m.help.open = false
 			return m, m.ensureTick()
 		case m.drag.on:
 			m.drag.on = false
-		case m.sel.full && k != "z":
+		case m.sel.full:
 			m.toggleFull()
 		case len(m.zooms) > 0:
 			m.zooms = m.zooms[:len(m.zooms)-1]
 			m.updated = time.Time{}
 			return m, m.load()
-		case k == "esc" && m.o.Chat != nil && m.o.Chat.IsOpen():
+		case m.o.Chat != nil && m.o.Chat.IsOpen():
 			m.o.Chat.Close()
 			return m, m.ensureTick()
-		case k == "esc":
-			return m, tea.Quit
+		case m.sel.on:
+			m.sel.on = false
 		}
 	case "1", "2", "3", "4", "5", "6":
 		return m, m.selectRange(int(k[0] - '1'))
-	case "left", "h":
+	case "left":
 		return m, m.selectRange(m.rangeIdx - 1)
-	case "right", "l", "t", "tab":
+	case "right":
 		return m, m.selectRange(m.rangeIdx + 1)
 	case "r":
 		return m, m.load()

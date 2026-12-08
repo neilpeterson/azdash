@@ -46,7 +46,7 @@ agent:
 | `↑` `↓`, wheel | Scroll the transcript |
 | `esc` | Stop the agent mid-turn; then drop a selection; then close the chat |
 
-Each change is applied at once: the changed pane's border flashes, the chat shows the diff, and the change is saved as a version. Outside the chat, `u` undoes it (press again to go further back), `U` redoes, and `H` lists every version with who made it, so you can go back to any of them. Restoring a version saves it as a new one, so nothing is lost.
+Each change is applied at once: the changed pane's border flashes, the chat shows the diff, and the change is saved as a version. Outside the chat, `u` undoes it (press again to go further back), `U` redoes, and `h` lists every version with who made it, so you can go back to any of them. Restoring a version saves it as a new one, so nothing is lost.
 
 ## What it can do
 

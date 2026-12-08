@@ -71,7 +71,7 @@ func (m *Model) openHistory() tea.Cmd {
 func (m *Model) histKey(k string) tea.Cmd {
 	h := &m.hist
 	switch k {
-	case "esc", "H", "q":
+	case "esc", "h", "q":
 		h.open = false
 	case "up", "k":
 		h.idx = max(0, h.idx-1)

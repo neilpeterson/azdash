@@ -58,45 +58,46 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Decided (#26): a 15-minute range, `15m`, comes first. The presets are `15m 1h 4h 1d 7d 30d` on keys `1`–`6`, in the same order as the header's range tabs and the `←→` cycle (so every other range moves up one key). 4h stays the default. `15m` uses a 1-minute grain (15 points; 1 minute is the finest Azure Monitor metric grain) and the same 60s auto-refresh as every live range. It is accepted wherever a range is named: the file's `range:`, `-range`, and the agent's `set_range` and `test_query`. The `?` fly-out shows `1-6  15m 1h 4h 1d 7d 30d`.
    - Explored: key hints moved from a footer into the header, showing only `? commands` plus hints that apply right now (`y/n` for a pending change, `esc` when zoomed or full screen, `u` after a change, `↑↓` when the view scrolls); hints are clipped so they never run into the status or range tabs.
    - Decided (#15): `.` hides the header's key hints, leaving only `? commands`, and shows them again. The chat and the history list keep their own hints while they have focus. It lasts for the session (not saved, no YAML key) and starts with the hints shown. The `?` fly-out lists it in the app group as `. key hints on / off`.
-   - Explored: a command fly-out (`?`) that slides in from the right and lists every key by group (time, move, panes, inspect, agent, colors, app); `?` or `esc` closes it.
-   - Decided (#16): in the fly-out, a blank row separates each group title from its first key, and another separates groups. Decided (#27): when the groups don't fit the height, the panel scrolls instead of leaving groups off, so every key is reachable at the minimum size (100x18). While it's open, `↑↓`/`j k`, `pgup`/`pgdn`/space, `g`/`G`/`home`/`end` and the wheel over it scroll the panel (not the page or a selected table); the spacing stays. `↑ N more` (keys above) sits right-aligned in the blank row under the panel title, `↓ N more` (keys below) in the blank row above the footer, and the footer reads `↑↓ scroll · ? or esc to close`. Reopening starts at the top. Key descriptions fit the panel (23 columns) and are clipped, never drawn over the border; `s` reads `cycle chart styles`.
+   - Explored: a command fly-out (`?`) that slides in from the right and lists every key by group (groups decided in #54, below); `?` or `esc` closes it.
+   - Decided (#16, revised by #54): in the fly-out, a blank row separates groups. Decided (#27): when the groups don't fit the height, the panel scrolls instead of leaving groups off, so every key is reachable at the minimum size (100x18). While it's open, `↑↓`/`j k`, `pgup`/`pgdn`/space, `g`/`G`/`home`/`end` and the wheel over it scroll the panel (not the page or a selected table); the spacing stays. `↑ N more` (keys above) sits right-aligned in the blank row under the panel title, `↓ N more` (keys below) in the blank row above the footer, and the footer reads `↑↓ scroll · ? or esc to close`. Reopening starts at the top. Key descriptions fit the panel (23 columns) and are clipped, never drawn over the border; `s` reads `cycle chart styles`.
    - Explored: vertical scrolling (`↑↓`/`j k`, mouse wheel, `pgup`/`pgdn`, `g`/`G`) with a scrollbar on the right edge.
-   - Explored: pane selection (click, or `[ ]`) with the border lit in the pane's theme color; the view scrolls to keep the selection on screen. Every pane type is part of the cycle; the log table comes after the charts.
-   - Explored: full-screen drill-in (`enter`/`f` or double-click); `[ ]` flips panes while full screen; `esc` returns to the dashboard at the same scroll position; the header shows a breadcrumb (`azdash › requests › front door · <name>`).
+   - Explored: pane selection (click, or `tab` / `shift+tab` since #54) with the border lit in the pane's theme color; the view scrolls to keep the selection on screen. Every pane type is part of the cycle; the log table comes after the charts.
+   - Explored: full-screen drill-in (`enter` or double-click); `tab` / `shift+tab` flip panes while full screen; `esc` returns to the dashboard at the same scroll position; the header shows a breadcrumb (`azdash › requests › front door · <name>`).
    - Decided: the breadcrumb's second item is the dashboard's `name` from its file (the prototype hardcodes `requests`).
-   - Key map (complete, as explored). Keys act on the dashboard unless the chat has focus; a selected table takes over the scroll keys.
+   - Decided (#54): the key set was reviewed against k9s, lazygit, htop, btop, vim/less and Grafana and standardized on five rules. (1) One key per action; the only alias is a vim letter next to its arrow (`↑↓`/`j k`). (2) Vim letters only move: `h`/`l` no longer change the range. (3) Shift means reverse: `g`/`G`, `o`/`O`, `u`/`U`, `tab`/`shift+tab`; every other key is lowercase (`C` became `c`, `H` became `h`). (4) `esc` only backs out, one step at a time, and never quits; quit is `q` or `ctrl+c`. (5) `tab` moves between panes, as focus does in most UIs; inside the chat it keeps its own meaning. Removed: `h` `l` `t` `tab` as range keys, `z` and `backspace` as back, `f` as full screen, `[` `]` as pane keys, and esc-to-quit.
+   - Key map (complete). Keys act on the dashboard unless the chat has focus; a selected table, bar or text pane takes over the scroll keys.
 
      | Key | Action | Context |
      |---|---|---|
      | `1`–`6` | Range 15m, 1h, 4h, 1d, 7d, 30d | Always |
-     | `←` `→`, `h` `l` | Previous / next range | Always (`t`, `tab` also next range) |
+     | `←` `→` | Previous / next range (wraps) | Always |
      | drag | Zoom every pane to the dragged window | Over a chart |
-     | `esc`, `z`, `backspace` | Back out one level: closes `?`, cancels a drag, leaves full screen (not `z`), pops a zoom, closes the chat, then quits | Dashboard |
-     | `↑` `↓`, `j` `k` | Scroll 2 rows | Page; one table row when the table is selected |
-     | wheel | Scroll 3 rows | Page; table rows when over the table (passes to the page at the ends) |
-     | `pgup` `pgdn`, space | Scroll a screen | Page; a table page when selected |
-     | `g` `G`, `home` `end` | Top / bottom | Page; table top/bottom when selected |
-     | `[` `]`, click | Select previous / next pane | Wraps; the table comes after the charts |
-     | `enter`, `f`, double-click | Full screen the selected pane (toggle) | Dashboard |
+     | `esc` | Back out one step: closes `?`, cancels a drag, leaves full screen, pops a zoom, closes the chat, then clears the selection. Never quits | Dashboard |
+     | `r` | Refresh now | Always |
+     | `tab` / `shift+tab`, click | Select next / previous pane (wraps; file order). While full screen, flips to the next / previous pane | Dashboard |
+     | `enter`, double-click | Full screen the selected pane (toggle); selects the first pane if none is | Dashboard |
+     | `↑` `↓`, `j` `k` | Scroll 2 rows | Page; one row of a selected table, bar or text pane |
+     | wheel | Scroll 3 rows | Page; a pane's rows when over it (passes to the page at the ends) |
+     | `pgup` `pgdn`, space | Scroll a screen | Page; a page of rows when selected |
+     | `g` `G`, `home` `end` | Top / bottom | Page; the rows' top/bottom when selected |
      | hover | Crosshair, markers, tooltip | Over a chart |
-     | `i` | Inspection UI on/off | Always |
      | `o` / `O`, header click | Sort by next column / reverse | Table selected |
-     | `s` | Cycle chart styles: as set, mixed, then each style everywhere | Always |
-     | `C` | Next named theme (whole dashboard; doesn't change the file) | Always |
-     | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
      | `/` | Open the agent chat | Dashboard |
      | `enter` / `tab` / `esc` | Send / cycle example requests / stop the agent or close the chat | Chat focused |
      | `ctrl+f` | Chat full screen / back to the side panel | Chat focused |
      | drag | Select transcript text; release copies it | Over the chat |
      | `ctrl+y` | Copy the last agent reply | Chat focused |
      | `u` / `U` | Undo / redo the last dashboard change (repeatable) | Dashboard |
-     | `H` | Change history: pick any earlier version to go back to | Dashboard |
-     | `r` | Refresh now | Always |
+     | `h` | Change history: pick any earlier version to go back to (`h`, `esc` or `q` closes it) | Dashboard |
+     | `s` | Cycle chart styles: as set, mixed, then each style everywhere | Always |
+     | `c` | Next named theme (whole dashboard; doesn't change the file); also turns disco and the ball off | Always |
+     | `i` | Inspection UI on/off | Always |
+     | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
+     | `.` | Key hints in the header on / off | Dashboard |
      | `p` | Dashboard parameters: pick a value (#39) | Dashboard, when it has parameters |
      | `?` | Command fly-out | Always |
-     | `.` | Key hints in the header on / off | Dashboard |
      | `q`, `ctrl+c` | Quit | `ctrl+c` always; `q` when the chat isn't focused |
-   - Notes on the key map: `tab` means "next range" on the dashboard and "next example" in the chat (fine, since focus decides); `space` pages; `h`/`l` change the range rather than move left/right.
+   - Decided (#54): the `?` fly-out lists one key per line in six groups, ordered by how often they're used: **time** (`1-6` ranges, `← →` previous / next range, drag zoom in, `esc` zoom out, `r` refresh), **panes** (`tab shift+tab` next / previous pane, `enter` full screen, `esc` back, `↑ ↓ j k` scroll, `pgup pgdn` page, `g G` top / bottom), **table** (`o O` sort / reverse, click sort by column), **agent** (`/` chat, `ctrl+f` chat full screen, `ctrl+y` copy last reply, `u U` undo / redo, `h` history), **view** (`s` chart style, `c` theme, `i` inspect on / off, `d` disco, `.` key hints) and **app** (`p` parameters, `?` this panel, `q` quit). Each group title sits directly above its keys, and one blank row separates groups (this replaces #16's blank row under each title). The header hints use the same keys (`tab next pane`, `c theme: ember 1/9`). `b` stays hidden.
    - Open: switching dashboards, a command palette with search, pane-number shortcuts.
 
 2. **Time & zoom**
@@ -112,7 +113,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - Decided (inner padding, #10): text keeps clear of the box. In a line pane: a blank row under the title border, the legend row (swatches and totals from the left, `peak` right-aligned), a blank row, then the chart; the legend, `peak`, axis labels and the chart sit three blank columns in from each side border. A failed-refresh note goes in the blank row under the legend. A short pane (under 12 rows inside) drops the blank rows (the legend on the first row inside, the chart right below) but keeps the three-column sides. In a table pane: a blank row under the title border when the pane is at least 8 rows inside, and columns two blank columns in from each side; the hairline rule and zebra bands still run the full inner width.
      - Its own data fetch, run concurrently with the other panes, using the dashboard's time range (preset or zoom); refetched on range change, zoom, `r` and the 60s auto-refresh; cached per range.
      - The same states: loading, no data, error, and a failed refresh that keeps the last good data.
-     - Selection with `[ ]` or a click (the border lights in the theme's mid color), full screen with `enter`/`f` or double-click, `esc` back.
+     - Selection with `tab` / `shift+tab` or a click (the border lights in the theme's mid color), full screen with `enter` or double-click, `esc` back.
      - A color theme from the dashboard's themes.
      - Its own keys only while it's selected (for example a table's `o` sort and row scrolling); the header hints show them.
    - **Widget types** (decided, #44): `line` (Chart styles), `table` (Table pane), `stat`, `text`, `bar`, `pie` and `heatmap` (below). The pane's `type:` picks the widget and `options:` holds its own settings (decided in #57); field settings (`fields:`) are shared by every widget (Configuration).
@@ -136,7 +137,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - Options: `content`, required: a Markdown subset. `#`, `##`, `###` headings (theme top color bold, title color bold, dim bold); paragraphs, word-wrapped; `**bold**`; `*italic*` shown as plain bright text; `` `code` `` on the tooltip background; `-`, `*` and `1.` lists, one level of nesting, with `•`; `>` quotes with a `│` bar in the theme's mid color; `---` as a hairline; links. Anything else (HTML, images, tables) shows as literal text.
      - Links: `[text](https://…)` is an OSC 8 hyperlink for `https:` only, drawn in the theme's mid color and always followed by the dim host (`edge runbook (wiki.example)`), so a link can't hide where it goes. Other schemes are plain text. azdash never opens a URL; the terminal opens it (cmd/ctrl-click; some terminals need shift-click while mouse reporting is on, which docs/keys.md notes).
      - Height: with no `height:`, the pane fits its content (lines plus borders and padding), at most half the pane area; `height:` may go down to 3. When content overflows and the pane is selected, `↑↓`/`j k`, `pgup`/`pgdn`, `g`/`G` and the wheel scroll it, the bottom border shows `↓ N more`.
-     - Sides padded 3 columns, like a line pane. `C` and disco recolor headings and links.
+     - Sides padded 3 columns, like a line pane. `c` and disco recolor headings and links.
    - Decided (#42): **`bar`**, horizontal bars by category.
      - Data (shared with `pie`): a table frame (the first string field gives the labels, the first number field the values, one bar per row; for example `summarize count() by ApiId`), or a time series (each number field is one category, labeled by its split value, reduced as the line legend does: total for `sum`/`count`, else the last value). Several queries' categories are joined. Duplicate labels are summed; missing values skipped. Errors: `it needs a text column and a number column`, `it has no number field`.
      - Options: `sort` (`value` default, largest first; `name`; `query` keeps the frame's order) and `limit` (default 10, 1–50; the rest are summed into a muted `other` bar).
@@ -258,7 +259,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - A new sort column starts descending for numbers and times (biggest, newest first) and ascending for text. Missing values sort last either way.
      - The sorted header shows `▲`/`▼` in the theme's mid color. The sort is kept across refreshes and range changes.
      - Because the query is capped, sorting reorders only the newest 200 rows; "slowest first" means slowest of those.
-   - **Selection and full screen**: same as other panes. `[ ]` reach the table after the charts; `enter`/`f` or double-click shows only the table, filling the view, with the breadcrumb `azdash › requests › <title> · <resource name>`. The table is hidden while a chart is full screen.
+   - **Selection and full screen**: same as other panes. `tab` reaches the table in file order; `enter` or double-click shows only the table, filling the view, with the breadcrumb `azdash › requests › <title> · <resource name>`. The table is hidden while a chart is full screen.
    - **States**: loading (`loading <range> from Log Analytics…`), no rows (`no rows; is diagnostic logging on for <resource name>?`), error, and a failed refresh that keeps the last rows and shows `refresh failed` above them.
    - Open:
      - Server-side sorting: re-query with `| sort by <column>` so a sort covers the whole range, not just the newest 200 rows.
@@ -277,7 +278,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
    - Rejected: all 10 curated themes. The current ember theme stays the default for now.
    - Decided: ship a few named themes. A dashboard picks one with `theme:`, and a pane can override it with its own `theme:`. Ember is the default.
    - Decided: disco mode (`d`) ships: it rerolls random vivid themes on every pane every 625ms until pressed again; it never changes the file.
-   - Decided (#47): disco ball mode on `b`, an easter egg: it is left out of the `?` fly-out, the README and the key map table above. It is a pixelated mirror ball (half-block pixels, 6 to 14 cells wide with the pane; decided in #88, 25% smaller than first built) hanging on a cord from the top border of the first `line` pane in the file, right of center. It hangs only in a `line` pane: stat, bar, pie, heatmap, table and text panes are skipped, and with no line pane there is no ball, though the light (beams and sparkles, thrown from the top of the dashboard, right of center) still shows and `b` still toggles. It stays pinned there: selecting or full-screening another pane doesn't move it, and while another pane is full screen the ball and its light are not shown. The ball spins about its vertical axis (silver tiles, light from the upper left, tiles flashing white or a disco color as they turn into the light). Its light covers the whole dashboard: six faint colored beams turning with the ball, and sparkles (`·` `+` `✦`) drifting and twinkling over every pane, only on empty cells and chart gridlines (never data, text or box borders). The `?`, history and chat panels draw over the light; `pixels` charts are cut around the ball (beams don't tint images; sparkles show over them). Decided (#91): the ball and disco mode are independent. `b` toggles only the ball and its light: charts keep their colors and there's no DISCO badge. `d` toggles only disco (theme rerolls and the badge). Press both for both; each key turns off only its own mode. One 625ms beat drives the ball's tile flashes and disco's rerolls while either is on. It animates at about 30fps only while the ball is on. `C` turns both off.
+   - Decided (#47): disco ball mode on `b`, an easter egg: it is left out of the `?` fly-out, the README and the key map table above. It is a pixelated mirror ball (half-block pixels, 6 to 14 cells wide with the pane; decided in #88, 25% smaller than first built) hanging on a cord from the top border of the first `line` pane in the file, right of center. It hangs only in a `line` pane: stat, bar, pie, heatmap, table and text panes are skipped, and with no line pane there is no ball, though the light (beams and sparkles, thrown from the top of the dashboard, right of center) still shows and `b` still toggles. It stays pinned there: selecting or full-screening another pane doesn't move it, and while another pane is full screen the ball and its light are not shown. The ball spins about its vertical axis (silver tiles, light from the upper left, tiles flashing white or a disco color as they turn into the light). Its light covers the whole dashboard: six faint colored beams turning with the ball, and sparkles (`·` `+` `✦`) drifting and twinkling over every pane, only on empty cells and chart gridlines (never data, text or box borders). The `?`, history and chat panels draw over the light; `pixels` charts are cut around the ball (beams don't tint images; sparkles show over them). Decided (#91): the ball and disco mode are independent. `b` toggles only the ball and its light: charts keep their colors and there's no DISCO badge. `d` toggles only disco (theme rerolls and the badge). Press both for both; each key turns off only its own mode. One 625ms beat drives the ball's tile flashes and disco's rerolls while either is on. It animates at about 30fps only while the ball is on. `c` turns both off.
    - Decided: random colors on `c` are dropped (prototype-only).
    - Decided: truecolor only (see Platforms & requirements).
    - Decided: nine named themes ship: ember (the default), tide, dusk, lagoon, neon, steel, copper, orchid and azure. They were picked from candidates shown on real charts in the prototype; all nine were kept.
@@ -295,7 +296,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      | orchid | `#7c3aed` → `#d946ef` → `#f9a8d4` | `#fbbf24` | `#f43f5e` |
      | azure | `#0078d4` → `#50e6ff` → `#e3f6ff` | `#ffb900` | `#e81123` |
    - Decided (#65): every theme also has a `Warn` and a `Crit` color, used for threshold levels in every widget. They equal the theme's 4xx and 5xx colors, except ember and copper, whose 4xx colors are purple: ember's warn is `#ffb020` and copper's `#ffc857`. Disco derives warn and crit as it derives 4xx and 5xx.
-   - Decided: `C` cycles the named themes live across the whole dashboard, in the order above, and the header shows `theme: <name> n/9`. It doesn't change the file; the dashboard's `theme:` sets the starting theme. (`C` was "curated themes" in the prototype; random colors on `c` stay dropped.)
+   - Decided: `c` (`C` before #54) cycles the named themes live across the whole dashboard, in the order above, and the header shows `theme: <name> n/9`. It doesn't change the file; the dashboard's `theme:` sets the starting theme. (`C` was "curated themes" in the prototype; random colors on `c` stay dropped.)
    - Open: light mode.
 
 8. **Layout**
@@ -309,7 +310,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
      - Panes are packed into rows in file order: a row closes when the next pane would take it past the full width; `full` always has a row of its own. A row that isn't full stretches its panes in proportion to fill the width (generalizing "a short last row spans the width"). Example: `2/3` then `1/2` closes the row after the `2/3` pane, which stretches to full.
      - Narrow screens: before packing, each pane's fraction is widened one step at a time (`1/4 → 1/3 → 1/2 → 2/3 → full`) until the pane is at least its widget's `MinWidth` (component 3) at the current pane-area width. With the 48-column minimum, line and table panes go to one per row below 100 columns, as today, while `1/4` stat tiles stay side by side. Widening is never saved.
      - Heights: a row whose panes set `height:` takes the largest. A row with no `height:` in which every widget's `MinHeight` is under 16 is a compact row: it takes the largest `MinHeight` of its panes (7 for a row of stats; a text pane its fitted height) and doesn't share the screen. Every other row shares the screen; when that would leave a row below the largest `MinHeight` of its panes, rows are fixed at that height and the pane area scrolls. A shorter widget in a taller row is centered vertically.
-     - The spacing (#10) applies between every pair of panes in a row. Pane order, `[` `]` and the hotkey numbers stay in file order. Full screen is unchanged.
+     - The spacing (#10) applies between every pair of panes in a row. Pane order, `tab` / `shift+tab` and the hotkey numbers stay in file order. Full screen is unchanged.
      - The agent's pane schema lists the widths and says fractions pack left to right in file order ("three in a row" is three consecutive `1/3` panes).
 
 9. **Configuration**
@@ -498,7 +499,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
     - Later providers (tracked, not dropped): the model endpoint provider (Foundry, Azure OpenAI or Anthropic API), the Claude Code provider, and bring-your-own-agent over the MCP server. The provider interface must allow adding them without changing the tools or the chat UI.
     - Decided: agent changes apply at once; there is no approve/reject step. Every change (by the agent or by hand) is saved as a version in the dashboard's history:
       - `u` undoes the last change and can be pressed repeatedly to step further back; `U` redoes.
-      - `H` opens the history: a list of versions with when they were made, who made them (agent or file edit) and a one-line summary; picking one goes back to it (itself saved as a new version, so nothing is lost).
+      - `h` (`H` before #54) opens the history: a list of versions with when they were made, who made them (agent or file edit) and a one-line summary; picking one goes back to it (itself saved as a new version, so nothing is lost).
       - The chat shows what changed (the diff) after it's applied, and the changed pane's border flashes.
     - Decided: only the dashboard file and discovery results are sent to the model by default. Metric values and log rows are sent only when the user turns that on (a setting, off by default).
     - Draft tool set (all typed; config tools only change the dashboard file):
