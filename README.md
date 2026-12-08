@@ -310,3 +310,7 @@ Press `/` and describe a change: "add a table of the last 5xx errors", "move the
 - [docs/keys.md](docs/keys.md): every key.
 - [docs/spec.md](docs/spec.md): the full specification, the source of truth for how azdash behaves.
 - [docs/architecture.md](docs/architecture.md): packages and interfaces, for contributors.
+
+## License
+
+azdash is licensed under the [Apache License 2.0](LICENSE).
