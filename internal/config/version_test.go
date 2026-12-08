@@ -1,0 +1,95 @@
+package config
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var updateMigrations = flag.Bool("update-migrations", false, "rewrite testdata/migrations/*.want.yaml")
+
+// TestMigrationsMatchVersion: every version below Version has its
+// migration. Raising Version without adding one fails here.
+func TestMigrationsMatchVersion(t *testing.T) {
+	if len(migrations) != Version {
+		t.Fatalf("Version is %d but there are %d migrations: add the migration from version %d", Version, len(migrations), Version-1)
+	}
+	for v := 0; v < Version; v++ {
+		if _, err := os.Stat(filepath.Join("testdata", "migrations", vfile(v))); err != nil {
+			t.Errorf("no fixture for the version %d migration: add testdata/migrations/%s", v, vfile(v))
+		}
+	}
+}
+
+func vfile(v int) string { return "v" + string(rune('0'+v)) + ".yaml" }
+
+// TestMigrationFixtures: each testdata/migrations/vN.yaml, parsed and
+// written back, equals vN.want.yaml (-update-migrations rewrites them).
+func TestMigrationFixtures(t *testing.T) {
+	ins, _ := filepath.Glob(filepath.Join("testdata", "migrations", "v*.yaml"))
+	for _, in := range ins {
+		if strings.HasSuffix(in, ".want.yaml") {
+			continue
+		}
+		src, _ := os.ReadFile(in)
+		src = []byte(strings.ReplaceAll(string(src), "\r\n", "\n"))
+		if !IsOld(src) {
+			t.Errorf("%s: not detected as an older format", in)
+		}
+		d, err := Parse(src)
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		got, err := Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.TrimSuffix(in, ".yaml") + ".want.yaml"
+		if *updateMigrations {
+			os.WriteFile(want, got, 0o644)
+			continue
+		}
+		w, err := os.ReadFile(want)
+		if err != nil || strings.ReplaceAll(string(w), "\r\n", "\n") != string(got) { // git may check it out with CRLF on Windows
+			t.Errorf("%s migrated:\n%s\nwant (%s):\n%s", in, got, want, w)
+		}
+		if IsOld(got) {
+			t.Errorf("%s: the migrated file still reads as old", in)
+		}
+	}
+}
+
+func TestVersionRules(t *testing.T) {
+	const body = "name: x\npanes:\n  - title: a\n    type: text\n    options:\n      content: hi\n"
+	cases := []struct {
+		src, err string
+		old      bool
+	}{
+		{src: body},                  // no key: the current format, not rewritten
+		{src: "version: 1\n" + body}, // the current version
+		{src: "version: 2\n" + body, err: "this file is version 2; this azdash reads up to version 1: upgrade azdash"},
+		{src: "version: 0\n" + body, err: "0 isn't a version"},
+		{src: "version: two\n" + body, err: "use a whole number"},
+		{src: "version: -1\n" + body, err: "use a whole number"},
+	}
+	for _, c := range cases {
+		d, err := Parse([]byte(c.src))
+		switch {
+		case c.err == "" && err != nil:
+			t.Errorf("%q: %v", c.src, err)
+		case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+			t.Errorf("%q: got %v, want %q", c.src, err, c.err)
+		case c.err == "" && d.Version != Version:
+			t.Errorf("%q: Version %d in memory, want %d", c.src, d.Version, Version)
+		}
+		if IsOld([]byte(c.src)) {
+			t.Errorf("%q: reads as old", c.src)
+		}
+	}
+	out, _ := Marshal(&Dashboard{Name: "x"})
+	if !strings.HasPrefix(string(out), "version: 1\n") {
+		t.Errorf("Marshal writes the version first:\n%s", out)
+	}
+}

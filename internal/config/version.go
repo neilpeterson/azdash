@@ -1,0 +1,198 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Version is the dashboard file format this build reads and writes. Raise
+// it only for a breaking change (a key renamed or removed, or its meaning
+// changed), and add the migration from the previous version to migrations.
+// New optional keys don't raise it.
+const Version = 1
+
+// migrations[n] turns a version n file into version n+1, on the raw YAML
+// before it's decoded, so a step can read keys the current Go types no
+// longer have. len(migrations) is always Version (a test checks).
+var migrations = []func(root *yaml.Node) error{
+	migrate0to1,
+}
+
+// fileVersion reads a file's version: its version key, or for a file
+// without one, 0 when it's in the first format (detected by shape) and 1
+// otherwise.
+func fileVersion(root *yaml.Node) (int, error) {
+	if root == nil || root.Kind != yaml.MappingNode {
+		return Version, nil // not a mapping: decoding reports it
+	}
+	if v := get(root, "version"); v != nil {
+		n, err := strconv.Atoi(v.Value)
+		if v.Kind != yaml.ScalarNode || err != nil || n < 0 {
+			return 0, fmt.Errorf("line %d: version: use a whole number (this azdash writes %d)", v.Line, Version)
+		}
+		if n > Version {
+			return 0, fmt.Errorf("this file is version %d; this azdash reads up to version %d: upgrade azdash", n, Version)
+		}
+		if n == 0 {
+			return 0, fmt.Errorf("line %d: version: 0 isn't a version: remove the key, or use %d", v.Line, Version)
+		}
+		return n, nil
+	}
+	if isFirstFormat(root) {
+		return 0, nil
+	}
+	return 1, nil
+}
+
+// migrate runs every migration from version v up to Version and sets the
+// version key. It reports whether anything changed.
+func migrate(root *yaml.Node, v int) (bool, error) {
+	if v >= Version {
+		return false, nil
+	}
+	var errs []error
+	for ; v < Version; v++ {
+		if err := migrations[v](root); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	set(root, "version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(Version)})
+	return true, errors.Join(errs...)
+}
+
+// ---------- 0 → 1 ----------
+
+// isFirstFormat reports whether a file is in the first format: a pane with
+// a `metric:` block, or a `query:` with kql but no kind or connection.
+func isFirstFormat(root *yaml.Node) bool {
+	for _, p := range panes(root) {
+		if get(p, "metric") != nil {
+			return true
+		}
+		if q := get(p, "query"); isLogsWithoutKind(q) {
+			return true
+		}
+	}
+	return false
+}
+
+func isLogsWithoutKind(q *yaml.Node) bool {
+	return q != nil && q.Kind == yaml.MappingNode && get(q, "kind") == nil && get(q, "connection") == nil && get(q, "kql") != nil
+}
+
+// migrate0to1: a pane's `metric:` block becomes a metrics query (`name`
+// becomes `metric`, its `unit` becomes fields.defaults.unit), and a
+// `query:` with kql but no kind becomes a logs query.
+func migrate0to1(root *yaml.Node) error {
+	var errs []error
+	for i, p := range panes(root) {
+		if m := get(p, "metric"); m != nil {
+			if get(p, "query") != nil || get(p, "queries") != nil {
+				errs = append(errs, fmt.Errorf("line %d: pane %d: use query, not both metric and query", m.Line, i+1))
+				del(p, "metric")
+				continue
+			}
+			if m.Kind != yaml.MappingNode {
+				errs = append(errs, fmt.Errorf("line %d: pane %d: metric: use a block with resource and name", m.Line, i+1))
+				del(p, "metric")
+				continue
+			}
+			q := &yaml.Node{Kind: yaml.MappingNode}
+			set(q, "kind", scalar("metrics"))
+			for _, k := range [][2]string{{"resource", "resource"}, {"name", "metric"}, {"aggregation", "aggregation"}, {"split", "split"}} {
+				if v := get(m, k[0]); v != nil {
+					set(q, k[1], v)
+				}
+			}
+			if u := get(m, "unit"); u != nil {
+				f := get(p, "fields")
+				if f == nil {
+					f = &yaml.Node{Kind: yaml.MappingNode}
+					set(p, "fields", f)
+				}
+				d := get(f, "defaults")
+				if d == nil {
+					d = &yaml.Node{Kind: yaml.MappingNode}
+					set(f, "defaults", d)
+				}
+				if get(d, "unit") == nil {
+					set(d, "unit", u)
+				}
+			}
+			replace(p, "metric", "query", q)
+		}
+		if q := get(p, "query"); isLogsWithoutKind(q) {
+			q.Content = append([]*yaml.Node{scalar("kind"), scalar("logs")}, q.Content...)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// ---------- YAML node helpers ----------
+
+func panes(root *yaml.Node) []*yaml.Node {
+	ps := get(root, "panes")
+	if ps == nil || ps.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var out []*yaml.Node
+	for _, p := range ps.Content {
+		if p.Kind == yaml.MappingNode {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func get(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// set replaces key's value, or adds the key: at the front for "version",
+// at the end otherwise.
+func set(m *yaml.Node, key string, v *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = v
+			return
+		}
+	}
+	if key == "version" {
+		m.Content = append([]*yaml.Node{scalar(key), v}, m.Content...)
+		return
+	}
+	m.Content = append(m.Content, scalar(key), v)
+}
+
+// replace swaps key old for key new with value v, in the same place.
+func replace(m *yaml.Node, old, new string, v *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == old {
+			m.Content[i] = scalar(new)
+			m.Content[i+1] = v
+			return
+		}
+	}
+}
+
+func del(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = append(m.Content[:i], m.Content[i+2:]...)
+			return
+		}
+	}
+}
+
+func scalar(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }

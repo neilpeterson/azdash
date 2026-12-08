@@ -19,10 +19,13 @@ import (
 
 // Dashboard is one dashboard file.
 type Dashboard struct {
-	Name  string `yaml:"name" json:"name"`
-	Range string `yaml:"range,omitempty" json:"range,omitempty"`
-	Theme string `yaml:"theme,omitempty" json:"theme,omitempty"`
-	Style string `yaml:"style,omitempty" json:"style,omitempty"`
+	// Version is the file format's version (see Version): written on
+	// every save, optional when read.
+	Version int    `yaml:"version,omitempty" json:"version,omitempty"`
+	Name    string `yaml:"name" json:"name"`
+	Range   string `yaml:"range,omitempty" json:"range,omitempty"`
+	Theme   string `yaml:"theme,omitempty" json:"theme,omitempty"`
+	Style   string `yaml:"style,omitempty" json:"style,omitempty"`
 	// Parameters are the dashboard's parameters, in order (#39).
 	Parameters  []Parameter           `yaml:"parameters,omitempty" json:"parameters,omitempty"`
 	Connections map[string]Connection `yaml:"connections,omitempty" json:"connections,omitempty"`
@@ -72,19 +75,6 @@ type Pane struct {
 	Queries []Query        `yaml:"queries,omitempty" json:"queries,omitempty"`
 	Options map[string]any `yaml:"options,omitempty" json:"options,omitempty"`
 	Fields  *Fields        `yaml:"fields,omitempty" json:"fields,omitempty"`
-
-	// OldMetric is the old file format's metric block, read only to be
-	// upgraded (see upgrade); never written.
-	OldMetric *OldMetric `yaml:"metric,omitempty" json:"-"`
-}
-
-// OldMetric is the old `metric:` block.
-type OldMetric struct {
-	Resource    string `yaml:"resource"`
-	Name        string `yaml:"name"`
-	Aggregation string `yaml:"aggregation,omitempty"`
-	Split       string `yaml:"split,omitempty"`
-	Unit        string `yaml:"unit,omitempty"`
 }
 
 // AllQueries returns the pane's queries, whichever form they're written in.
@@ -261,16 +251,41 @@ func SetCatalog(c Catalog) { catalog = c }
 
 // ---------- reading and writing ----------
 
-// Parse reads a dashboard from YAML, upgrades the old format and validates
-// it. Errors carry line numbers where the YAML parser knows them.
+// Parse reads a dashboard from YAML, migrates an older file format to the
+// current one (in memory: the file is only rewritten by the next save) and
+// validates it. Errors carry line numbers where the YAML parser knows them.
 func Parse(data []byte) (*Dashboard, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "yaml: "))
+	}
+	top := &root
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		top = root.Content[0]
+	}
+	v, err := fileVersion(top)
+	if err != nil {
+		return nil, err
+	}
+	changed, merr := migrate(top, v)
+	if changed {
+		// Decode the migrated tree: line numbers in later errors then
+		// refer to it, not the file (only for files being migrated).
+		if data, err = yaml.Marshal(&root); err != nil {
+			return nil, err
+		}
+	}
 	var d Dashboard
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&d); err != nil {
 		return nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
-	errs := upgrade(&d)
+	d.Version = Version // migrated: in memory it's always the current format
+	var errs []error
+	if merr != nil {
+		errs = append(errs, merr)
+	}
 	errs = append(errs, Validate(&d)...)
 	if len(errs) > 0 {
 		return &d, errors.Join(errs...)
@@ -278,66 +293,15 @@ func Parse(data []byte) (*Dashboard, error) {
 	return &d, nil
 }
 
-// upgrade turns the old format into the new one in memory: `metric:`
-// becomes a metrics query (its unit a field setting), and a `query:`
-// without a kind but with kql becomes a logs query. The file itself is
-// only rewritten by the next save.
-func upgrade(d *Dashboard) []error {
-	var errs []error
-	for i := range d.Panes {
-		p := &d.Panes[i]
-		if m := p.OldMetric; m != nil {
-			p.OldMetric = nil
-			if p.Query != nil || len(p.Queries) > 0 {
-				errs = append(errs, fmt.Errorf("%s: use query, not both metric and query", where(i, *p)))
-				continue
-			}
-			q := Query{Kind: "metrics"}
-			q.Set("resource", m.Resource)
-			q.Set("metric", m.Name)
-			if m.Aggregation != "" {
-				q.Set("aggregation", m.Aggregation)
-			}
-			if m.Split != "" {
-				q.Set("split", m.Split)
-			}
-			p.Query = &q
-			if m.Unit != "" {
-				if p.Fields == nil {
-					p.Fields = &Fields{}
-				}
-				if p.Fields.Defaults.Unit == "" {
-					p.Fields.Defaults.Unit = m.Unit
-				}
-			}
-		}
-		if q := p.Query; q != nil && q.Kind == "" && q.Connection == "" {
-			if _, ok := q.Get("kql"); ok {
-				q.Kind = "logs"
-			}
-		}
-	}
-	return errs
-}
-
-// IsOld reports whether data is a dashboard in the old file format, which
-// Parse upgrades in memory. A file that doesn't parse is not old.
+// IsOld reports whether data is a dashboard in an older file format, which
+// Parse migrates in memory. A file that doesn't parse is not old.
 func IsOld(data []byte) bool {
-	var d Dashboard
-	if err := yaml.Unmarshal(data, &d); err != nil {
+	var root yaml.Node
+	if yaml.Unmarshal(data, &root) != nil || len(root.Content) == 0 {
 		return false
 	}
-	for _, p := range d.Panes {
-		if p.OldMetric != nil {
-			return true
-		}
-		if q := p.Query; q != nil && q.Kind == "" && q.Connection == "" {
-			if _, ok := q.Get("kql"); ok {
-				return true
-			}
-		}
-	}
-	return false
+	v, err := fileVersion(root.Content[0])
+	return err == nil && v < Version
 }
 
 // Load reads and validates a dashboard file.
@@ -353,12 +317,15 @@ func Load(path string) (*Dashboard, error) {
 	return d, nil
 }
 
-// Marshal writes a dashboard as YAML (always the new format).
+// Marshal writes a dashboard as YAML in the current format, with its
+// version first.
 func Marshal(d *Dashboard) ([]byte, error) {
+	c := *d
+	c.Version = Version
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(d); err != nil {
+	if err := enc.Encode(&c); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -415,10 +382,6 @@ func (p Pane) Clone() Pane {
 			}
 		}
 		c.Fields = &f
-	}
-	if p.OldMetric != nil {
-		m := *p.OldMetric
-		c.OldMetric = &m
 	}
 	return c
 }

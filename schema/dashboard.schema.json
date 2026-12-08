@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/neilpeterson/azdash/schema/dashboard.schema.json",
+  "$id": "https://github.com/neilpeterson/azdash/schema/v1/dashboard.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -439,11 +439,6 @@
             "minimum": 3,
             "type": "integer"
           },
-          "metric": {
-            "deprecated": true,
-            "description": "The old form of a metrics query; upgraded when the file loads. Use query: { kind: metrics, … }.",
-            "type": "object"
-          },
           "options": {
             "description": "the widget's own settings",
             "type": "object"
@@ -760,6 +755,10 @@
         "orchid",
         "azure"
       ]
+    },
+    "version": {
+      "const": 1,
+      "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); azdash always writes it. A file newer than azdash reads is refused."
     }
   },
   "required": [

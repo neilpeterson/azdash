@@ -113,3 +113,16 @@ func TestLogsWorkspaceValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestSettingsVersion: settings.yaml takes an optional version and
+// refuses a newer one.
+func TestSettingsVersion(t *testing.T) {
+	writeSettings(t, "version: 1\nagent: {model: m}\n")
+	if _, err := config.LoadSettings(); err != nil {
+		t.Fatal(err)
+	}
+	writeSettings(t, "version: 2\n")
+	if _, err := config.LoadSettings(); err == nil || !strings.Contains(err.Error(), "is version 2; this azdash reads up to version 1: upgrade azdash") {
+		t.Fatalf("got %v", err)
+	}
+}

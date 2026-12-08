@@ -12,6 +12,9 @@ import (
 
 // Settings are per-user, not per-dashboard (settings.yaml in ConfigDir).
 type Settings struct {
+	// Version is settings.yaml's format version (SettingsVersion), optional;
+	// a newer one than this build reads is refused.
+	Version int `yaml:"version,omitempty"`
 	// Connections are shared by every dashboard, in the same shape as a
 	// dashboard file's connections:. A dashboard that declares the same
 	// name wins.
@@ -48,11 +51,22 @@ func LoadSettings() (Settings, error) {
 	if err := dec.Decode(&s); err != nil && err.Error() != "EOF" {
 		return s, fmt.Errorf("%s: %v", SettingsPath(), err)
 	}
+	if s.Version > SettingsVersion {
+		return Settings{}, fmt.Errorf("%s is version %d; this azdash reads up to version %d: upgrade azdash", SettingsPath(), s.Version, SettingsVersion)
+	}
+	if s.Version < 0 {
+		return Settings{}, fmt.Errorf("%s: version: use a whole number (%d)", SettingsPath(), SettingsVersion)
+	}
 	if errs := checkConnections(s.Connections); len(errs) > 0 {
 		return s, fmt.Errorf("%s: %w", SettingsPath(), errors.Join(errs...))
 	}
 	return s, nil
 }
+
+// SettingsVersion is settings.yaml's format version. It changes, like the
+// dashboard Version, only for a breaking change; azdash never writes the
+// file, so a change also documents how to update it by hand.
+const SettingsVersion = 1
 
 // shared are settings.yaml's connections, known to every dashboard.
 var shared map[string]Connection

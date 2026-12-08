@@ -1,0 +1,21 @@
+version: 1
+name: old
+range: 1d
+panes:
+  - title: requests
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: RequestCount
+      aggregation: sum
+      split: HttpStatusGroup
+    fields:
+      defaults:
+        unit: count
+  - title: logs
+    type: table
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      kql: AzureDiagnostics | take 5

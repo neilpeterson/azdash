@@ -33,6 +33,8 @@ agent:
   sendData: false
 ```
 
+The settings file takes an optional `version: 1`, like a dashboard file; a newer version is refused with a message to upgrade azdash.
+
 ## Using the chat
 
 | Key | What it does |
