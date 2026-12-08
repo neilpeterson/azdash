@@ -11,6 +11,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/neilpeterson/termetry/internal/config"
@@ -165,9 +167,33 @@ func (s Source) ID() string {
 	return name + "|" + b.String()
 }
 
-// Fetch runs the query for w.
+// Fetch runs the query for w and checks the frames against the frame
+// contract (frame.Check), so a connector's bad frame shows as a pane error
+// instead of being drawn wrong.
 func (s Source) Fetch(ctx context.Context, w data.Window) ([]frame.Frame, error) {
-	return s.Conn.Query(ctx, s.Q, w)
+	fs, err := s.Conn.Query(ctx, s.Q, w)
+	if err != nil {
+		return nil, err
+	}
+	if err := frame.CheckAll(fs); err != nil {
+		return nil, fmt.Errorf("the %s connection returned data termetry can't read: %w", s.Conn.Name(), err)
+	}
+	return fs, nil
+}
+
+// SignIn is implemented by an error that means the user must sign in with
+// another tool: termetry never signs in itself (spec, Sign-in belongs to
+// other tools). Command is what to run ("az login", "gh auth login"), and
+// the error's message names it.
+type SignIn interface{ SignInCommand() string }
+
+// SignInCommand is the command err asks the user to run, or "".
+func SignInCommand(err error) string {
+	var s SignIn
+	if errors.As(err, &s) {
+		return s.SignInCommand()
+	}
+	return ""
 }
 
 // ---------- parameter choices ----------

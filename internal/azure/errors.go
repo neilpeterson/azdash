@@ -43,6 +43,14 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Msg }
+
+// SignInCommand is "az login" for a sign-in failure (connect.SignIn).
+func (e *Error) SignInCommand() string {
+	if e.Kind == KindAuth {
+		return "az login"
+	}
+	return ""
+}
 func (e *Error) Unwrap() error { return e.Err }
 
 // Delay is how long a throttled read asks to wait (0 for other failures);

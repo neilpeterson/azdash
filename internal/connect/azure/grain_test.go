@@ -57,9 +57,15 @@ func TestUsesGrain(t *testing.T) {
 	}
 }
 
-// TestLogsGrain: every logs query gets `let _grain` in front; only one that
-// uses _grain is marked with the grain and capped at 10,000 rows (reported
-// when hit); a zoom sends the zoom's grain.
+// lets is the window contract's KQL lets for w.
+func lets(w data.Window) string {
+	return "let _start = datetime(" + w.Start.UTC().Format(time.RFC3339) + ");\nlet _end = datetime(" + w.End.UTC().Format(time.RFC3339) + ");\nlet _grain = " + Timespan(w.Grain) + ";\n"
+}
+
+// TestLogsGrain: every logs query gets the window's lets (_start, _end,
+// _grain) in front; only one that uses _grain is a series-long frame with
+// the grain and capped at 10,000 rows (reported when hit), and any other is
+// a table; a zoom sends the zoom's window and grain.
 func TestLogsGrain(t *testing.T) {
 	f := &az.FakeLogs{Resp: recorded(t, "logs_timeseries.json")}
 	conn := open(az.Clients{Logs: f})
@@ -69,11 +75,11 @@ func TestLogsGrain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "let _grain = 5m;\n" + strings.TrimSuffix(kql, ";") + "\n| take 10000"
+	want := lets(w) + strings.TrimSuffix(kql, ";") + "\n| take 10000"
 	if f.Calls[0] != want {
 		t.Errorf("sent %q, want %q", f.Calls[0], want)
 	}
-	if fs[0].Meta.Grain != 5*time.Minute || fs[0].Meta.Capped != 0 || fs[0].Len() != 5 {
+	if fs[0].Meta.Type != frame.SeriesLong || fs[0].Meta.Grain != 5*time.Minute || fs[0].Meta.Capped != 0 || fs[0].Len() != 5 {
 		t.Errorf("meta %+v len %d", fs[0].Meta, fs[0].Len())
 	}
 	// the raw rows stay rows (a table pane shows them); the pivot makes series
@@ -84,7 +90,7 @@ func TestLogsGrain(t *testing.T) {
 
 	// a literal bin: no grain, the usual cap
 	fs, _ = conn.Query(context.Background(), logs(appComp, "AppRequests | summarize count() by bin(TimeGenerated, 5m)"), w)
-	if fs[0].Meta.Grain != 0 || !strings.HasPrefix(f.Calls[1], "let _grain = 5m;\n") || !strings.HasSuffix(f.Calls[1], "| take 200") {
+	if fs[0].Meta.Type != frame.Table || fs[0].Meta.Grain != 0 || !strings.HasPrefix(f.Calls[1], lets(w)) || !strings.HasSuffix(f.Calls[1], "| take 200") {
 		t.Errorf("literal bin: %+v %q", fs[0].Meta, f.Calls[1])
 	}
 
@@ -98,7 +104,7 @@ func TestLogsGrain(t *testing.T) {
 	// a zoom refetches with its own grain
 	z := data.ZoomWindow(w.Start, w.Start.Add(2*time.Hour))
 	conn.Query(context.Background(), logs(appComp, kql), z)
-	if !strings.HasPrefix(f.Calls[3], "let _grain = "+Timespan(z.Grain)+";\n") || z.Grain != time.Minute {
+	if !strings.HasPrefix(f.Calls[3], lets(z)) || z.Grain != time.Minute {
 		t.Errorf("zoom sent %q (grain %v)", f.Calls[3], z.Grain)
 	}
 
@@ -121,7 +127,7 @@ func TestTestQueryLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := asJSON(t, out)
-	if !strings.HasPrefix(lg.calls[0], "let _grain = 5m;\n") || !strings.HasSuffix(lg.calls[0], "| take 10000") {
+	if !strings.HasPrefix(lg.calls[0], lets(data.PresetWindow("4h", fixedNow))) || !strings.HasSuffix(lg.calls[0], "| take 10000") {
 		t.Errorf("sent %q", lg.calls[0])
 	}
 	for _, s := range []string{`"fits":true`, `"time":"TimeGenerated"`, `"values":["count_","avg_DurationMs"]`, `"split":["ResultCode"]`, `"series":4`, `"grain":"5m"`} {

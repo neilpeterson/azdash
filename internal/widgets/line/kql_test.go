@@ -18,7 +18,7 @@ import (
 // _grain: raw rows (time, split columns, value columns), marked with the
 // window's grain. Rows are (bucket index, split values…, values…).
 func kqlRows(w data.Window, cols []frame.Field, rows ...[]any) frame.Frame {
-	f := frame.Frame{Fields: cols, Meta: frame.Meta{Fetched: now, Grain: w.Grain}}
+	f := frame.Frame{Fields: cols, Meta: frame.Meta{Type: frame.SeriesLong, Fetched: now, Grain: w.Grain}}
 	start := w.Start.Truncate(w.Grain)
 	for _, r := range rows {
 		for j := range f.Fields {

@@ -31,8 +31,12 @@ type Frame struct {
 
 // Meta is what a connection says about a frame beyond its values.
 type Meta struct {
+	// Type is the frame's kind, declared by the connection that made it
+	// (never guessed from its columns): see Kind.
+	Type    Kind      `json:"type"`
 	Fetched time.Time `json:"fetched"`
-	// Grain is a time series' bucket size (0 for a table).
+	// Grain is a time series' bucket size, the one the source actually
+	// used (0 for a table).
 	Grain time.Duration `json:"grain,omitempty"`
 	// Capped is the row cap a query hit (0 = all rows came back).
 	Capped int `json:"capped,omitempty"`
@@ -166,7 +170,7 @@ func Value(t FieldType, v any) any {
 // ---------- disk cache encoding ----------
 
 // version is the encoding's version; a cache in any other is ignored.
-const version = 1
+const version = 2 // 2: frames declare their kind (Meta.Type)
 
 type encoded struct {
 	Version int     `json:"frames_version"`

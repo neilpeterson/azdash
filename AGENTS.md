@@ -11,6 +11,8 @@ Before starting any work, read:
 
 How issues are triaged, designed and run in parallel: [docs/workflow.md](docs/workflow.md) (for the maintainer and the dispatcher session; not needed to implement an issue).
 
+Writing or changing a connector: [docs/connectors.md](docs/connectors.md), the connector contract.
+
 Original design and rationale: [docs/design.md](docs/design.md).
 
 ## Stack (decided)

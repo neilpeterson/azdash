@@ -1,0 +1,93 @@
+# Writing a connector
+
+A connector is a kind of data source compiled into termetry: `azure` today, with GitHub, Azure Data Explorer and SQL being designed. A connection is a named, configured instance of a connector, declared in a dashboard's `connections:` or in settings.yaml. This guide is the contract a connector meets. It is derived from docs/spec.md (Widgets and data connections: the connector contract), which stays the source of truth.
+
+The idea, borrowed from Grafana: connectors and widgets never know about each other. A connector turns a query into **frames**, and any widget that accepts those frames can draw them.
+
+## Frames
+
+A frame is a set of named, typed fields (columns) of equal length. Field types are `time` (`time.Time`), `number` (`float64`), `string` and `bool`; a missing value is `nil`. A field can carry labels (a split: `{"region": "eastus"}`) and a `Config` (the source's unit, and how values were aggregated).
+
+Every frame **declares its kind** in `Meta.Type`. termetry never guesses a shape from the columns.
+
+| Kind | Shape | `Meta.Grain` |
+|---|---|---|
+| `frame.Series` | Wide: one time field of ascending, unique bucket starts (UTC), then one number field per series, the split in that field's labels | required |
+| `frame.SeriesLong` | Rows: a time field, number fields (the values) and string fields (the split); termetry pivots it into a series before charting | required |
+| `frame.Table` | Rows with any fields | none |
+
+Which widgets read which:
+
+| Widget | `series` | `series-long` | `table` |
+|---|---|---|---|
+| `line`, `heatmap` | yes | yes | no: the pane says why it isn't a time series |
+| `stat`, `bar`, `pie`, `table` | yes | yes | yes |
+
+Pick the kind from what the query asked for, not from what came back: a query that bins by the grain is a series even when it returns no rows.
+
+Other `Meta` fields: `Fetched` (when the data was read; required), `Grain` (a series' bucket size, the one the source actually used: at least the window's) and `Capped` (the row cap the query hit, 0 for none).
+
+A field's `Config.Aggregation` (`sum`, `avg`, `min`, `max`, `count`) is how each value was made, separate from the kind: widgets total sums and counts over a range and show the last value of the others. `Config.Unit` is the unit as the source reports it, from termetry's list (`count`, `ms`, `seconds`, `percent`, `bytes`, `bytes/s`, `count/s`, `ratio`).
+
+## The time window
+
+`Query(ctx, q, w)` gets a `data.Window`: `Start` and `End` (UTC, end exclusive, truncated to the minute) and `Grain` (always set, for tables too).
+
+- **Query languages** get the window as variables named `_start`, `_end` and `_grain`, defined through the language's own mechanism and never spliced into the query text as strings:
+  - KQL: `let _start = datetime(…); let _end = datetime(…); let _grain = 5m;` in front of the query (see `LogsKQL` in `internal/connect/azure`).
+  - SQL: parameters `@_start`, `@_end` (UTC `datetime2`) and `@_grain` (whole seconds).
+- **APIs without a query language** (Azure metrics, GitHub) take the window as request arguments.
+- If the source can limit a query to the window itself, do it, so users don't need a time filter. If it can't, your user guide says to filter on `_start` and `_end`.
+- Dashboard parameters (`${name}`) are resolved before your connector sees the query. They are not the window.
+
+Series frames: times are bucket starts in UTC. A missing bucket may be absent or `nil`; termetry fills it (0 for sums and counts, the last value carried forward otherwise).
+
+## No data and errors
+
+- **No data** is a frame of the right kind with no rows. The pane says `no data for this range`.
+- A query succeeds or fails as a whole.
+- **Sign-in:** termetry never signs in. An error that means the user must sign in implements `connect.SignIn` (`SignInCommand() string`, for example `az login` or `gh auth login`), and its message names that command.
+- **Throttling:** an error that implements `data.Delayer` (`Delay() time.Duration`) makes the loader back off for that long.
+- Any other error's message is shown in the pane as is: write it for the user.
+- Honor `ctx`: return when it's cancelled or past its deadline.
+
+## The interfaces
+
+```go
+type Connector interface {
+    Type() string                          // the connection's type: "azure"
+    ConfigSchema() json.RawMessage         // the connection's settings
+    QuerySchema() json.RawMessage          // one query's fields
+    CheckConfig(cfg json.RawMessage) error // when a file loads
+    CheckQuery(fields json.RawMessage) error
+    Guidance() string                      // a paragraph for the agent
+    Open(name string, cfg json.RawMessage, env Env) (Connection, error)
+}
+type Connection interface {
+    Name() string
+    Query(ctx context.Context, q Query, w data.Window) ([]frame.Frame, error)
+}
+```
+
+Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret), `Validator` (the agent's `test_query`), `Discoverer` (lookups the agent can call) and `Choices` (a parameter's choices).
+
+## What every connector promises
+
+- **Read-only.** A dashboard never changes what it reads. HTTP connectors go through the guard and the audit log. Others open read-only sessions (for example SQL with `ApplicationIntent=ReadOnly`), and their guide recommends a read-only role.
+- **No credentials.** Sign-in belongs to another tool (the Azure CLI, `gh`, the OS credential store). Never ask for, store, cache or log a secret.
+- **Safe to call concurrently.** `Query` runs from several goroutines at once.
+- **Stable frames.** Field names are unique within a frame (labels tell series of the same name apart), and their order is stable from one fetch to the next.
+
+## Checks
+
+- `frame.Check` holds the frame rules. termetry runs it on every frame a connection returns; a bad frame shows as `the <connection> connection returned data termetry can't read: <reason>` instead of being drawn wrong.
+- `internal/connect/connecttest` runs your queries and checks their frames against the contract: kinds, the window, the grain, and concurrent calls. Every connector has a conformance test that calls `connecttest.Run` over its query kinds, including an empty result, and `connecttest.Error` on a sign-in failure. See `internal/connect/azure/conformance_test.go`.
+
+## Adding a connector
+
+1. A spec decision for its query kinds, settings and messages (docs/spec.md), and an issue.
+2. A package under `internal/connect/<name>` with the `Connector` and `Connection`.
+3. One line in `catalog.Connectors()`.
+4. Answers for its queries in the demo connector, so `termetry demo` and tests work without the source.
+5. A conformance test with `connecttest`.
+6. The user guide for its settings and queries (docs/dashboards.md), and its `Guidance()` for the agent.

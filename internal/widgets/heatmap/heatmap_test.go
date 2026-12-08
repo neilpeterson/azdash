@@ -32,7 +32,7 @@ func long(w data.Window, buckets []any, val func(i, b int) any) frame.Frame {
 	if _, ok := buckets[0].(string); ok {
 		typ = frame.String
 	}
-	f := frame.Frame{Meta: frame.Meta{Grain: w.Grain}, Fields: []frame.Field{
+	f := frame.Frame{Meta: frame.Meta{Type: frame.SeriesLong, Grain: w.Grain}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time},
 		{Name: "bucket", Type: typ},
 		{Name: "count_", Type: frame.Number},
@@ -54,7 +54,7 @@ func long(w data.Window, buckets []any, val func(i, b int) any) frame.Frame {
 
 // split is a metrics split: a time field and one number field per value.
 func split(w data.Window, labels []string, val func(i, b int) float64) frame.Frame {
-	f := frame.Frame{Meta: frame.Meta{Grain: w.Grain}}
+	f := frame.Frame{Meta: frame.Meta{Type: frame.Series, Grain: w.Grain}}
 	n := int(w.End.Sub(w.Start) / w.Grain)
 	times := make([]any, n)
 	for i := range times {
@@ -102,9 +102,9 @@ func TestAccepts(t *testing.T) {
 	if err := Accepts([]frame.Frame{ok, split(w, []string{"a"}, func(int, int) float64 { return 1 })}); err != nil {
 		t.Errorf("good frames: %v", err)
 	}
-	noCount := frame.Frame{Meta: frame.Meta{Grain: w.Grain}, Fields: []frame.Field{
+	noCount := frame.Frame{Meta: frame.Meta{Type: frame.SeriesLong, Grain: w.Grain}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time}, {Name: "count_", Type: frame.Number}}}
-	noTime := frame.Frame{Fields: []frame.Field{{Name: "ApiId", Type: frame.String}, {Name: "n", Type: frame.Number}}}
+	noTime := frame.Frame{Meta: frame.Meta{Type: frame.Table}, Fields: []frame.Field{{Name: "ApiId", Type: frame.String}, {Name: "n", Type: frame.Number}}}
 	noGrain := ok
 	noGrain.Meta.Grain = 0
 	nested := ok
@@ -118,7 +118,7 @@ func TestAccepts(t *testing.T) {
 		"no time":                {noTime, ErrShape},
 		"no grain":               {noGrain, frame.ErrNoGrain},
 		"nested":                 {nested, frame.ErrNested},
-		"metrics with no number": {frame.Frame{Meta: frame.Meta{Grain: w.Grain}, Fields: []frame.Field{{Name: "t", Type: frame.Time}}}, ErrShape},
+		"metrics with no number": {frame.Frame{Meta: frame.Meta{Type: frame.Series, Grain: w.Grain}, Fields: []frame.Field{{Name: "t", Type: frame.Time}}}, ErrShape},
 	} {
 		if err := Accepts([]frame.Frame{c.f}); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)

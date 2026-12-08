@@ -24,7 +24,8 @@ internal/history/           saved versions of a dashboard: undo, redo, history l
 internal/guard/             read-only request policy, audit log
 internal/azure/             credential and guarded Azure clients (metrics, logs, Resource Graph, metric definitions)
 internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
-internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, a fake for tests
+internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, SignIn, a fake for tests
+internal/connect/connecttest/ the conformance test every connector runs (docs/connectors.md)
 internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
 internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
@@ -250,9 +251,12 @@ type Field struct {
     Labels map[string]string // a split: {"Location": "East US"}
     Config FieldConfig       // what the connection reports: unit, aggregation (metrics)
 }
-// Meta: Fetched, Grain (time series), Capped (the row cap hit, 0 = none).
-// A time series is one frame: a time field, then a number field per series
-// labeled with its split value. A table is one frame, a field per column.
+// Meta: Type (the declared kind: Series, SeriesLong or Table, #99), Fetched,
+// Grain (time series: the bucket size the source used), Capped (the row cap
+// hit, 0 = none). A wide time series (Series) is one frame: a time field,
+// then a number field per series labeled with its split value. SeriesLong
+// is rows to pivot; a Table is rows. frame.Check holds the rules; the
+// connector contract is docs/connectors.md.
 
 // internal/connect
 type Connector interface {
@@ -340,6 +344,7 @@ Rules:
 - **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, checks `Type.Accepts` on the frames in query order and hands them to `Widget.SetData`. Frames a widget can't take show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
 - **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Type.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Type.Options`). Tests keep the schema file and each options schema in step.
 - **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors; `Format` by unit and decimals, `LevelOf` and `LevelColor` for thresholds in the theme's `Warn`/`Crit`, `Scale` for min and max; `Categorical` and `Other`, the palette for categories), so every widget formats and colors the same way.
+- **The connector contract (#99)** is docs/connectors.md: frames declare their kind (`Meta.Type`), the window reaches query languages as `_start`, `_end` and `_grain`, no data is a typed frame with no rows, a sign-in error implements `connect.SignIn`. `connect.Source.Fetch` runs `frame.CheckAll` on every result, so a bad frame is a pane error, never a wrong drawing. Each connector has a conformance test through `internal/connect/connecttest`.
 - **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard. When its clients can't be built (no Azure CLI), the azure connection still opens and every query fails with that error, so the dashboard opens and panes show it.
 
 ## Testing

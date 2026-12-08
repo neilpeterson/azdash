@@ -142,12 +142,16 @@ func TestAggregationOf(t *testing.T) {
 	}
 }
 
+// TestLong: the declared kind decides, never the columns (#99): a wide
+// series without aggregations isn't long, and series-long or table rows are.
 func TestLong(t *testing.T) {
-	wide := Frame{Fields: []Field{{Type: Time}, {Type: Number, Config: FieldConfig{Aggregation: "sum"}}}}
+	wide := Frame{Fields: []Field{{Type: Time}, {Type: Number}}, Meta: Meta{Type: Series}}
 	if Long(wide) {
-		t.Error("a metrics series isn't long")
+		t.Error("a declared series isn't long")
 	}
-	if !Long(Frame{Fields: []Field{{Type: Time}, {Type: Number}}}) || !Long(Frame{Fields: []Field{{Type: Time}, {Type: String}, {Type: Number, Config: FieldConfig{Aggregation: "sum"}}}}) {
-		t.Error("KQL rows are long")
+	for _, k := range []Kind{SeriesLong, Table} {
+		if !Long(Frame{Fields: []Field{{Type: Time}, {Type: Number, Config: FieldConfig{Aggregation: "sum"}}}, Meta: Meta{Type: k}}) {
+			t.Errorf("%s is long", k)
+		}
 	}
 }

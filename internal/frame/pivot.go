@@ -35,17 +35,11 @@ type Shape struct {
 	Split  []string
 }
 
-// Long reports whether f is a long frame (rows of time, labels and
-// values, as a KQL summarize returns them) rather than a time series
-// already: it has a string column, or a number column with no aggregation.
-func Long(f Frame) bool {
-	for _, fl := range f.Fields {
-		if fl.Type == String || (fl.Type == Number && fl.Config.Aggregation == "") {
-			return true
-		}
-	}
-	return false
-}
+// Long reports whether f is rows rather than a wide time series, by its
+// declared kind (never by its columns): a SeriesLong frame is pivoted
+// before it's charted, and a Table is rows that ShapeOf says why it can't
+// be charted.
+func Long(f Frame) bool { return f.Meta.Type != Series }
 
 // ShapeOf reads a long frame's columns, or says why it isn't a time
 // series.
@@ -179,6 +173,7 @@ func Pivot(f Frame, start time.Time) (Frame, error) {
 		times[i] = start.Add(time.Duration(i) * g)
 	}
 	out := Frame{Name: f.Name, Meta: f.Meta}
+	out.Meta.Type = Series
 	out.Fields = []Field{{Name: tf.Name, Type: Time, Values: times, Config: tf.Config}}
 
 	sort.Slice(keys, func(a, b int) bool {

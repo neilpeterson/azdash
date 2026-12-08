@@ -59,18 +59,25 @@ func Timespan(g time.Duration) string {
 	return fmt.Sprintf("%dms", g/time.Millisecond)
 }
 
-// LogsKQL is the KQL termetry sends for kql over a window of grain g:
-// `let _grain = <g>;` in front (a user's own let _grain comes after, so
-// theirs wins), then the query, then a row cap: capDefault, or GrainRowCap
-// when the query uses _grain. It returns the KQL and the cap. Panes and
-// test_query both build their KQL here.
-func LogsKQL(kql string, g time.Duration, capDefault int) (string, int) {
+// LogsKQL is the KQL termetry sends for kql over window w: the window
+// contract's lets in front (`let _start = datetime(…); let _end =
+// datetime(…); let _grain = <g>;`; a user's own let of the same name comes
+// after, so theirs wins), then the query, then a row cap: capDefault, or
+// GrainRowCap when the query uses _grain. It returns the KQL and the cap.
+// Panes and test_query both build their KQL here.
+func LogsKQL(kql string, w data.Window, capDefault int) (string, int) {
 	kql = strings.TrimRight(strings.TrimSpace(kql), ";")
 	limit := capDefault
 	if UsesGrain(kql) {
 		limit = GrainRowCap
 	}
-	return fmt.Sprintf("let _grain = %s;\n%s\n| take %d", Timespan(g), kql, limit), limit
+	return fmt.Sprintf("let _start = %s;\nlet _end = %s;\nlet _grain = %s;\n%s\n| take %d",
+		kqlTime(w.Start), kqlTime(w.End), Timespan(w.Grain), kql, limit), limit
+}
+
+// kqlTime is t as a KQL datetime literal, in UTC.
+func kqlTime(t time.Time) string {
+	return "datetime(" + t.UTC().Format(time.RFC3339) + ")"
 }
 
 // Connector opens azure connections. With no Clients it builds the guarded
@@ -272,7 +279,7 @@ func checkTarget(resource, workspace string) error {
 
 // Guidance is the azure paragraph of the agent's instructions.
 func (*Connector) Guidance() string {
-	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: termetry defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own) and puts let _grain = <grain>; in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
+	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: termetry defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own), and _start and _end as the range's start and end, and puts their lets in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
 To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table or line pane; for a query that uses _grain, test_query says whether it fits a line chart.
 Use only resource and workspace IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
 The lookup tools only read; they cannot change anything in Azure.`
@@ -500,14 +507,14 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 		if err != nil {
 			return nil, err
 		}
-		kql, limit := LogsKQL(v.KQL, w.Grain, RowCap)
+		kql, limit := LogsKQL(v.KQL, w, RowCap)
 		resp, err := c.runLogs(ctx, id, kql, w.Start, w.End)
 		if err != nil {
 			return nil, az.Explain(err, id)
 		}
 		f := logsFrame(resp, time.Now())
 		if UsesGrain(v.KQL) { // only a query that bins by _grain is a time series
-			f.Meta.Grain = w.Grain
+			f.Meta.Type, f.Meta.Grain = frame.SeriesLong, w.Grain
 		}
 		if len(resp.Rows) >= limit {
 			f.Meta.Capped = limit
@@ -550,7 +557,7 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 	f := frame.Frame{
 		Name:   q.Metric,
 		Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}},
-		Meta:   frame.Meta{Fetched: now, Grain: w.Grain},
+		Meta:   frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain},
 	}
 	for _, k := range keys {
 		vals := make([]any, n)
@@ -579,7 +586,7 @@ var kqlTypes = map[string]frame.FieldType{
 
 // logsFrame is a log query's first table, one field per column.
 func logsFrame(resp az.LogResponse, now time.Time) frame.Frame {
-	f := frame.Frame{Meta: frame.Meta{Fetched: now}}
+	f := frame.Frame{Meta: frame.Meta{Type: frame.Table, Fetched: now}}
 	for i, c := range resp.Cols {
 		t, ok := kqlTypes[c.Type]
 		if !ok {
