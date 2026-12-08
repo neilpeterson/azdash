@@ -57,7 +57,7 @@ func golden(t *testing.T, name, out string) {
 // series is a metrics answer: a time field, then one number field per
 // split value (or one total).
 func series(w data.Window, split string, vals map[string]func(i int) float64, keys []string) []frame.Frame {
-	f := frame.Frame{Meta: frame.Meta{Fetched: now, Grain: w.Grain}}
+	f := frame.Frame{Meta: frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain}}
 	n := int(w.End.Sub(w.Start) / w.Grain)
 	times := make([]any, n)
 	for i := range times {
@@ -135,7 +135,7 @@ func TestGoldenNoNewKeys(t *testing.T) {
 		ds = append(ds, d)
 		bs = append(bs, float64(i)*1234.5)
 	}
-	tf := []frame.Frame{{Meta: frame.Meta{Fetched: now}, Fields: []frame.Field{
+	tf := []frame.Frame{{Meta: frame.Meta{Type: frame.Table, Fetched: now}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
 		{Name: "url_s", Type: frame.String, Values: urls},
 		{Name: "responseCode_d", Type: frame.Number, Values: cs},

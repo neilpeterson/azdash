@@ -569,6 +569,10 @@ func logs(q query, w data.Window, now time.Time) frame.Frame {
 		f = rows(q, p, w)
 	}
 	f.Meta.Fetched = now
+	f.Meta.Type = frame.Table
+	if f.Meta.Grain > 0 { // binned by _grain: a time series, as the azure connector says
+		f.Meta.Type = frame.SeriesLong
+	}
 	return f
 }
 

@@ -209,7 +209,7 @@ func metrics(q query, w data.Window, now time.Time) frame.Frame {
 	f := frame.Frame{
 		Name:   q.Metric,
 		Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}},
-		Meta:   frame.Meta{Fetched: now, Grain: w.Grain},
+		Meta:   frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain},
 	}
 	values, shares := []string{""}, []float64{1}
 	if q.Split != "" {

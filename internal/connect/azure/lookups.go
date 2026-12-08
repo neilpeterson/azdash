@@ -287,7 +287,7 @@ func (c *Connection) Validate(ctx context.Context, q connect.Query, w data.Windo
 	if err != nil {
 		return nil, err
 	}
-	kql, limit := LogsKQL(v.KQL, w.Grain, testQueryCap)
+	kql, limit := LogsKQL(v.KQL, w, testQueryCap)
 	r, err := c.runLogs(ctx, id, kql, w.Start, w.End)
 	if err != nil {
 		return nil, forModel(err)
@@ -382,7 +382,7 @@ func columns(cs []az.Column) []col {
 // draws; or why it doesn't fit (the reason a line pane would show).
 func lineShape(r az.LogResponse, w data.Window) map[string]any {
 	f := logsFrame(r, time.Time{})
-	f.Meta.Grain = w.Grain
+	f.Meta.Type, f.Meta.Grain = frame.SeriesLong, w.Grain
 	sh, err := frame.ShapeOf(f)
 	if err != nil {
 		return map[string]any{"fits": false, "reason": err.Error()}

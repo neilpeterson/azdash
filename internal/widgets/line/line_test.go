@@ -55,7 +55,7 @@ func fake(split bool, agg string) (*Pane, data.Window) {
 // frames is a metrics connection's answer: a time field and one number
 // field per key, labeled with the split's value.
 func frames(w data.Window, dims map[string][]float64, split string) []frame.Frame {
-	f := frame.Frame{Meta: frame.Meta{Fetched: now, Grain: w.Grain}}
+	f := frame.Frame{Meta: frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain}}
 	n := 0
 	for _, v := range dims {
 		n = len(v)

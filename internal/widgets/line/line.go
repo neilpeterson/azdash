@@ -257,6 +257,7 @@ func (p *Pane) read(k string, fs []frame.Frame, shorts []string) Series {
 			pf, err := frame.Pivot(f, p.windows[k].Start)
 			if err != nil {
 				pf = frame.Frame{Meta: f.Meta}
+				pf.Meta.Type = frame.Series
 			}
 			f = pf
 		}

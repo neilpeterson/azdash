@@ -72,7 +72,7 @@ func conn(n int) *connect.Fake {
 			two = append(two, 1000+300*math.Sin(float64(i)/4))
 			four = append(four, 90+60*math.Sin(float64(i)/2))
 		}
-		f := frame.Frame{Meta: frame.Meta{Fetched: time.Now(), Grain: w.Grain}, Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}}}
+		f := frame.Frame{Meta: frame.Meta{Type: frame.Series, Fetched: time.Now(), Grain: w.Grain}, Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}}}
 		unit := frame.FieldConfig{Unit: "Count", Aggregation: "sum"} // metrics: wide, not long rows
 		if mq.Split == "" {
 			f.Fields = append(f.Fields, frame.Field{Name: mq.Metric, Type: frame.Number, Values: two, Config: unit})
@@ -94,7 +94,7 @@ func logRows(n int) []frame.Frame {
 		codes = append(codes, float64([]int{200, 404, 500}[i%3]))
 		durs = append(durs, float64(10+i))
 	}
-	return []frame.Frame{{Meta: frame.Meta{Fetched: now}, Fields: []frame.Field{
+	return []frame.Frame{{Meta: frame.Meta{Type: frame.Table, Fetched: now}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
 		{Name: "url_s", Type: frame.String, Values: urls},
 		{Name: "responseCode_d", Type: frame.Number, Values: codes},
