@@ -47,6 +47,12 @@ Some tests compare against saved output. When you change something on screen on 
 go test ./cmd/azdash -run TestDemoGolden -update
 ```
 
+The README's demo GIF is recorded from a script with [vhs](https://github.com/charmbracelet/vhs) (`brew install vhs`). Re-record it after a visible change:
+
+```bash
+vhs docs/media/demo.tape
+```
+
 ## Pull requests
 
 - One issue per branch and PR. Name the branch `issue-<n>-<slug>`.

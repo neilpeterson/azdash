@@ -4,11 +4,15 @@
 
 Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
 
+![azdash demo: range changes, one series at a time, inspect, full screen and themes](docs/media/demo.gif)
+
 ## Overview
 
 azdash replaces Azure portal dashboards with a terminal UI. Run `azdash <dashboard>` and the dashboard renders in your terminal, using your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
 
 Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". azdash, agent included, is read-only against Azure whatever your role allows; the only thing it writes is its own dashboard files.
+
+azdash sends no telemetry: it talks only to the services your dashboards read (and, if you use the agent, GitHub Copilot).
 
 Azure is where azdash starts. The aim is Grafana in the terminal: the same dashboards over other sources too (GitHub, Azure Data Explorer and SQL are being designed).
 
