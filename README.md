@@ -1,4 +1,7 @@
 # azdash
+
+[![ci](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/azdash/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/azdash)
+
 Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
 
 ## Overview
@@ -307,3 +310,7 @@ Press `/` and describe a change: "add a table of the last 5xx errors", "move the
 - [docs/keys.md](docs/keys.md): every key.
 - [docs/spec.md](docs/spec.md): the full specification, the source of truth for how azdash behaves.
 - [docs/architecture.md](docs/architecture.md): packages and interfaces, for contributors.
+
+## License
+
+azdash is licensed under the [Apache License 2.0](LICENSE).
