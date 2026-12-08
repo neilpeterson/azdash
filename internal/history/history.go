@@ -363,9 +363,53 @@ func Diff(a, b *config.Dashboard) []string {
 	return DiffLines(strings.Split(strings.TrimRight(string(x), "\n"), "\n"), strings.Split(strings.TrimRight(string(y), "\n"), "\n"))
 }
 
+// maxDiffLines caps the lines the LCS compares on each side, after the
+// common start and end are trimmed: its table is n×m. Past it, the changed
+// middle shows as all removed, then all added.
+const maxDiffLines = 2000
+
+// diffOp is one line of a diff: ' ' kept, '-' removed, '+' added.
+type diffOp struct {
+	k byte
+	s string
+}
+
 // DiffLines diffs two line lists (LCS), keeping one line of context.
 func DiffLines(a, b []string) []string {
+	// Trim the common start and end: an edit usually touches a few lines.
+	p := 0
+	for p < len(a) && p < len(b) && a[p] == b[p] {
+		p++
+	}
+	q := 0
+	for q < len(a)-p && q < len(b)-p && a[len(a)-1-q] == b[len(b)-1-q] {
+		q++
+	}
+	var ops []diffOp
+	for _, l := range a[:p] {
+		ops = append(ops, diffOp{' ', l})
+	}
+	ops = append(ops, diffMiddle(a[p:len(a)-q], b[p:len(b)-q])...)
+	for _, l := range a[len(a)-q:] {
+		ops = append(ops, diffOp{' ', l})
+	}
+	return withContext(ops)
+}
+
+// diffMiddle diffs the changed middle by LCS, or, past maxDiffLines,
+// shows it all removed and then all added.
+func diffMiddle(a, b []string) []diffOp {
 	n, m := len(a), len(b)
+	var ops []diffOp
+	if n > maxDiffLines || m > maxDiffLines {
+		for _, l := range a {
+			ops = append(ops, diffOp{'-', l})
+		}
+		for _, l := range b {
+			ops = append(ops, diffOp{'+', l})
+		}
+		return ops
+	}
 	lcs := make([][]int, n+1)
 	for i := range lcs {
 		lcs[i] = make([]int, m+1)
@@ -379,26 +423,27 @@ func DiffLines(a, b []string) []string {
 			}
 		}
 	}
-	type op struct {
-		k byte
-		s string
-	}
-	var ops []op
 	i, j := 0, 0
 	for i < n || j < m {
 		switch {
 		case i < n && j < m && a[i] == b[j]:
-			ops = append(ops, op{' ', a[i]})
+			ops = append(ops, diffOp{' ', a[i]})
 			i++
 			j++
 		case j < m && (i == n || lcs[i][j+1] >= lcs[i+1][j]):
-			ops = append(ops, op{'+', b[j]})
+			ops = append(ops, diffOp{'+', b[j]})
 			j++
 		default:
-			ops = append(ops, op{'-', a[i]})
+			ops = append(ops, diffOp{'-', a[i]})
 			i++
 		}
 	}
+	return ops
+}
+
+// withContext keeps the changed lines and one line around each, with "…" for
+// a gap.
+func withContext(ops []diffOp) []string {
 	keep := make([]bool, len(ops))
 	for k, o := range ops {
 		if o.k != ' ' {

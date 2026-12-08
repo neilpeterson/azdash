@@ -1,0 +1,831 @@
+{
+  "add_pane": {
+    "additionalProperties": false,
+    "properties": {
+      "pane": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "line"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 16
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "table"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 16
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "stat"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 7
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "delta": {
+                      "description": "previous (the default) shows the change from the previous window of the same length; none hides it.",
+                      "enum": [
+                        "previous",
+                        "none"
+                      ]
+                    },
+                    "field": {
+                      "description": "Show only this number field (or split value); default every one, as a row of tiles.",
+                      "type": "string"
+                    },
+                    "reduce": {
+                      "description": "How a series becomes one value: auto (the default) totals sum and count aggregations and takes the last bucket otherwise.",
+                      "enum": [
+                        "auto",
+                        "last",
+                        "total",
+                        "avg",
+                        "min",
+                        "max"
+                      ]
+                    },
+                    "sparkline": {
+                      "description": "One row of the series under the value (default true; time series only).",
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "bar"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "description": "most bars shown (default 10); the rest are summed into an other bar",
+                      "maximum": 50,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "sort": {
+                      "description": "bar order: value (largest first, default), name, or query (the query's own order)",
+                      "enum": [
+                        "value",
+                        "name",
+                        "query"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "pie"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "description": "most slices shown (default 5); the rest are summed into an other slice",
+                      "maximum": 8,
+                      "minimum": 2,
+                      "type": "integer"
+                    },
+                    "shape": {
+                      "description": "donut (default, the total in the center) or pie",
+                      "enum": [
+                        "donut",
+                        "pie"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "heatmap"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 10
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "buckets": {
+                      "description": "most bucket rows (default 24); neighboring buckets merge above it",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "color": {
+                      "description": "color scale: log (default) or linear",
+                      "enum": [
+                        "log",
+                        "linear"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "text"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "height": {
+                  "minimum": 3
+                },
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content": {
+                      "description": "Markdown: #, ##, ### headings; paragraphs; **bold**, *italic*, `code`; -, * and 1. lists (one level of nesting); \u003e quotes; --- rules; [text](https://…) links. Anything else shows as written.",
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "fields": {
+            "additionalProperties": false,
+            "properties": {
+              "defaults": {
+                "additionalProperties": false,
+                "properties": {
+                  "decimals": {
+                    "description": "Decimals to show; automatic when omitted.",
+                    "maximum": 6,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "display": {
+                    "enum": [
+                      "auto",
+                      "text",
+                      "number",
+                      "time",
+                      "status",
+                      "meter"
+                    ]
+                  },
+                  "mapping": {
+                    "enum": [
+                      "http-status"
+                    ]
+                  },
+                  "max": {
+                    "description": "Fixes the high end of a scale; automatic when omitted.",
+                    "type": "number"
+                  },
+                  "min": {
+                    "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max.",
+                    "type": "number"
+                  },
+                  "thresholds": {
+                    "additionalProperties": false,
+                    "anyOf": [
+                      {
+                        "required": [
+                          "warn"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "critical"
+                        ]
+                      }
+                    ],
+                    "description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
+                    "properties": {
+                      "critical": {
+                        "type": "number"
+                      },
+                      "good": {
+                        "description": "low (the default: higher is worse) or high (lower is worse).",
+                        "enum": [
+                          "low",
+                          "high"
+                        ]
+                      },
+                      "warn": {
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "unit": {
+                    "enum": [
+                      "count",
+                      "ms",
+                      "seconds",
+                      "percent",
+                      "ratio",
+                      "bytes",
+                      "bytes/s",
+                      "count/s"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "overrides": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "decimals": {
+                      "description": "Decimals to show; automatic when omitted.",
+                      "maximum": 6,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "display": {
+                      "enum": [
+                        "auto",
+                        "text",
+                        "number",
+                        "time",
+                        "status",
+                        "meter"
+                      ]
+                    },
+                    "mapping": {
+                      "enum": [
+                        "http-status"
+                      ]
+                    },
+                    "match": {
+                      "description": "the field's exact name",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "max": {
+                      "description": "Fixes the high end of a scale; automatic when omitted.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max.",
+                      "type": "number"
+                    },
+                    "thresholds": {
+                      "additionalProperties": false,
+                      "anyOf": [
+                        {
+                          "required": [
+                            "warn"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "critical"
+                          ]
+                        }
+                      ],
+                      "description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
+                      "properties": {
+                        "critical": {
+                          "type": "number"
+                        },
+                        "good": {
+                          "description": "low (the default: higher is worse) or high (lower is worse).",
+                          "enum": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "warn": {
+                          "type": "number"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "unit": {
+                      "enum": [
+                        "count",
+                        "ms",
+                        "seconds",
+                        "percent",
+                        "ratio",
+                        "bytes",
+                        "bytes/s",
+                        "count/s"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "match"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "height": {
+            "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen.",
+            "minimum": 3,
+            "type": "integer"
+          },
+          "options": {
+            "description": "the widget's own settings",
+            "type": "object"
+          },
+          "queries": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aggregation": {
+                      "enum": [
+                        "sum",
+                        "avg",
+                        "min",
+                        "max",
+                        "count"
+                      ]
+                    },
+                    "connection": {
+                      "description": "the connection it runs on (default azure)",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "metrics"
+                    },
+                    "label": {
+                      "description": "names this query's series in a chart (a split adds ' · \u003cvalue\u003e'); not sent to the connection",
+                      "type": "string"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "resource": {
+                      "description": "Azure resource ID",
+                      "type": "string"
+                    },
+                    "split": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "metric"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "not": {
+                    "required": [
+                      "resource",
+                      "workspace"
+                    ]
+                  },
+                  "properties": {
+                    "connection": {
+                      "description": "the connection it runs on (default azure)",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "logs"
+                    },
+                    "kql": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "names this query's series in a chart (a split adds ' · \u003cvalue\u003e'); not sent to the connection",
+                      "type": "string"
+                    },
+                    "resource": {
+                      "description": "Azure resource ID (a resource, or an Application Insights component)",
+                      "type": "string"
+                    },
+                    "workspace": {
+                      "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "kql"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "query": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "enum": [
+                      "sum",
+                      "avg",
+                      "min",
+                      "max",
+                      "count"
+                    ]
+                  },
+                  "connection": {
+                    "description": "the connection it runs on (default azure)",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "metrics"
+                  },
+                  "label": {
+                    "description": "names this query's series in a chart (a split adds ' · \u003cvalue\u003e'); not sent to the connection",
+                    "type": "string"
+                  },
+                  "metric": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "description": "Azure resource ID",
+                    "type": "string"
+                  },
+                  "split": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resource",
+                  "metric"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "not": {
+                  "required": [
+                    "resource",
+                    "workspace"
+                  ]
+                },
+                "properties": {
+                  "connection": {
+                    "description": "the connection it runs on (default azure)",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "logs"
+                  },
+                  "kql": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "names this query's series in a chart (a split adds ' · \u003cvalue\u003e'); not sent to the connection",
+                    "type": "string"
+                  },
+                  "resource": {
+                    "description": "Azure resource ID (a resource, or an Application Insights component)",
+                    "type": "string"
+                  },
+                  "workspace": {
+                    "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "kql"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "style": {
+            "enum": [
+              "pixels",
+              "blocks",
+              "hd",
+              "glow",
+              "braille",
+              "sextant"
+            ]
+          },
+          "theme": {
+            "enum": [
+              "ember",
+              "tide",
+              "dusk",
+              "lagoon",
+              "neon",
+              "steel",
+              "copper",
+              "orchid",
+              "azure"
+            ]
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "line",
+              "table",
+              "stat",
+              "bar",
+              "pie",
+              "heatmap",
+              "text"
+            ]
+          },
+          "width": {
+            "description": "The pane's share of a row; default 1/2. Panes pack left to right in file order: a row closes when the next pane would overflow it, and a row that isn't full stretches its panes to fill it. full is a row of its own. Three in a row is three consecutive 1/3 panes; narrow screens widen panes that would be too small.",
+            "enum": [
+              "1/4",
+              "1/3",
+              "1/2",
+              "2/3",
+              "3/4",
+              "full"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "position": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pane"
+    ],
+    "type": "object"
+  },
+  "add_parameter": {
+    "additionalProperties": false,
+    "properties": {
+      "parameter": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "subscription": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "choice",
+              "text",
+              "subscription",
+              "resource-group"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "position": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "parameter"
+    ],
+    "type": "object"
+  },
+  "get_dashboard": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+  },
+  "move_pane": {
+    "additionalProperties": false,
+    "properties": {
+      "position": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "position"
+    ],
+    "type": "object"
+  },
+  "remove_pane": {
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "type": "object"
+  },
+  "remove_parameter": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "set_range": {
+    "additionalProperties": false,
+    "properties": {
+      "range": {
+        "enum": [
+          "15m",
+          "1h",
+          "4h",
+          "1d",
+          "7d",
+          "30d"
+        ]
+      }
+    },
+    "required": [
+      "range"
+    ],
+    "type": "object"
+  },
+  "set_theme": {
+    "additionalProperties": false,
+    "properties": {
+      "pane": {
+        "type": "string"
+      },
+      "theme": {
+        "enum": [
+          "ember",
+          "tide",
+          "dusk",
+          "lagoon",
+          "neon",
+          "steel",
+          "copper",
+          "orchid",
+          "azure"
+        ]
+      }
+    },
+    "required": [
+      "theme"
+    ],
+    "type": "object"
+  },
+  "update_pane": {
+    "additionalProperties": false,
+    "properties": {
+      "changes": {
+        "type": "object"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "changes"
+    ],
+    "type": "object"
+  },
+  "update_parameter": {
+    "additionalProperties": false,
+    "properties": {
+      "changes": {
+        "type": "object"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "changes"
+    ],
+    "type": "object"
+  }
+}

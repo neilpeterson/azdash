@@ -71,8 +71,11 @@ func logsTarget(resource, workspace string) (id string, ws bool, err error) {
 }
 
 // targetSchema is the resource and workspace arguments of a logs lookup.
-const targetSchema = `"resource":{"type":"string","description":"Azure resource ID (a resource, or an Application Insights component); or give workspace"},` +
-	`"workspace":{"type":"string","description":"Log Analytics workspace: its ARM ID or Workspace ID (GUID); or give resource"}`
+func targetSchema(more obj) obj {
+	more["resource"] = obj{"type": "string", "description": "Azure resource ID (a resource, or an Application Insights component); or give workspace"}
+	more["workspace"] = obj{"type": "string", "description": "Log Analytics workspace: its ARM ID or Workspace ID (GUID); or give resource"}
+	return more
+}
 
 // withTarget puts the target into a lookup's answer.
 func withTarget(out map[string]any, id string, ws bool) map[string]any {
@@ -94,7 +97,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 			Name: "find_resources",
 			Description: "Find Azure resources the user can read, through Azure Resource Graph. Give at least one filter: type (exact, e.g. Microsoft.ApiManagement/service, Microsoft.Cdn/profiles, Microsoft.Web/sites), name (substring), resource_group, or tag (name or name=value). " +
 				"Returns resource IDs to use in panes. Use only IDs this returns or the user gives; never invent one.",
-			Schema: schema(`"type":{"type":"string"},"name":{"type":"string"},"resource_group":{"type":"string"},"tag":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50}`),
+			Schema: schema(obj{"type": str, "name": str, "resource_group": str, "tag": str, "limit": obj{"type": "integer", "minimum": 1, "maximum": 50}}),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Type          string `json:"type"`
@@ -127,7 +130,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 			Name: "list_metrics",
 			Description: "List a resource's Azure Monitor platform metrics: name, unit, the aggregations a pane can use (sum, avg, min, max, count) and the dimensions it can split by. " +
 				"Check a metric here before adding a line pane for it.",
-			Schema: schema(`"resource":{"type":"string","description":"Azure resource ID"}`, "resource"),
+			Schema: schema(obj{"resource": obj{"type": "string", "description": "Azure resource ID"}}, "resource"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Resource string `json:"resource"`
@@ -165,7 +168,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 			Name: "list_tables",
 			Description: "List the Log Analytics tables with rows in the last day, for a resource (its logs, through its diagnostic settings; an Application Insights component's App* tables) or a whole workspace; give exactly one of resource or workspace. With table, list that table's columns and types instead. " +
 				"Use it to write the KQL for a table pane.",
-			Schema: schema(targetSchema + `,"table":{"type":"string"}`),
+			Schema: schema(targetSchema(obj{"table": str})),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Resource  string `json:"resource"`
@@ -229,7 +232,7 @@ func (c *Connection) Lookups(o connect.LookupOptions) []connect.Lookup {
 			Description: fmt.Sprintf("Run a KQL query against a resource's logs or a workspace (exactly one of resource or workspace) to check it before adding a table or line pane (at most %d rows are read; %d for a query that uses _grain). "+
 				"_grain is defined as the range's grain, as for a pane. Returns the columns and how many rows came back%s; for a query that uses _grain, also whether it fits a line chart (time, values, split, points and series) or why not. "+
 				"Errors come back with Log Analytics' message.", testQueryCap, GrainRowCap, sampleNote(a.SendData)),
-			Schema: schema(targetSchema+`,"kql":{"type":"string"},"range":{"enum":`+rangeEnum()+`}`, "kql"),
+			Schema: schema(targetSchema(obj{"kql": str, "range": obj{"enum": config.Ranges}}), "kql"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Resource  string `json:"resource"`
@@ -319,19 +322,27 @@ func aggName(s string) string {
 	return strings.ToLower(s)
 }
 
-// rangeEnum is the JSON list of range labels, kept in step with the file format.
-func rangeEnum() string {
-	b, _ := json.Marshal(config.Ranges)
-	return string(b)
+// obj is a JSON object in a schema. Schemas are built as values and
+// marshalled once, never joined as strings.
+type obj = map[string]any
+
+// schema is a tool's argument schema: an object with these properties,
+// no others, and the required ones named.
+func schema(props obj, required ...string) json.RawMessage {
+	if props == nil {
+		props = obj{}
+	}
+	if required == nil {
+		required = []string{}
+	}
+	b, err := json.Marshal(obj{"type": "object", "additionalProperties": false, "properties": props, "required": required})
+	if err != nil {
+		panic(err) // only maps, strings, numbers and RawMessage: can't fail
+	}
+	return b
 }
 
-func schema(props string, required ...string) json.RawMessage {
-	req, _ := json.Marshal(required)
-	if required == nil {
-		req = []byte("[]")
-	}
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + props + `},"required":` + string(req) + `}`)
-}
+var str = obj{"type": "string"}
 
 // decode reads args strictly: unknown fields are errors.
 func decode(args json.RawMessage, v any) error {
