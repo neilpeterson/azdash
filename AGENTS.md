@@ -50,7 +50,7 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/termetry](https://github.co
 - Every PR belongs to an issue. No issue, no PR: ask for one.
 - Take only an issue that is labeled `agent-ready`, has no assignee, and doesn't say "Blocked by" an issue or PR that is still open. Assign it to yourself before starting. Never work on `needs-design` or `needs-info`.
 - One issue per branch and PR. Branch: `issue-<n>-<slug>`. Never commit to main.
-- The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
+- The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked. The PR takes the issue's `bug` or `enhancement` label (release notes are grouped by it).
 - Before pushing: `gofmt`, `go vet` and `go test ./...` must pass.
 - Don't change docs/spec.md in an implementation PR. If the spec looks wrong or incomplete, stop and comment on the issue. (A hands-on design session with the maintainer is different: code and spec land together; see docs/workflow.md.)
 - If the issue is ambiguous or you're blocked: comment with a specific question, add `needs-info`, unassign yourself, and stop. Don't guess.

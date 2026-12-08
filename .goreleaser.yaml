@@ -1,0 +1,78 @@
+# Release build: run by .github/workflows/release.yml when a v* tag is
+# pushed (spec, component 10: Releases). Check locally with
+#   goreleaser check && goreleaser release --snapshot --clean --skip=sign,sbom
+version: 2
+
+project_name: termetry
+
+builds:
+  - id: termetry
+    main: ./cmd/termetry
+    binary: termetry
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ .CommitDate }}
+    # reproducible: the same tag builds the same bytes
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [README.md, LICENSE]
+
+checksum:
+  name_template: checksums.txt
+
+# One SBOM per archive (syft).
+sboms:
+  - artifacts: archive
+
+# The checksums are signed keylessly with the workflow's GitHub identity:
+# no key is stored anywhere. SECURITY.md says how to verify.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, "--bundle=${signature}", "${artifact}", --yes]
+    artifacts: checksum
+
+# Release notes: GitHub's, from PR titles, grouped by .github/release.yml.
+changelog:
+  use: github-native
+
+release:
+  prerelease: auto
+
+# macOS: brew install neilpeterson/tap/termetry. The binary isn't signed by
+# Apple, so the cask clears the download quarantine flag.
+homebrew_casks:
+  - name: termetry
+    repository:
+      owner: neilpeterson
+      name: homebrew-tap
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/neilpeterson/termetry
+    description: Terminal dashboards for your telemetry, starting with Azure Monitor and Log Analytics
+    license: Apache-2.0
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/termetry"]
+          end
+
+# Windows: scoop bucket add neilpeterson https://github.com/neilpeterson/scoop-bucket
+scoops:
+  - name: termetry
+    repository:
+      owner: neilpeterson
+      name: scoop-bucket
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/neilpeterson/termetry
+    description: Terminal dashboards for your telemetry, starting with Azure Monitor and Log Analytics
+    license: Apache-2.0

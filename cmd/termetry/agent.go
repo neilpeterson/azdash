@@ -19,9 +19,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/history"
 )
 
-// version is set at build time (-ldflags "-X main.version=…").
-var version = "dev"
-
 // newChat builds the agent panel for the dashboard at path. bind gives it
 // the program, so a saved change reaches the app as an ApplyMsg.
 func newChat(path string, hist *history.Store, s config.Settings, conns map[string]connect.Connection, sel *liveParams) (c app.Chat, bind func(*tea.Program)) {
@@ -100,7 +97,7 @@ func serveMCP(name string, stderr io.Writer) int {
 		return 1
 	}
 	ed := &tools.Editor{Path: path, History: history.Default(), PaneSchema: catalog.PaneSchema()}
-	if err := mcp.ServeStdio(context.Background(), version, agentTools(ed, openDefault(catalog.Connectors()), settings.Agent.SendData)); err != nil && err != io.EOF {
+	if err := mcp.ServeStdio(context.Background(), buildInfo().Version, agentTools(ed, openDefault(catalog.Connectors()), settings.Agent.SendData)); err != nil && err != io.EOF {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

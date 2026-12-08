@@ -1,0 +1,12 @@
+# Groups GitHub's generated release notes (from PR titles) by label. Used
+# by GoReleaser's changelog (use: github-native).
+changelog:
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Documentation
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]
