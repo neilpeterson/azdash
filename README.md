@@ -1,4 +1,7 @@
 # azdash
+
+[![ci](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/azdash/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/azdash)
+
 Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
 
 ## Overview
