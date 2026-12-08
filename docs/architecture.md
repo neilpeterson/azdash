@@ -31,7 +31,7 @@ internal/render/            canvas, colors, gradients, box, text, meter, number 
 internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay
 internal/render/pixels/     Kitty graphics: detection, cell size, rasterizer, image compositor
 internal/theme/             named themes, disco generator
-internal/widgets/           Widget, Kind, DrawContext, shared helpers (states, border, field settings)
+internal/widgets/           Widget, Type, the capability interfaces, DrawContext, shared helpers (states, border, field settings)
 internal/widgets/line/      the line chart widget (reads time-series frames, from one or more queries)
 internal/widgets/table/     the table widget (reads one frame as rows)
 internal/catalog/           the lists of widgets and connectors; validation, the file's JSON Schema, the agent's pane schema and guidance built from them
@@ -86,7 +86,7 @@ type Pane struct {
     Theme   string // overrides the dashboard
     Query   *Query // or Queries: one or the other
     Queries []Query
-    Options map[string]any // the widget's own settings, decoded strictly by its Kind
+    Options map[string]any // the widget's own settings, decoded strictly by its widgets.Type
     Fields  *Fields        // field settings: defaults and overrides by exact field name
 }
 
@@ -173,9 +173,9 @@ type Style interface {
 
 ### Widgets (`internal/widgets`)
 
-See Widgets and data connections below for `Widget` and `Kind`. `DrawContext` carries what the app knows and a widget needs to draw: the window (and the parent window for an instant zoom preview), theme, resolved style, the pixels compositor, selection, hover and drag, plus `Desc` (what the pane's connection says about each query: a short name for the title, a caption, where data comes from, what to say when it's empty), `Placeholder` (a `<placeholder>` left in the pane's queries) and `Rejected` (why the widget can't show its data). `widgets.Waiting` draws those states the same way in every widget.
+See Widgets and data connections below for `Widget`, `Type` and the capability interfaces. `DrawContext` carries what the app knows and a widget needs to draw: the window (and the parent window for an instant zoom preview), theme, resolved style, the pixels compositor, selection, hover and drag, plus `Desc` (what the pane's connection says about each query: a short name for the title, a caption, where data comes from, what to say when it's empty), `Placeholder` (a `<placeholder>` left in the pane's queries) and `Rejected` (why the widget can't show its data). `widgets.Waiting` draws those states the same way in every widget.
 
-New pane types (stat, bar, heatmap…) are new packages under `internal/widgets/` that declare a `Kind`, plus one line in `internal/catalog`; nothing else changes.
+New pane types (stat, bar, heatmap…) are new packages under `internal/widgets/` that declare a `widgets.Type`, plus one line in `internal/catalog`; nothing else changes.
 
 ### Agent (`internal/agent`)
 
@@ -229,9 +229,9 @@ The shape for adding data sources and pane types without either knowing about th
 internal/frame/             Frame, Field, FieldConfig; encoding for the disk cache
 internal/connect/           Connector, Connection, Query, Description
 internal/connect/azure/     the azure connector: metrics, logs; later resource graph, health (uses internal/azure + guard)
-internal/widgets/           Widget, Kind, DrawContext, shared helpers and field settings
+internal/widgets/           Widget, Type, capability interfaces, DrawContext, shared helpers and field settings
 internal/widgets/line/      …and table; later stat, state, text, bar, pie, heatmap
-internal/catalog/           the lists: Kinds() and Connectors()
+internal/catalog/           the lists: Types() and Connectors()
 internal/data/              windows, grains, scheduling, cache (stores frames)
 ```
 
@@ -291,7 +291,7 @@ type ConnectionQueryChecker interface { // a query check that also reads its con
 //   Choices    – a parameter's choices (#39)
 
 // internal/catalog (connect and widgets can't hold their lists: the listed packages import them)
-func Kinds() []widgets.Kind             { return []widgets.Kind{line.Kind, table.Kind} }
+func Types() []widgets.Type             { return []widgets.Type{line.Type, table.Type} }
 func Connectors() []connect.Connector   { return []connect.Connector{&connazure.Connector{}} }
 
 // internal/widgets
@@ -302,8 +302,8 @@ type Widget interface {
     Mouse(m tea.MouseMsg) bool
     Hints() []Hint
 }
-type Kind struct {
-    Type    string                   // the pane's `type:`
+type Type struct {                   // "kind" is only a query's kind:, never a widget's
+    Name    string                   // the pane's `type:`
     Summary string                   // one line, for the agent
     Options func() any               // a pointer to the options struct, decoded from `options:`
     Schema  json.RawMessage          // options schema; a test checks it against Options
@@ -312,13 +312,32 @@ type Kind struct {
     MinHeight, MinWidth int                     // fewest rows and columns, borders included
     Data    bool                                // reads a query (text doesn't)
     Fit     func(spec config.Pane, width int) int // optional: the height its content needs
+    Compare bool                                // also fetch the previous window (see Comparer)
+}
+// Optional capabilities, found by type assertion. The app checks a widget
+// for these and never for a concrete widget type.
+type Comparer interface {    // the previous window's frames (stat's delta); for a Type with Compare
+    SetPrevious(k string, fs []frame.Frame, err error)
+}
+type Chart interface {       // a time axis: the shared crosshair and drag-to-zoom (line, heatmap)
+    Graph() render.Rect
+    TimeAt(frac float64) (time.Time, bool)
+}
+type Backer interface {      // view state of its own that Esc undoes first (line's isolated series)
+    Back() bool
+}
+type HitTester interface {   // its own clickable controls (table headers, line legend): a press there
+    Hit(x, y int) bool       // selects the pane and goes to Mouse; never a drag or a double-click
+}
+type Animator interface {    // draws new data in: the app redraws while it animates (line, bar)
+    Arrived(w data.Window) time.Time
 }
 ```
 
 Rules:
-- **Explicit lists, no self-registration.** `catalog.Kinds()` and `catalog.Connectors()` are plain lists in one file. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
-- **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, checks `Kind.Accepts` on the frames in query order and hands them to `Widget.SetData`. Frames a widget can't take show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
-- **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Kind.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Kind.Options`). Tests keep the schema file and each options schema in step.
+- **Explicit lists, no self-registration.** `catalog.Types()` and `catalog.Connectors()` are plain lists in one file. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
+- **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, checks `Type.Accepts` on the frames in query order and hands them to `Widget.SetData`. Frames a widget can't take show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
+- **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Type.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Type.Options`). Tests keep the schema file and each options schema in step.
 - **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors; `Format` by unit and decimals, `LevelOf` and `LevelColor` for thresholds in the theme's `Warn`/`Crit`, `Scale` for min and max; `Categorical` and `Other`, the palette for categories), so every widget formats and colors the same way.
 - **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard. When its clients can't be built (no Azure CLI), the azure connection still opens and every query fails with that error, so the dashboard opens and panes show it.
 

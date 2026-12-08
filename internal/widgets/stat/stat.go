@@ -91,9 +91,9 @@ var schema = func() json.RawMessage {
 	return b
 }()
 
-// Kind declares the stat widget.
-var Kind = widgets.Kind{
-	Type:      "stat",
+// Type declares the stat widget.
+var Type = widgets.Type{
+	Name:      "stat",
 	Summary:   "stat: one big value (a metric's total or last value, or a one-row logs query) with a sparkline and the change from the previous window; a split or several fields draw a row of tiles; options reduce, sparkline, delta, field; field thresholds color it",
 	Options:   func() any { return &Options{} },
 	Schema:    schema,
@@ -688,3 +688,6 @@ func deltaOf(v Value, prev map[string]Value, span string, t theme.Theme) delta {
 	}
 	return d
 }
+
+// The stat's optional capabilities.
+var _ widgets.Comparer = (*Pane)(nil)

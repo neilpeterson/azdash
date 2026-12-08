@@ -39,7 +39,7 @@ func TestGoldenThresholds(t *testing.T) {
 	spec := config.Pane{Title: "latency", Type: "line", Queries: []config.Query{q("<east>", "East"), q("<west>", "West")},
 		Fields: &config.Fields{Defaults: config.FieldConfig{Thresholds: &config.Thresholds{Warn: &warn, Critical: &crit}}}}
 	for _, st := range chart.Names {
-		p, err := line.Kind.New(spec)
+		p, err := line.Type.New(spec)
 		if err != nil {
 			t.Fatal(err)
 		}

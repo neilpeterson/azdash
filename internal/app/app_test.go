@@ -821,7 +821,7 @@ func TestLegendIsolate(t *testing.T) {
 	found := false
 	for yy := 0; yy < 50 && !found; yy++ {
 		for xx := 0; xx < 160; xx++ {
-			if lp.OverLegend(xx, yy) {
+			if lp.Hit(xx, yy) {
 				x, y, found = xx+1, yy, true
 				break
 			}

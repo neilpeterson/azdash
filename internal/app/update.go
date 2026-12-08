@@ -8,7 +8,6 @@ import (
 	"github.com/neilpeterson/azdash/internal/data"
 	"github.com/neilpeterson/azdash/internal/render/pixels"
 	"github.com/neilpeterson/azdash/internal/widgets"
-	"github.com/neilpeterson/azdash/internal/widgets/table"
 )
 
 // Update handles every message.
@@ -193,7 +192,7 @@ func (m *Model) paneBack() bool {
 	if p == nil {
 		return false
 	}
-	b, ok := p.Widget.(interface{ Back() bool })
+	b, ok := p.Widget.(widgets.Backer)
 	return ok && b.Back()
 }
 
@@ -309,15 +308,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
 			pm := m.toPane(msg)
-			if t, ok := m.ps[pi].Widget.(*table.Pane); ok && t.OverHeader(pm.X, pm.Y) {
-				// sort; never a double-click to full screen
-				m.sel.on, m.sel.pos = true, pi
-				m.sel.lastClick = time.Time{}
-				t.Mouse(pm)
-				return nil
-			}
-			if l, ok := m.ps[pi].Widget.(interface{ OverLegend(x, y int) bool }); ok && l.OverLegend(pm.X, pm.Y) {
-				// isolate a series (#94); never a drag or a double-click
+			if h, ok := m.ps[pi].Widget.(widgets.HitTester); ok && h.Hit(pm.X, pm.Y) {
+				// the widget's own control (a table header sorts, a legend
+				// entry isolates a series, #94): never a drag or a
+				// double-click to full screen
 				m.sel.on, m.sel.pos = true, pi
 				m.sel.lastClick = time.Time{}
 				m.ps[pi].Mouse(pm)

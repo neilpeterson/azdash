@@ -28,9 +28,9 @@ const (
 // through the shared field settings.
 type Options struct{}
 
-// Kind declares the table widget.
-var Kind = widgets.Kind{
-	Type:      "table",
+// Type declares the table widget.
+var Type = widgets.Type{
+	Name:      "table",
 	Summary:   "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters; fields set units, meters and thresholds per column",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
@@ -196,9 +196,9 @@ func (p *Pane) Mouse(m tea.MouseMsg) bool {
 	return false
 }
 
-// OverHeader reports whether (x, y) is on a column header (the app must not
-// treat a header click as a double-click to full screen).
-func (p *Pane) OverHeader(x, y int) bool {
+// Hit reports whether (x, y) is on a column header (widgets.HitTester: a
+// header click sorts, never a drag or a double-click to full screen).
+func (p *Pane) Hit(x, y int) bool {
 	for _, h := range p.heads {
 		if h.Contains(x, y) {
 			return true
@@ -609,3 +609,6 @@ func (p *Pane) sorted(rows [][]any, kinds []ColKind) [][]any {
 
 // Has reports whether the pane has data for window key k.
 func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Frames != nil }
+
+// The table's optional capabilities.
+var _ widgets.HitTester = (*Pane)(nil)

@@ -16,7 +16,7 @@ func click(t *testing.T, p *Pane, i int, mod bool) {
 	}
 	r := p.spans[i]
 	m := tea.MouseMsg{X: r.X + r.W/2, Y: r.Y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, Ctrl: mod}
-	if !p.OverLegend(m.X, m.Y) || !p.Mouse(m) {
+	if !p.Hit(m.X, m.Y) || !p.Mouse(m) {
 		t.Fatalf("click on legend entry %d not handled", i)
 	}
 }

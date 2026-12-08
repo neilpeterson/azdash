@@ -43,9 +43,9 @@ type Options struct {
 	Limit int `yaml:"limit" json:"limit"`
 }
 
-// Kind declares the bar widget.
-var Kind = widgets.Kind{
-	Type:    "bar",
+// Type declares the bar widget.
+var Type = widgets.Type{
+	Name:    "bar",
 	Summary: "bar: horizontal bars by category, from a logs query that summarizes by a text column (summarize count() by ApiId) or a metrics split (one bar per value); options sort (value|name|query) and limit",
 	Options: func() any { return &Options{} },
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
@@ -614,3 +614,6 @@ func (o *Options) Check() error {
 	}
 	return nil
 }
+
+// The bar chart's optional capabilities.
+var _ widgets.Animator = (*Pane)(nil)
