@@ -8,7 +8,7 @@ The maintainer reviews and merges on GitHub. Everything else runs through the di
 
 The same rules for every change, with no exceptions:
 
-1. **Every PR belongs to an issue,** docs and process changes included: file a one-line issue first. The PR that finishes the issue says `Closes #n`; a spec PR that records a decision ahead of the build says `Refs #n`.
+1. **Every PR belongs to an issue,** docs and process changes included: file a one-line issue first. The PR that finishes the issue says `Closes #n`; a spec PR that records a decision ahead of the build says `Refs #n`. A PR takes its issue's `bug` or `enhancement` label: the release notes are grouped by it.
 2. **A PR opens only from an `agent-ready` issue,** whoever builds it: a GitHub agent, a local session, or the maintainer with a session.
 3. **The label says whether it's decided** (`needs-info` → `needs-design` → `agent-ready`). **The assignee says who's working on it.**
 4. **Building starts only on an `agent-ready` issue that is unassigned and not blocked,** and whoever starts assigns it first: an agent assigns itself, the maintainer assigns a GitHub agent, a local session assigns the maintainer. The one thing done on a `needs-design` issue is hands-on design with the maintainer, which is iterating, not a PR.

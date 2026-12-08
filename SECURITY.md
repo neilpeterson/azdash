@@ -25,6 +25,24 @@ Also in scope: a dashboard file or query result that makes termetry run code or 
 
 Out of scope: problems in Azure, the Azure CLI, GitHub Copilot or other tools termetry relies on (report those to their owners), and what a signed-in user can already see with their own access.
 
+## Verifying a release
+
+Every release's `checksums.txt` is signed by the release workflow with [cosign](https://docs.sigstore.dev/) keyless signing (no key exists), and every archive has GitHub build provenance. Download the archive, `checksums.txt` and `checksums.txt.sigstore.json` from the release, then:
+
+```bash
+cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github.com/neilpeterson/termetry/\.github/workflows/release\.yml@refs/tags/v'
+```
+
+```bash
+sha256sum --ignore-missing -c checksums.txt
+```
+
+```bash
+gh attestation verify termetry_0.1.0_linux_amd64.tar.gz --repo neilpeterson/termetry
+```
+
+Each archive also has an SBOM (`<archive>.sbom.json`) listing what's built into it.
+
 ## Supported versions
 
 Fixes go into the latest release only.

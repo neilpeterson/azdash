@@ -51,5 +51,9 @@ go.work.sum
 !/examples/aks.yaml
 !/examples/functions-servicebus.yaml
 !/.github/**/*.yml
+!/.goreleaser.yaml
 !/testdata/**
 !/internal/config/testdata/migrations/*.yaml
+
+# GoReleaser's output
+/dist/

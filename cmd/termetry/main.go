@@ -9,6 +9,7 @@
 //	termetry login               sign the Copilot agent in
 //	termetry mcp <name>          serve the config tools over MCP on stdio
 //	termetry demo [sample]       open the demo dashboard on built-in data
+//	termetry version             print the version (also -version)
 package main
 
 import (
@@ -65,6 +66,7 @@ const usage = `usage:
   termetry login                     sign termetry's Copilot agent in (its own Copilot home)
   termetry mcp <name or path>       serve the dashboard's config tools over MCP on stdio
   termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
+  termetry version                  print the version, commit and build date (also -version)
 
 flags (when opening):
 `
@@ -72,6 +74,7 @@ flags (when opening):
 type flags struct {
 	style, pixels, rng, model string
 	params                    paramFlag
+	version                   bool
 }
 
 // paramFlag is -param name=value, repeatable.
@@ -127,6 +130,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&f.rng, "range", "", "time range: "+strings.Join(config.Ranges, ", ")+" (default: the file's)")
 	fs.StringVar(&f.model, "model", "", "agent model (default: settings file, else Copilot's default)")
 	fs.Var(&f.params, "param", "a dashboard parameter's starting value, name=value (repeatable)")
+	fs.BoolVar(&f.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
 		fs.PrintDefaults()
@@ -135,6 +139,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rest := fs.Args()
+	if f.version || len(rest) == 1 && rest[0] == "version" {
+		fmt.Fprintln(stdout, buildInfo())
+		return 0
+	}
 	if len(rest) == 0 {
 		fs.Usage()
 		return 2

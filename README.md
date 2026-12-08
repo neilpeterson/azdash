@@ -18,7 +18,19 @@ It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/b
 
 ## Getting started
 
-You need Go, the Azure CLI signed in (`az login`), and a truecolor terminal at least 100×18 cells. From a clone of this repo, start a dashboard from a sample:
+### Install
+
+| On | Command |
+|---|---|
+| macOS or Linux (Homebrew) | `brew install neilpeterson/tap/termetry` |
+| Windows (Scoop) | `scoop bucket add neilpeterson https://github.com/neilpeterson/scoop-bucket` then `scoop install termetry` |
+| Anywhere with Go | `go install github.com/neilpeterson/termetry/cmd/termetry@latest` |
+
+Or download an archive for your platform from [Releases](https://github.com/neilpeterson/termetry/releases); [SECURITY.md](SECURITY.md#verifying-a-release) says how to check its signature. `termetry version` prints what you have.
+
+### Your first dashboard
+
+You need the Azure CLI signed in (`az login`) and a truecolor terminal at least 100×18 cells. The commands below run termetry from a clone of this repo with Go (`go run ./cmd/termetry`); with termetry installed, type `termetry` instead. Start a dashboard from a sample:
 
 ```bash
 go run ./cmd/termetry new mydash
@@ -259,6 +271,7 @@ panes:
 | `termetry mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
 | `termetry demo [sample]` | Open the demo dashboard (every widget type but `text`), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
+| `termetry version` | Print the version, commit and build date (`-version` does the same) |
 
 Flags when opening a dashboard (`termetry demo` takes them too):
 
