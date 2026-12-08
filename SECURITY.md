@@ -2,9 +2,17 @@
 
 ## Reporting a vulnerability
 
-Please report security problems privately, not in a public issue or pull request: use this repository's **Security** tab, then **Report a vulnerability**. Only the maintainer can read the report.
+Please report security problems privately, not in a public issue or pull request. Use the private advisory form: <https://github.com/neilpeterson/azdash/security/advisories/new> (or this repository's **Security** tab, then **Report a vulnerability**). Only the maintainer can read the report.
 
-Include what you found, how to reproduce it, and what an attacker could do with it. You'll get a reply within a week. Once a fix is released, the advisory is published, with credit to you unless you'd rather not be named.
+Include what you found, how to reproduce it, and what an attacker could do with it.
+
+## What happens next
+
+1. **Acknowledge.** You get a reply within a week, saying whether the report is accepted as a security issue and what happens next.
+2. **Fix.** The fix is worked on privately in the advisory, and you're kept up to date on its progress and the expected release date.
+3. **Publish.** Once the fix is released, the advisory is published (with a CVE where one applies), crediting you unless you'd rather not be named.
+
+Please keep the problem private until the advisory is published.
 
 ## What's in scope
 
