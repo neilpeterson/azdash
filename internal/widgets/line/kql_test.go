@@ -11,6 +11,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
@@ -38,6 +39,9 @@ func fetch(t *testing.T, p *Pane, w data.Window, f frame.Frame) {
 	conn := &connect.Fake{Fn: func(connect.Query, data.Window) ([]frame.Frame, error) { return []frame.Frame{f}, nil }}
 	fs, err := conn.Query(context.Background(), connect.Query{}, w)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if fs, err = prepare.Frames(fs, Type.Prepare, w.Start); err != nil {
 		t.Fatal(err)
 	}
 	if err := Accepts(fs); err != nil {

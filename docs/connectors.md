@@ -23,6 +23,8 @@ Which widgets read which:
 | `line`, `heatmap` | yes | yes | no: the pane says why it isn't a time series |
 | `stat`, `bar`, `pie`, `table` | yes | yes | yes |
 
+You return frames as the query made them; termetry prepares them per widget. `line`, `stat`, `bar` and `pie` get a `series-long` frame pivoted into a series; `heatmap` and `table` read its rows.
+
 Pick the kind from what the query asked for, not from what came back: a query that bins by the grain is a series even when it returns no rows.
 
 Other `Meta` fields: `Fetched` (when the data was read; required), `Grain` (a series' bucket size, the one the source actually used: at least the window's) and `Capped` (the row cap the query hit, 0 for none).

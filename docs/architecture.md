@@ -29,6 +29,7 @@ internal/connect/connecttest/ the conformance test every connector runs (docs/co
 internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
 internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
+internal/prepare/           frames prepared for a widget (#109): series-long pivoted for widgets that want a series; later, pane-level transforms
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
 internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay
 internal/render/pixels/     Kitty graphics: detection, cell size, rasterizer, image compositor
@@ -235,6 +236,7 @@ internal/widgets/           Widget, Type, capability interfaces, DrawContext, sh
 internal/widgets/line/      …and table; later stat, state, text, bar, pie, heatmap
 internal/catalog/           the lists: Types() and Connectors()
 internal/data/              windows, grains, scheduling, cache (stores frames)
+internal/prepare/           Want (raw, series) and Frames: the prepare step between connection and widget
 ```
 
 ```go
@@ -312,7 +314,8 @@ type Type struct {                   // "kind" is only a query's kind:, never a 
     Summary string                   // one line, for the agent
     Options func() any               // a pointer to the options struct, decoded from `options:`
     Schema  json.RawMessage          // options schema; a test checks it against Options
-    Accepts func([]frame.Frame) error
+    Prepare prepare.Want             // raw (unset) or series: series-long frames pivoted before Accepts (#109)
+    Accepts func([]frame.Frame) error   // sees prepared frames
     New     func(spec config.Pane) (Widget, error)
     MinHeight, MinWidth int                     // fewest rows and columns, borders included
     Data    bool                                // reads a query (text doesn't)
@@ -341,7 +344,7 @@ type Animator interface {    // draws new data in: the app redraws while it anim
 
 Rules:
 - **Explicit lists, no self-registration.** `catalog.Types()` and `catalog.Connectors()` are plain lists in one file. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
-- **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, checks `Type.Accepts` on the frames in query order and hands them to `Widget.SetData`. Frames a widget can't take show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
+- **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, prepares the frames for the widget (`prepare.Frames` with `Type.Prepare`: series-long pivoted for a widget that wants a series; the previous window too), checks `Type.Accepts` on the prepared frames in query order and hands them to `Widget.SetData`. The cache keeps frames as the connection returned them. Frames a widget can't take, or that fail to pivot, show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
 - **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Type.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Type.Options`). Tests keep the schema file and each options schema in step.
 - **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors; `Format` by unit and decimals, `LevelOf` and `LevelColor` for thresholds in the theme's `Warn`/`Crit`, `Scale` for min and max; `Categorical` and `Other`, the palette for categories), so every widget formats and colors the same way.
 - **The connector contract (#99)** is docs/connectors.md: frames declare their kind (`Meta.Type`), the window reaches query languages as `_start`, `_end` and `_grain`, no data is a typed frame with no rows, a sign-in error implements `connect.SignIn`. `connect.Source.Fetch` runs `frame.CheckAll` on every result, so a bad frame is a pane error, never a wrong drawing. Each connector has a conformance test through `internal/connect/connecttest`.

@@ -15,6 +15,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/theme"
@@ -35,6 +36,7 @@ var Type = widgets.Type{
 	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx); several queries (each with an optional label) share one chart, and fields thresholds draw as warn/critical rules",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	Prepare:   prepare.Series,
 	Accepts:   Accepts,
 	New:       func(spec config.Pane) (widgets.Widget, error) { return New(spec), nil },
 	MinHeight: 16,
@@ -42,19 +44,19 @@ var Type = widgets.Type{
 	Data:      true,
 }
 
-// Accepts takes time series: every frame needs a time field and a grain. A
-// long frame (KQL rows) must also fit the pivot (frame.ShapeOf).
+// Accepts takes prepared frames (prepare.Series): every frame must be a
+// wide series. Rows that aren't one (a table) say why, as frame.ShapeOf
+// reads them: no grain (a literal bin), make-series output, no time or no
+// number column.
 func Accepts(fs []frame.Frame) error {
 	for _, f := range fs {
-		if frame.Long(f) {
-			if _, err := frame.ShapeOf(f); err != nil {
-				return err
-			}
+		if f.Meta.Type == frame.Series {
 			continue
 		}
-		if _, ok := f.Field(frame.Time); !ok || f.Meta.Grain <= 0 {
-			return errors.New("it isn't a time series")
+		if _, err := frame.ShapeOf(f); err != nil {
+			return err
 		}
+		return errors.New("it isn't a time series")
 	}
 	return nil
 }
@@ -252,15 +254,7 @@ func (p *Pane) read(k string, fs []frame.Frame, shorts []string) Series {
 		shorts = nil // frames don't line up with queries
 	}
 	ss := make([]Series, len(fs))
-	for i, f := range fs {
-		if frame.Long(f) { // KQL rows: pivot onto the window's grid
-			pf, err := frame.Pivot(f, p.windows[k].Start)
-			if err != nil {
-				pf = frame.Frame{Meta: f.Meta}
-				pf.Meta.Type = frame.Series
-			}
-			f = pf
-		}
+	for i, f := range fs { // prepared: wide series (prepare.Series)
 		ss[i] = toSeries(f, p.spec.Fields)
 	}
 	var s Series

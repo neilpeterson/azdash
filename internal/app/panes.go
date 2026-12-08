@@ -13,6 +13,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/widgets"
 )
@@ -24,6 +25,7 @@ type pane struct {
 	widgets.Widget
 	spec    config.Pane
 	accepts func([]frame.Frame) error
+	want    prepare.Want // the shape the widget reads
 	// compare: the widget compares with the previous window (Type.Compare),
 	// so the app fetches that too.
 	compare bool
@@ -49,6 +51,7 @@ type outcome struct {
 func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 	var w widgets.Widget
 	accepts := func([]frame.Frame) error { return nil }
+	want := prepare.Raw
 	compare := false
 	k, ok := catalog.Type(spec.Type)
 	if ok {
@@ -56,14 +59,14 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 		if w, err = k.New(spec); err != nil {
 			w = unknown{spec, err.Error()}
 		} else {
-			accepts = k.Accepts
+			accepts, want = k.Accepts, k.Prepare
 			_, cmp := w.(widgets.Comparer)
 			compare = k.Compare && cmp
 		}
 	} else {
 		w = unknown{spec, fmt.Sprintf("no widget for type %q", spec.Type)}
 	}
-	p := &pane{Widget: w, spec: spec, accepts: accepts, compare: compare, got: map[string][]outcome{}, rejected: map[string]error{}}
+	p := &pane{Widget: w, spec: spec, accepts: accepts, want: want, compare: compare, got: map[string][]outcome{}, rejected: map[string]error{}}
 	p.placeholder = m.placeholder(d, spec)
 	for _, q := range spec.AllQueries() {
 		conn := m.connection(d, q.ConnectionName())
@@ -114,9 +117,19 @@ func (p *pane) set(w data.Window, i int, fs []frame.Frame, err error) {
 	if !ok {
 		return
 	}
+	// Prepare once per fetch, before the widget's check (spec: the data path).
+	var perr error
+	if all != nil {
+		prepared, err := prepare.Frames(all, p.want, w.Start)
+		if err != nil {
+			perr = err // keep all: the pane shows why, not "no data"
+		} else {
+			all, perr = prepared, p.accepts(prepared)
+		}
+	}
 	if k, prev := data.Compared(w); prev {
 		if c, ok := p.Widget.(widgets.Comparer); ok {
-			if all != nil && p.accepts(all) != nil {
+			if all != nil && perr != nil {
 				all, first = nil, fmt.Errorf("this %s pane can't show the previous window's data", p.spec.Type)
 			}
 			c.SetPrevious(k, all, first)
@@ -127,8 +140,8 @@ func (p *pane) set(w data.Window, i int, fs []frame.Frame, err error) {
 		p.Widget.SetData(w, nil, first)
 		return
 	}
-	if err := p.accepts(all); err != nil {
-		p.rejected[w.Key] = fmt.Errorf("this %s pane can't show this data: %w", p.spec.Type, err)
+	if perr != nil {
+		p.rejected[w.Key] = fmt.Errorf("this %s pane can't show this data: %w", p.spec.Type, perr)
 		return
 	}
 	delete(p.rejected, w.Key)

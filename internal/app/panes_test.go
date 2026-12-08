@@ -258,3 +258,62 @@ panes:
 		t.Errorf("no delta:\n%s", out)
 	}
 }
+
+// longRows is count by bin(TimeGenerated, _grain), ResultCode over w: 200
+// gets 10 a bucket, 500 gets 1, and the last bucket doubles both.
+func longRows(w data.Window, ok bool) []frame.Frame {
+	var ts, codes, counts []any
+	for t := w.Start; t.Before(w.End); t = t.Add(w.Grain) {
+		n := 1.0
+		if !t.Add(w.Grain).Before(w.End) {
+			n = 2
+		}
+		ts = append(ts, t, t)
+		codes = append(codes, "200", "500")
+		counts = append(counts, 10*n, 1*n)
+	}
+	f := frame.Frame{Meta: frame.Meta{Type: frame.SeriesLong, Grain: w.Grain}, Fields: []frame.Field{
+		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
+		{Name: "ResultCode", Type: frame.String, Values: codes},
+		{Name: "count_", Type: frame.Number, Values: counts},
+	}}
+	if !ok { // make-series output: arrays in a column
+		nested := make([]any, len(ts))
+		for i := range nested {
+			nested[i] = "[1]"
+		}
+		f.Fields = append(f.Fields, frame.Field{Name: "counts", Type: frame.String, Values: nested, Config: frame.FieldConfig{Nested: true}})
+	}
+	return []frame.Frame{f}
+}
+
+// TestPreparedSeries: stat, bar and pie over a KQL series by _grain read
+// it as a line does, one value per split, and a frame that can't be
+// pivoted says why rather than "no data".
+func TestPreparedSeries(t *testing.T) {
+	src := `name: x
+panes:
+  - {title: s, type: stat, query: {kind: logs, resource: ` + res + `, kql: T}}
+  - {title: b, type: bar, query: {kind: logs, resource: ` + res + `, kql: T}}
+  - {title: p, type: pie, query: {kind: logs, resource: ` + res + `, kql: T}}
+`
+	for _, ok := range []bool{true, false} {
+		f := &connect.Fake{Desc: describe, Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+			return longRows(w, ok), nil
+		}}
+		m := open(t, Options{Dashboard: parse(t, src), Connections: conns(f)})
+		// 47 buckets of 10 and a last of 20 total 490; the 500s total 49.
+		if out := plain(m); ok && (!strings.Contains(out, "200  490") || !strings.Contains(out, "500  49")) {
+			t.Errorf("one value per split\n%s", out)
+		}
+		for _, p := range m.ps {
+			why := p.rejected[m.Window().Key]
+			if ok && why != nil {
+				t.Errorf("%s rejected: %v", p.spec.Type, why)
+			}
+			if !ok && (why == nil || !strings.Contains(why.Error(), "this "+p.spec.Type+" pane can't show this data: use summarize")) {
+				t.Errorf("%s: %v", p.spec.Type, why)
+			}
+		}
+	}
+}

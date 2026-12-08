@@ -251,7 +251,7 @@ panes:
 - **Aggregation from the name.** `count_` is a count, `sum_*` a sum, `avg_*`, `min_*` and `max_*` what they say, `percentile*` an average. Counts and sums show their total in the legend and fill missing buckets with 0; the others show their last value and carry it forward over missing buckets, so an average doesn't dive to 0. Any other name (`requests = count()`) shows its last value and its axis isn't forced to start at 0, so name aggregates the KQL way when you want totals. Units come from [field settings](#field-settings).
 - **Rows.** Rows with the same time and split are summed, and buckets after the last row are trimmed. Up to 10,000 rows are read; when the cap is hit the caption ends `(truncated)`. No rows shows `no data for this range`.
 
-A `table` pane over the same query shows the raw rows.
+A `table` pane over the same query shows the raw rows. `stat`, `bar` and `pie` panes read such a query the way a line does, one value per split (see each pane below).
 
 ## Text panes
 
@@ -474,7 +474,7 @@ A `stat` pane shows one big value: a metric's total over the range, its last val
 | `delta` | `previous` (the default) compares with the previous window; `none` hides it. Only stat panes fetch the previous window. |
 | `field` | Show only this number field, or this split value. Default: every one. |
 
-The data must be a time series or a single row. A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
+The data must be a time series or a single row. A logs query that bins time by `_grain` is a time series, one tile per split value, as in a [line chart from KQL](#line-charts-from-kql). A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
 
 Field settings apply: `unit` and `decimals` format the value, and with `thresholds` a value at warning or critical is drawn in that color, as are sparkline cells at that level. The change is in the warning color when it goes the bad way (up for `good: low`, down for `good: high`), bright when it goes the good way, and dim with no thresholds. A pane under 9 rows tall shows the value on one bold line instead of big digits.
 
@@ -524,7 +524,7 @@ panes:
 A `bar` pane draws one horizontal bar per category: a dim label on the left, a gradient bar, and the value bright on the right. It reads either kind of data:
 
 - **A table**: the first text column gives the labels and the first number column the values, one bar per row. A `summarize count() by ApiId` query is the usual shape. Rows with the same label are added up.
-- **A time series**: each series is one bar, labeled by its split value, so a metrics query with a `split` gives one bar per value. Sums and counts are totaled over the range; other aggregations show the last value.
+- **A time series**: each series is one bar, labeled by its split value, so a metrics query with a `split`, or a logs query that bins time by `_grain` and splits by a text column (`summarize count() by bin(TimeGenerated, _grain), ResultCode`), gives one bar per value. Sums and counts are totaled over the range; other aggregations show the last value.
 
 Several queries' bars are shown together. Data with no number column shows `it has no number field`; a table with no text column shows `it needs a text column and a number column`.
 
@@ -553,7 +553,7 @@ panes:
 
 ## Pie panes
 
-A `pie` pane shows shares of a whole: a donut with the total in its center, or a full pie, and a legend of each slice's swatch, label, value and percent, largest first. It reads the same data as a [bar pane](#bar-panes): a table whose first text column labels the slices and first number column sizes them, or time series, one slice per split value. A negative value shows `a pie can't show negative values`; a total of 0 shows `no data for this range`.
+A `pie` pane shows shares of a whole: a donut with the total in its center, or a full pie, and a legend of each slice's swatch, label, value and percent, largest first. It reads the same data as a [bar pane](#bar-panes): a table whose first text column labels the slices and first number column sizes them, or time series (a metrics `split`, or a logs query by `_grain`), one slice per split value. A negative value shows `a pie can't show negative values`; a total of 0 shows `no data for this range`.
 
 | Option | Default | Meaning |
 |---|---|---|
