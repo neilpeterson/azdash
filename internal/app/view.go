@@ -138,7 +138,7 @@ func (m *Model) View() string {
 	// no ball to throw it (no line pane, or one too small for a ball) it
 	// comes from the top of the dashboard, right of center. While another
 	// pane is full screen, the ball and its light are hidden.
-	if m.disco && m.discoBall && !(m.sel.full && ball >= 0 && m.sel.pos != ball) {
+	if m.ball && !(m.sel.full && ball >= 0 && m.sel.pos != ball) {
 		from := ballR
 		if from.Empty() {
 			from = render.Rect{X: view.X + view.W*2/3, Y: view.Y}
