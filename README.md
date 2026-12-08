@@ -7,6 +7,8 @@ azdash replaces Azure portal dashboards with a terminal UI. Run `azdash <dashboa
 
 Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". azdash, agent included, is read-only against Azure whatever your role allows; the only thing it writes is its own dashboard files.
 
+Azure is where azdash starts. The aim is Grafana in the terminal: the same dashboards over other sources too (GitHub, Azure Data Explorer and SQL are being designed).
+
 It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
 
 ## Getting started

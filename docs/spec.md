@@ -4,9 +4,40 @@ Status: **ideation**. This is a running list of the components to specify. Each 
 
 Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** = a proposal derived from the prototype, to confirm; **Prototype-only** = scaffolding that must not be carried into the product; **Open** = needs a decision.
 
+## Direction
+
+Decided: the long-term goal is **Grafana in the terminal**: a fast, beautiful, keyboard-first dashboard for any telemetry source, driven by files you keep in a repo. Azure is the first source and stays the best supported, but it is where azdash starts, not where it ends. The product will probably be renamed or spun off when it outgrows Azure; until then, every decision is made as if Azure were one connector of several.
+
+**What carries over to the general product unchanged** (these define it, whatever its name):
+- **The look is the product.** Smooth charts, rounded boxes, themes, truecolor: the visual target in AGENTS.md.
+- **Read-only.** A dashboard views data; it never changes the systems it reads, whatever the user's role allows (component 16).
+- **Sign-in belongs to other tools.** No credentials, ever (below).
+- **Files first.** Dashboards are YAML files a person can read, diff and keep in git; the agent and the UI edit the same files.
+- **Fast.** Cached data at once, concurrent fetches, redraw only on events (Performance in AGENTS.md).
+- **A single local binary.** No server, no account, no runtime plugins: connectors and widgets are compiled in.
+
+**Grafana is the reference model, not the template.** Borrow its concepts and, where they fit, its vocabulary, so Grafana users feel at home: data sources (connectors), panels (widgets), field config, variables (parameters), transformations. Don't copy what doesn't fit a terminal or a read-only local tool: alerting, users and permissions, a server, a plugin marketplace, a query editor UI.
+
+**The test for every decision:** would it still be right if Azure were one connector of five? Concretely:
+- **The core stays source-neutral.** Frames, widgets, layout, rendering, the app, config, history, themes and the agent framework never import Azure or assume Azure shapes (resource IDs, metric names, KQL). Azure knowledge lives in the azure connector (`internal/connect/azure`, `internal/azure`). A test already checks the import graph.
+- **The file format stays source-neutral.** Keys at the dashboard, pane, widget and field level are generic; anything source-specific sits inside a query or a connection, checked by its connector.
+- **Widgets and features are built for frames, not for Azure.** A new widget, key or view works with any connector that returns the right frame shape. HTTP status coloring is one mapping, not a rule.
+- **Connectors meet one contract** (frame shapes, the time window, read-only, sign-in): see Widgets and data connections and #99.
+- **Keep the name easy to change.** Don't spread "azdash" or Azure into identifiers, file keys or messages that a rename would have to touch; the binary name, the header, the chat's speaker name and the config, state and cache folder names (all `azdash` today, in `internal/config` and `internal/app`) are the places a rename changes.
+
+**Azure-isms in the core today**, accepted for now and not to be added to:
+- A query with no `connection:` uses the `azure` connection, which always exists.
+- Parameter types `subscription` and `resource-group` (and their choices through an azure connection) are Azure's.
+- The agent's instructions are written for Azure, and its lookup tools are the azure connection's.
+- The read-only guard (component 16) checks HTTP requests to Azure hosts; connectors that don't speak HTTP (SQL, #98) need their own read-only contract.
+- The demo connection answers azure-shaped queries.
+- The samples and docs are all Azure.
+
+Each of these is unwound when a second connector needs it, not ahead of time.
+
 ## Scope
 
-Decided (#44): azdash is a general Azure Monitor dashboard for any resource type, architecture and support or SRE scenario, in the way native Azure dashboards are. Front Door plus APIM was the first dashboard, not the model: no pane, format or default may assume a resource type. HTTP status coloring is one formatting option among others. The work to get there is tracked in #44; each child issue is designed on its own.
+Decided (#44): for now, azdash is a general Azure Monitor dashboard for any resource type, architecture and support or SRE scenario, in the way native Azure dashboards are. Front Door plus APIM was the first dashboard, not the model: no pane, format or default may assume a resource type. HTTP status coloring is one formatting option among others. The work to get there is tracked in #44; each child issue is designed on its own.
 
 ### Sign-in belongs to other tools
 
@@ -14,7 +45,7 @@ Decided: azdash never handles credentials. It never asks for, stores, caches or 
 
 ### Widgets and data connections
 
-Decided (#44): azdash is built so new kinds of data and new kinds of panes are added without touching each other, in the way Grafana separates data sources from panels. The aim is to stay an Azure dashboard while keeping the option of a general terminal telemetry dashboard later: the same core with other connectors. The code shape is in [architecture.md](architecture.md) (Widgets and data connections).
+Decided (#44): azdash is built so new kinds of data and new kinds of panes are added without touching each other, in the way Grafana separates data sources from panels. This is the path to the general product (see Direction): the same core with other connectors. The code shape is in [architecture.md](architecture.md) (Widgets and data connections).
 
 - **Frames are the one data shape.** Every connection returns frames and every widget reads frames. A frame is a set of equal-length columns (fields), each typed (time, number, string, bool), with optional labels and field settings. A time series is a frame with a time field and one numeric field per series, the split value carried in the field's labels; a table is a frame; a single value is a one-row frame. The cache, stale-while-revalidate, failed-refresh handling and the zoom preview work on frames, once, for every widget.
 - **Connectors and connections.** A connector is a kind of data source compiled into the binary; a connection is a named, configured instance of one. Connectors are read-only by contract: each declares its request policy, and the Azure connector uses the read-only guard (component 16). Connectors never take credentials (see Sign-in belongs to other tools): Azure uses `az login`; a future connector signs in through its own CLI or the OS credential store, never through settings, the environment or the dashboard file.
@@ -28,7 +59,7 @@ Decided (#44): azdash is built so new kinds of data and new kinds of panes are a
     | `resource-graph` | Resource Graph queries (inventory) | new |
     | `health` | Resource Health status and fired alerts | set aside (#40) |
 
-  - Other connectors (Prometheus, OpenTelemetry, Loki, SQL, an MCP server as a source) are out of scope for #44; the interfaces must allow them without changing widgets.
+  - Other connectors are out of scope for #44; the interfaces must allow them without changing widgets. Tracked: GitHub through `gh` (#96), Azure Data Explorer as an azure query kind (#97), SQL (#98), and the connector contract they build on (#99). Later candidates: Prometheus, Loki, OpenTelemetry. An MCP server is not a data source: MCP tools are built for a model to read, with no stable output shape, no time-window contract and no enforceable read-only, so azdash uses MCP only on the agent side.
 - **Widgets.** A widget is a kind of pane (Grafana's panel types), named by the pane's `type:`. Each declares its options (decoded from the pane's `options:`) and which frame shapes it accepts; a pane whose data doesn't fit says so in the pane instead of drawing nonsense. In scope for #44:
 
   | Widget | Shows | Status |
