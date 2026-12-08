@@ -175,32 +175,37 @@ func decode(args json.RawMessage, v any) error {
 
 // ---------- schemas ----------
 
-func (e *Editor) paneSchema() string {
+func (e *Editor) paneSchema() any {
 	if len(e.PaneSchema) == 0 {
-		return `{"type":"object"}`
+		return obj{"type": "object"}
 	}
-	return string(e.PaneSchema)
+	return e.PaneSchema
 }
 
-// rangeEnum is the JSON list of range labels, kept in step with the file format.
-func rangeEnum() string {
-	b, _ := json.Marshal(config.Ranges)
-	return string(b)
-}
+// obj is a JSON object in a schema. Schemas are built as values and
+// marshalled once, never joined as strings.
+type obj = map[string]any
 
-// themeEnum is the JSON list of theme names.
-func themeEnum() string {
-	b, _ := json.Marshal(config.Themes)
-	return string(b)
-}
-
-func schema(props string, required ...string) json.RawMessage {
-	req, _ := json.Marshal(required)
+// schema is a tool's argument schema: an object with these properties,
+// no others, and the required ones named.
+func schema(props obj, required ...string) json.RawMessage {
+	if props == nil {
+		props = obj{}
+	}
 	if required == nil {
-		req = []byte("[]")
+		required = []string{}
 	}
-	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + props + `},"required":` + string(req) + `}`)
+	b, err := json.Marshal(obj{"type": "object", "additionalProperties": false, "properties": props, "required": required})
+	if err != nil {
+		panic(err) // only maps, strings, numbers and RawMessage: can't fail
+	}
+	return b
 }
+
+var (
+	str    = obj{"type": "string"}
+	posInt = obj{"type": "integer", "minimum": 1}
+)
 
 // ---------- the config tools ----------
 
@@ -210,7 +215,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "get_dashboard",
 			Description: "Read the dashboard file: its name, range, theme, style, parameters and panes (YAML), plus each parameter's current value in this session.",
-			Schema:      schema(``),
+			Schema:      schema(nil),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct{}
 				if err := decode(args, &in); err != nil {
@@ -235,7 +240,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "add_pane",
 			Description: "Add a pane: title, type, and its data as query {connection?, kind, …the connector's keys} (or queries: a list); options and fields are optional. position is 1-based (default: last).",
-			Schema:      schema(`"pane":`+e.paneSchema()+`,"position":{"type":"integer","minimum":1}`, "pane"),
+			Schema:      schema(obj{"pane": e.paneSchema(), "position": posInt}, "pane"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Pane     json.RawMessage `json:"pane"`
@@ -261,7 +266,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "update_pane",
 			Description: "Change a pane, found by title. changes holds only the keys to change (same shape as a pane). A query's keys merge, except that setting its kind replaces the query whole; lists (queries, fields.overrides) are replaced whole. Set a key to null to remove it.",
-			Schema:      schema(`"title":{"type":"string"},"changes":{"type":"object"}`, "title", "changes"),
+			Schema:      schema(obj{"title": str, "changes": obj{"type": "object"}}, "title", "changes"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Title   string          `json:"title"`
@@ -287,7 +292,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "remove_pane",
 			Description: "Remove a pane, found by title.",
-			Schema:      schema(`"title":{"type":"string"}`, "title"),
+			Schema:      schema(obj{"title": str}, "title"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Title string `json:"title"`
@@ -308,7 +313,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "move_pane",
 			Description: "Move a pane, found by title, to a 1-based position.",
-			Schema:      schema(`"title":{"type":"string"},"position":{"type":"integer","minimum":1}`, "title", "position"),
+			Schema:      schema(obj{"title": str, "position": posInt}, "title", "position"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Title    string `json:"title"`
@@ -336,7 +341,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "set_range",
 			Description: "Set the dashboard's default time range.",
-			Schema:      schema(`"range":{"enum":`+rangeEnum()+`}`, "range"),
+			Schema:      schema(obj{"range": obj{"enum": config.Ranges}}, "range"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Range string `json:"range"`
@@ -350,7 +355,7 @@ func Config(e *Editor) []Tool {
 		{
 			Name:        "set_theme",
 			Description: "Set the dashboard's theme, or one pane's (by title) when pane is given.",
-			Schema:      schema(`"theme":{"enum":`+themeEnum()+`},"pane":{"type":"string"}`, "theme"),
+			Schema:      schema(obj{"theme": obj{"enum": config.Themes}, "pane": str}, "theme"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Theme string `json:"theme"`
@@ -377,11 +382,16 @@ func Config(e *Editor) []Tool {
 }
 
 // paramSchema is one parameter's JSON Schema.
-func paramSchema() string {
-	types, _ := json.Marshal(config.ParamTypes)
-	return `{"type":"object","additionalProperties":false,"required":["name","type"],"properties":{` +
-		`"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"type":{"enum":` + string(types) + `},"label":{"type":"string"},` +
-		`"choices":{"type":"array","items":{"type":"string"}},"default":{"type":"string"},"subscription":{"type":"string"},"connection":{"type":"string"}}}`
+func paramSchema() obj {
+	return obj{"type": "object", "additionalProperties": false, "required": []string{"name", "type"}, "properties": obj{
+		"name":         obj{"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+		"type":         obj{"enum": config.ParamTypes},
+		"label":        str,
+		"choices":      obj{"type": "array", "items": str},
+		"default":      str,
+		"subscription": str,
+		"connection":   str,
+	}}
 }
 
 // findParam is parameter name's index in d.
@@ -407,7 +417,7 @@ func paramTools(e *Editor) []Tool {
 			Name: "add_parameter",
 			Description: "Add a dashboard parameter: name, type (choice, text, subscription or resource-group), label, choices (choice), default (required for text, subscription and resource-group; a choice's is its first choice), subscription (resource-group: an ID or ${sub}) and connection (subscription, resource-group; default azure). " +
 				"Use it in queries, connection settings and titles as ${name}; $${ is a literal ${. A parameter may use only earlier ones. Values are 1-90 letters, digits, . _ ( ) or -. position is 1-based (default: last).",
-			Schema: schema(`"parameter":`+paramSchema()+`,"position":{"type":"integer","minimum":1}`, "parameter"),
+			Schema: schema(obj{"parameter": paramSchema(), "position": posInt}, "parameter"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Parameter json.RawMessage `json:"parameter"`
@@ -436,7 +446,7 @@ func paramTools(e *Editor) []Tool {
 		{
 			Name:        "update_parameter",
 			Description: "Change a parameter, found by name. changes holds only the keys to change (same shape as a parameter; choices is replaced whole; null removes a key). Renaming one doesn't rewrite the ${…} that use it. This changes the file, not the value the user has selected.",
-			Schema:      schema(`"name":{"type":"string"},"changes":{"type":"object"}`, "name", "changes"),
+			Schema:      schema(obj{"name": str, "changes": obj{"type": "object"}}, "name", "changes"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Name    string          `json:"name"`
@@ -470,7 +480,7 @@ func paramTools(e *Editor) []Tool {
 		{
 			Name:        "remove_parameter",
 			Description: "Remove a parameter, found by name. It fails while a query, connection, title or another parameter still uses ${name}.",
-			Schema:      schema(`"name":{"type":"string"}`, "name"),
+			Schema:      schema(obj{"name": str}, "name"),
 			Run: func(ctx context.Context, args json.RawMessage) (any, error) {
 				var in struct {
 					Name string `json:"name"`
