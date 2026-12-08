@@ -34,6 +34,7 @@ func TestMigrationFixtures(t *testing.T) {
 			continue
 		}
 		src, _ := os.ReadFile(in)
+		src = []byte(strings.ReplaceAll(string(src), "\r\n", "\n"))
 		if !IsOld(src) {
 			t.Errorf("%s: not detected as an older format", in)
 		}
@@ -51,7 +52,7 @@ func TestMigrationFixtures(t *testing.T) {
 			continue
 		}
 		w, err := os.ReadFile(want)
-		if err != nil || string(w) != string(got) {
+		if err != nil || strings.ReplaceAll(string(w), "\r\n", "\n") != string(got) { // git may check it out with CRLF on Windows
 			t.Errorf("%s migrated:\n%s\nwant (%s):\n%s", in, got, want, w)
 		}
 		if IsOld(got) {
