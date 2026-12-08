@@ -2,6 +2,8 @@
 
 A terminal (TUI) replacement for Azure Dashboards. Run `azdash <dashboard>` and a dashboard renders in the terminal, fed by Log Analytics KQL queries and Azure Monitor metrics.
 
+**Where it's going:** Grafana in the terminal, for any telemetry source. Azure is the first source, not the boundary, and the product will likely be renamed or spun off. Build toward that: keep the core, the file format and new features source-neutral, and ask of every design "would this still be right if Azure were one connector of five?" Read the Direction section of [docs/spec.md](docs/spec.md) before designing anything.
+
 Before starting any work, read:
 - [docs/spec.md](docs/spec.md): what azdash does. It is the source of truth; the code is rebuilt from it.
 - [docs/architecture.md](docs/architecture.md): packages, interfaces, testing and the rules for working in parallel.
