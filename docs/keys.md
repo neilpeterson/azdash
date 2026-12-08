@@ -2,57 +2,46 @@
 
 Every key, grouped as azdash's `?` panel groups them. Press `?` in azdash for the same list.
 
+The keys follow a few rules, so most can be guessed:
+- One key per action. The only alias is a vim letter next to its arrow (`↑` `↓`, `j` `k`).
+- Shift reverses: `g` `G`, `o` `O`, `u` `U`, `tab` `shift+tab`.
+- `esc` backs out one step at a time and never quits. `q` quits.
+
 ## Time
 
 | Key | What it does |
 |---|---|
 | `1`–`6` | Range: 15m, 1h, 4h, 1d, 7d, 30d |
-| `←` `→`, `h` `l` | Previous / next range |
+| `←` `→` | Previous / next range |
 | drag across a chart | Zoom every pane to that window (an instant preview, then a refetch at a finer grain) |
-| `esc`, `z` | Back out one zoom |
+| `esc` | Zoom back out one step |
 | `r` | Refresh now (preset ranges also refresh every 60 seconds; zooms don't) |
-
-## Move
-
-| Key | What it does |
-|---|---|
-| `↑` `↓`, `j` `k` | Scroll the dashboard |
-| wheel | Scroll the dashboard |
-| `pgup` `pgdn` | Page |
-| `g` `G` | Top / bottom |
 
 ## Panes
 
 | Key | What it does |
 |---|---|
-| click, `[` `]` | Select a pane (its border lights up) |
-| `enter`, `f`, double-click | Full screen; `[` `]` move to the next pane while full screen |
-| `esc` | Back to the dashboard |
+| `tab` `shift+tab`, click | Select the next / previous pane (its border lights up). While full screen, flip to the next / previous pane |
+| `enter`, double-click | Full screen the selected pane |
+| `esc` | Back: leave full screen, then clear the selection |
+| `↑` `↓`, `j` `k`, wheel | Scroll the dashboard |
+| `pgup` `pgdn`, `space` | Page |
+| `g` `G` | Top / bottom |
+
+A selected table, bar or text pane takes the scroll keys for its own rows (the wheel passes to the page at either end).
 
 ## Table (while a table is selected)
 
 | Key | What it does |
 |---|---|
-| `↑` `↓`, `j` `k`, wheel | Scroll rows (the wheel passes to the page at either end) |
-| `pgup` `pgdn`, `space`, `g` `G` | Page, top and bottom of the rows |
-| `o` | Sort by the next column; after the last, back to the query's order |
-| `O` | Reverse the sort |
+| `o` `O` | Sort by the next column; reverse the sort. After the last column, back to the query's order |
 | click a header | Sort by that column; click again to reverse |
 
 ## Text (while a text pane is selected)
 
 | Key | What it does |
 |---|---|
-| `↑` `↓`, `j` `k`, wheel | Scroll notes that don't fit (the wheel passes to the page at either end) |
-| `pgup` `pgdn`, `space`, `g` `G` | Page, top and bottom |
 | cmd-click or ctrl-click a link | Your terminal opens it; azdash never opens URLs. azdash captures the mouse, so some terminals need shift-click too. Only `https:` links are links, and each shows its host. |
-
-## Inspect
-
-| Key | What it does |
-|---|---|
-| hover over a chart | Crosshair across every chart, markers and a tooltip with exact values |
-| `i` | Inspect on / off |
 
 ## Agent
 
@@ -65,16 +54,19 @@ See [agent.md](agent.md).
 | drag | Select and copy chat text |
 | `ctrl+y` | Copy the agent's last reply |
 | `u` `U` | Undo / redo a change (as many steps as you like) |
-| `H` | History: go back to any earlier version |
+| `h` | History: go back to any earlier version |
 | `esc` | Stop the agent, then leave the chat |
 
-## Colors
+## View
 
 | Key | What it does |
 |---|---|
 | `s` | Cycle chart styles: as set, mixed, then each style everywhere |
-| `C` | Next theme, across the whole dashboard (doesn't change the file) |
+| `c` | Next theme, across the whole dashboard (doesn't change the file) |
+| hover over a chart | Crosshair across every chart, markers and a tooltip with exact values |
+| `i` | Inspect on / off |
 | `d` | Disco: new random themes every 0.6 seconds |
+| `.` | Header key hints on / off |
 
 ## App
 
@@ -82,5 +74,4 @@ See [agent.md](agent.md).
 |---|---|
 | `p` | Dashboard parameters (when the file has them): pick a parameter, `enter` opens its choices, type to filter, `enter` applies, `esc` backs out. Choices last for this session; the file keeps its defaults |
 | `?` | The key list (scrolls with `↑` `↓` when it doesn't fit) |
-| `.` | Header key hints on / off |
-| `q`, `ctrl+c` | Quit (`esc` also quits from the plain dashboard) |
+| `q`, `ctrl+c` | Quit |

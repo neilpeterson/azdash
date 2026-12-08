@@ -208,7 +208,8 @@ func TestHintsToggle(t *testing.T) {
 	}
 }
 
-// TestHelpSpacing: the ? fly-out leaves a blank row under each group title.
+// TestHelpSpacing: in the ? fly-out each group title sits right above its
+// keys, and a blank row separates groups.
 func TestHelpSpacing(t *testing.T) {
 	m := newModel(t, 160, 60, 10)
 	m.help.open, m.help.t = true, 1
@@ -223,9 +224,18 @@ func TestHelpSpacing(t *testing.T) {
 	}
 	for i, l := range panel[:len(panel)-2] {
 		if l == "time" {
-			if panel[i+1] != "" || !strings.HasPrefix(panel[i+2], "1-6") {
-				t.Errorf("want a blank row then 1-6: %q %q %q", l, panel[i+1], panel[i+2])
+			if !strings.HasPrefix(panel[i+1], "1-6") {
+				t.Errorf("want 1-6 under the title: %q %q", l, panel[i+1])
 			}
+			for j := i + 1; j < len(panel); j++ {
+				if panel[j] == "panes" {
+					if panel[j-1] != "" {
+						t.Errorf("want a blank row before panes: %q", panel[j-1])
+					}
+					return
+				}
+			}
+			t.Error("panes group not found")
 			return
 		}
 	}
@@ -242,12 +252,17 @@ func TestTooSmall(t *testing.T) {
 func TestSelectionAndFullScreen(t *testing.T) {
 	m := newModel(t, 160, 50, 120)
 	plain(m)
-	key(m, "]")
+	key(m, "tab")
 	if !m.sel.on || m.sel.pos != 0 {
-		t.Fatal("first ] selects pane 1")
+		t.Fatal("first tab selects pane 1")
 	}
-	key(m, "]")
-	key(m, "]")
+	key(m, "shift+tab")
+	if m.sel.pos != len(m.ps)-1 {
+		t.Fatalf("shift+tab wraps to the last pane, pos %d", m.sel.pos)
+	}
+	key(m, "tab")
+	key(m, "tab")
+	key(m, "tab")
 	if m.sel.pos != 2 {
 		t.Fatalf("table should be third, pos %d", m.sel.pos)
 	}
@@ -266,13 +281,17 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	if !m.sel.full || !strings.Contains(out, "›  apim requests · apim") || strings.Contains(out, "RequestCount (sum)") {
 		t.Errorf("full screen should show only the table with a breadcrumb\n%s", out)
 	}
-	key(m, "]") // flips panes while full screen
+	key(m, "tab") // flips panes while full screen
 	if out = plain(m); !strings.Contains(out, "RequestCount (sum)") {
-		t.Error("] in full screen should wrap to the first chart")
+		t.Error("tab in full screen should wrap to the first chart")
 	}
 	key(m, "esc")
-	if m.sel.full {
-		t.Error("esc leaves full screen")
+	if m.sel.full || !m.sel.on {
+		t.Error("esc leaves full screen, keeping the selection")
+	}
+	key(m, "esc")
+	if m.sel.on {
+		t.Error("esc again clears the selection")
 	}
 }
 
@@ -292,18 +311,25 @@ func TestRangesStylesThemes(t *testing.T) {
 	if m.Window().Key != "1h" {
 		t.Errorf("2 = 1h: %s", m.Window().Key)
 	}
-	key(m, "l")
+	key(m, "right")
 	if m.Window().Key != "4h" {
-		t.Error("l = next range")
+		t.Error("→ = next range")
 	}
-	key(m, "h")
-	key(m, "h")
+	for _, k := range []string{"l", "t", "tab"} { // no longer range keys
+		key(m, k)
+		if m.Window().Key != "4h" {
+			t.Errorf("%s should not change the range", k)
+		}
+	}
+	key(m, "esc") // tab selected a pane; clear it
+	key(m, "left")
+	key(m, "left")
 	if m.Window().Key != "15m" {
 		t.Errorf("15m is first: %s", m.Window().Key)
 	}
-	key(m, "h")
+	key(m, "left")
 	if m.Window().Key != "30d" {
-		t.Errorf("h wraps: %s", m.Window().Key)
+		t.Errorf("← wraps: %s", m.Window().Key)
 	}
 	if got := m.styleFor(0); got != "blocks" {
 		t.Errorf("default style without pixels: %s", got)
@@ -316,9 +342,9 @@ func TestRangesStylesThemes(t *testing.T) {
 	if m.styleFor(2) != "pixels" {
 		t.Error("then each style everywhere")
 	}
-	key(m, "C")
-	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "theme: tide 2/9") {
-		t.Errorf("C: %s", m.baseTheme().Name)
+	key(m, "c")
+	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "c theme: tide 2/9") {
+		t.Errorf("c: %s", m.baseTheme().Name)
 	}
 	key(m, "d")
 	if !m.disco || !strings.Contains(plain(m), "DISCO") {
@@ -326,8 +352,8 @@ func TestRangesStylesThemes(t *testing.T) {
 	}
 	key(m, "d")
 	key(m, "i")
-	if !strings.Contains(plain(m), "inspect off") {
-		t.Error("inspect hint")
+	if out := plain(m); !strings.Contains(out, "inspect off") {
+		t.Errorf("inspect hint\n%s", strings.SplitN(out, "\n", 2)[0])
 	}
 }
 
@@ -389,19 +415,21 @@ func TestScrollAndWheel(t *testing.T) {
 	}
 }
 
-func TestEscQuits(t *testing.T) {
+// TestEscNeverQuits: esc only backs out; on the plain dashboard it does
+// nothing, and q quits.
+func TestEscNeverQuits(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+		if _, ok := cmd().(tea.QuitMsg); ok {
+			t.Fatal("esc on the plain dashboard must not quit")
+		}
+	}
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	if cmd == nil {
-		t.Fatal("esc on the plain dashboard quits")
+		t.Fatal("q quits")
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
 		t.Error("expected quit")
-	}
-	m.help.open = true
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if m.help.open {
-		t.Error("esc closes help first")
 	}
 }
 
@@ -463,7 +491,7 @@ func TestUndoHistory(t *testing.T) {
 	if m.dash.Range != "1d" {
 		t.Error("redo")
 	}
-	key(m, "H")
+	key(m, "h")
 	out := plain(m)
 	if !m.hist.open || !strings.Contains(out, "history") || !strings.Contains(out, "range 1d") || !strings.Contains(out, "agent") {
 		t.Errorf("history list\n%s", out)
@@ -607,9 +635,9 @@ func TestDiscoBall(t *testing.T) {
 		t.Error("d again turns disco off and keeps the ball")
 	}
 	key(m, "d")
-	key(m, "C")
+	key(m, "c")
 	if m.disco || m.ball {
-		t.Error("C turns both off")
+		t.Error("c turns both off")
 	}
 	if cmd := m.onDisco(discoMsg{gen: m.discoGen}); cmd != nil {
 		t.Error("the beat stops when both are off")
@@ -632,8 +660,8 @@ func TestDiscoBallPinned(t *testing.T) {
 	if first < 0 || m.ps[first].spec.Type != "line" {
 		t.Fatalf("ball pane %d", first)
 	}
-	key(m, "]")
-	key(m, "]")
+	key(m, "tab")
+	key(m, "tab")
 	key(m, "enter")
 	if m.ballPane() != first {
 		t.Errorf("ball moved to %d with the selection", m.ballPane())

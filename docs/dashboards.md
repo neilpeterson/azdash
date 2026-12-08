@@ -271,7 +271,7 @@ A `text` pane shows Markdown notes: a section header, runbook steps, on-call not
 | `---` | A hairline across the pane |
 | `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). azdash never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
 
-Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `C` and disco recolor them.
+Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `c` and disco recolor them.
 
 ```yaml
 name: notes

@@ -297,7 +297,7 @@ func (m *Model) hints() []widgets.Hint {
 	}
 	switch {
 	case m.sel.full:
-		hs = append(hs, widgets.Hint{Key: "esc", Desc: "back to dashboard"}, widgets.Hint{Key: "[ ]", Desc: "next pane"})
+		hs = append(hs, widgets.Hint{Key: "esc", Desc: "back to dashboard"}, widgets.Hint{Key: "tab", Desc: "next pane"})
 	case len(m.zooms) > 0:
 		hs = append(hs, widgets.Hint{Key: "esc", Desc: "zoom out"})
 	}
@@ -326,7 +326,7 @@ func (m *Model) hints() []widgets.Hint {
 	hs = append(hs, widgets.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
 	if !m.disco {
 		t := m.baseTheme()
-		hs = append(hs, widgets.Hint{Key: "C", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
+		hs = append(hs, widgets.Hint{Key: "c", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
 	} else {
 		hs = append(hs, widgets.Hint{Key: "d", Desc: "stop disco"})
 	}
@@ -342,14 +342,12 @@ var helpSections = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← → h l", "previous / next range"}, {"drag", "zoom all panes"}, {"esc z", "back out one zoom"}, {"r", "refresh now"}}},
-	{"move", [][2]string{{"↑ ↓ j k", "scroll"}, {"wheel", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
-	{"panes", [][2]string{{"click [ ]", "select a pane"}, {"enter f", "full screen"}, {"2× click", "full screen"}, {"esc", "back to dashboard"}}},
-	{"table", [][2]string{{"↑ ↓ wheel", "rows (selected)"}, {"o", "sort by next column"}, {"O", "reverse the sort"}, {"click header", "sort / reverse"}}},
-	{"inspect", [][2]string{{"hover", "crosshair and values"}, {"i", "inspect on / off"}}},
-	{"agent", [][2]string{{"/", "open chat"}, {"ctrl+f", "chat full screen"}, {"drag", "select and copy"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo a change"}, {"H", "history"}, {"esc", "stop agent, leave chat"}}},
-	{"colors", [][2]string{{"s", "cycle chart styles"}, {"C", "next theme"}, {"d", "disco"}}},
-	{"app", [][2]string{{"p", "dashboard parameters"}, {"?", "this panel"}, {".", "key hints on / off"}, {"q ctrl+c", "quit"}}},
+	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← →", "previous / next range"}, {"drag", "zoom in"}, {"esc", "zoom out"}, {"r", "refresh"}}},
+	{"panes", [][2]string{{"tab shift+tab", "next / previous pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
+	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
+	{"agent", [][2]string{{"/", "chat"}, {"ctrl+f", "chat full screen"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo"}, {"h", "history"}}},
+	{"view", [][2]string{{"s", "chart style"}, {"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
+	{"app", [][2]string{{"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
 }
 
 // drawHelp renders the fly-out at its slide position.
@@ -374,8 +372,8 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 	tx := c.Text(r.X+2, r.Y, " ", render.Title, false)
 	tx = c.Text(tx, r.Y, "?", render.Accent, true)
 	c.Text(tx, r.Y, " commands ", render.Title, true)
-	// The content is a list of rows: a group title, a blank row, its keys,
-	// a blank row before the next group. It scrolls when it doesn't fit; the
+	// The content is a list of rows: a group title, its keys, then a blank
+	// row before the next group. It scrolls when it doesn't fit; the
 	// blank rows under the title and above the footer hold the ↑ / ↓ markers.
 	type row struct {
 		title string
@@ -386,7 +384,7 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 		if i > 0 {
 			rows = append(rows, row{})
 		}
-		rows = append(rows, row{title: s.title}, row{})
+		rows = append(rows, row{title: s.title})
 		for _, k := range s.keys {
 			rows = append(rows, row{key: k})
 		}
