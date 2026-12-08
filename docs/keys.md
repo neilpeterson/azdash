@@ -23,12 +23,23 @@ The keys follow a few rules, so most can be guessed:
 |---|---|
 | `tab` `shift+tab`, click | Select the next / previous pane (its border lights up). While full screen, flip to the next / previous pane |
 | `enter`, double-click | Full screen the selected pane |
-| `esc` | Back: leave full screen, then clear the selection |
+| `esc` | Back: show all of a line chart's series, leave full screen, then clear the selection |
 | `↑` `↓`, `j` `k`, wheel | Scroll the dashboard |
 | `pgup` `pgdn`, `space` | Page |
 | `g` `G` | Top / bottom |
 
 A selected table, bar or text pane takes the scroll keys for its own rows (the wheel passes to the page at either end).
+
+## Line chart
+
+| Key | What it does |
+|---|---|
+| click a legend name | Show only that series, on its own scale; click it again to show all |
+| shift-click or ctrl-click a legend name | Add or remove that series (if your terminal keeps shift-click for selecting text, use ctrl-click) |
+| `f` | While the chart is selected: show each series alone in turn, then all again |
+| `esc` | Show all series again |
+
+Hidden series stay in the legend, dimmed. It's only for this session: the file doesn't change.
 
 ## Table (while a table is selected)
 

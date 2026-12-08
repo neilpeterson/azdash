@@ -22,6 +22,7 @@ import (
 	"github.com/neilpeterson/azdash/internal/history"
 	"github.com/neilpeterson/azdash/internal/render"
 	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/azdash/internal/widgets/line"
 	"github.com/neilpeterson/azdash/internal/widgets/table"
 )
 
@@ -72,7 +73,7 @@ func conn(n int) *connect.Fake {
 			four = append(four, 90+60*math.Sin(float64(i)/2))
 		}
 		f := frame.Frame{Meta: frame.Meta{Fetched: time.Now(), Grain: w.Grain}, Fields: []frame.Field{{Name: "time", Type: frame.Time, Values: times}}}
-		unit := frame.FieldConfig{Unit: "Count"}
+		unit := frame.FieldConfig{Unit: "Count", Aggregation: "sum"} // metrics: wide, not long rows
 		if mq.Split == "" {
 			f.Fields = append(f.Fields, frame.Field{Name: mq.Metric, Type: frame.Number, Values: two, Config: unit})
 		} else {
@@ -796,5 +797,52 @@ func TestDiscoBallLinePane(t *testing.T) {
 	key(m, "b") // ball off: no light
 	if dark := sparkles(); lit <= dark {
 		t.Errorf("with no line pane the light should still show: %d sparkles lit, %d without", lit, dark)
+	}
+}
+
+// TestLegendIsolate (#94): a click on a line chart's legend selects the pane
+// and isolates the series (never a drag), f cycles, and esc shows all before
+// it clears the selection.
+func TestLegendIsolate(t *testing.T) {
+	m := newModel(t, 160, 50, 10)
+	plain(m)
+	pi := -1
+	for i, p := range m.ps {
+		if lp, ok := p.Widget.(*line.Pane); ok && len(lp.Hints()) > 0 {
+			pi = i
+			break
+		}
+	}
+	if pi < 0 {
+		t.Fatal("no line pane with two series")
+	}
+	lp := m.ps[pi].Widget.(*line.Pane)
+	var x, y int
+	found := false
+	for yy := 0; yy < 50 && !found; yy++ {
+		for xx := 0; xx < 160; xx++ {
+			if lp.OverLegend(xx, yy) {
+				x, y, found = xx+1, yy, true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Fatal("legend not found")
+	}
+	m.Update(tea.MouseMsg{X: x, Y: y + m.frame.dy, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if !m.sel.on || m.sel.pos != pi || m.drag.on || !lp.Isolated() {
+		t.Fatalf("legend click: sel %v/%d drag %v isolated %v", m.sel.on, m.sel.pos, m.drag.on, lp.Isolated())
+	}
+	if !strings.Contains(plain(m), "esc all series") {
+		t.Error("isolated hint")
+	}
+	key(m, "esc")
+	if lp.Isolated() || !m.sel.on {
+		t.Error("esc shows all series first, keeping the selection")
+	}
+	key(m, "f")
+	if !lp.Isolated() {
+		t.Error("f isolates a series on the selected line pane")
 	}
 }

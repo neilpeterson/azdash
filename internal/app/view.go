@@ -344,6 +344,7 @@ var helpSections = []struct {
 }{
 	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← →", "previous / next range"}, {"drag", "zoom in"}, {"esc", "zoom out"}, {"r", "refresh"}}},
 	{"panes", [][2]string{{"tab shift+tab", "next / previous pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
+	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"agent", [][2]string{{"/", "chat"}, {"ctrl+f", "chat full screen"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo"}, {"h", "history"}}},
 	{"view", [][2]string{{"s", "chart style"}, {"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
