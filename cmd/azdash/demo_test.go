@@ -174,9 +174,9 @@ func TestDemoCoverage(t *testing.T) {
 	for _, p := range file.Panes {
 		types[p.Type]++
 	}
-	for _, k := range catalog.Kinds() {
-		if k.Type != "text" && types[k.Type] == 0 {
-			t.Errorf("examples/demo.yaml has no %s pane: every widget type but text needs demo examples", k.Type)
+	for _, k := range catalog.Types() {
+		if k.Name != "text" && types[k.Name] == 0 {
+			t.Errorf("examples/demo.yaml has no %s pane: every widget type but text needs demo examples", k.Name)
 		}
 	}
 	isolate(t)

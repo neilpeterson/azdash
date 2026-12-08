@@ -52,9 +52,9 @@ type Options struct {
 	Limit int `yaml:"limit" json:"limit"`
 }
 
-// Kind declares the pie widget.
-var Kind = widgets.Kind{
-	Type:    "pie",
+// Type declares the pie widget.
+var Type = widgets.Type{
+	Name:    "pie",
 	Summary: "pie: shares as a donut or pie, from a logs query that summarizes by a text column (summarize count() by StatusCodeCategory) or a metrics split (one slice per value); options shape (donut|pie) and limit",
 	Options: func() any { return &Options{} },
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +

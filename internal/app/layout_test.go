@@ -62,7 +62,7 @@ func TestLayoutExistingGolden(t *testing.T) {
 					if chat {
 						dw -= chatWidth(w)
 					}
-					rects, total := layoutPanes(panesOf(f.panes), catalog.Kind, dw, h-2)
+					rects, total := layoutPanes(panesOf(f.panes), catalog.Type, dw, h-2)
 					fmt.Fprintf(&b, "%s %dx%d chat=%v dw=%d total=%d\n", f.name, w, h, chat, dw, total)
 					for _, r := range rects {
 						fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
@@ -110,30 +110,30 @@ func firstDiff(a, b string) string {
 	return ""
 }
 
-// testKinds are the real line and table kinds plus stand-ins with the
+// testTypes are the real line and table kinds plus stand-ins with the
 // sizes the spec gives stat, text and bar (text fits 5 rows, or 9 under
 // 40 columns), so these tests don't wait on those widgets.
-func testKinds(typ string) (widgets.Kind, bool) {
+func testTypes(typ string) (widgets.Type, bool) {
 	switch typ {
 	case "stat":
-		return widgets.Kind{Type: typ, MinWidth: 16, MinHeight: 7}, true
+		return widgets.Type{Name: typ, MinWidth: 16, MinHeight: 7}, true
 	case "bar":
-		return widgets.Kind{Type: typ, MinWidth: 32, MinHeight: 10}, true
+		return widgets.Type{Name: typ, MinWidth: 32, MinHeight: 10}, true
 	case "text":
-		return widgets.Kind{Type: typ, MinWidth: 20, MinHeight: 3, Fit: func(_ config.Pane, w int) int {
+		return widgets.Type{Name: typ, MinWidth: 20, MinHeight: 3, Fit: func(_ config.Pane, w int) int {
 			if w < 40 {
 				return 9
 			}
 			return 5
 		}}, true
 	case "tall": // a full-size widget taller than line
-		return widgets.Kind{Type: typ, MinWidth: 48, MinHeight: 20}, true
+		return widgets.Type{Name: typ, MinWidth: 48, MinHeight: 20}, true
 	}
-	return catalog.Kind(typ)
+	return catalog.Type(typ)
 }
 
 func lay(panes string, dw, vh int) ([]render.Rect, int) {
-	return layoutPanes(panesOf(panes), testKinds, dw, vh)
+	return layoutPanes(panesOf(panes), testTypes, dw, vh)
 }
 
 // rowsOf groups pane numbers (from 1) by their row (same top edge of the
@@ -341,8 +341,8 @@ func TestLayoutFractionalGolden(t *testing.T) {
 // widgets' sizes, and text fits its content.
 func TestLayoutStandIns(t *testing.T) {
 	for _, typ := range []string{"stat", "bar", "text"} {
-		real, ok := catalog.Kind(typ)
-		fake, _ := testKinds(typ)
+		real, ok := catalog.Type(typ)
+		fake, _ := testTypes(typ)
 		if !ok || real.MinWidth != fake.MinWidth || real.MinHeight != fake.MinHeight || (real.Fit != nil) != (fake.Fit != nil) {
 			t.Errorf("%s: real %d×%d, stand-in %d×%d", typ, real.MinWidth, real.MinHeight, fake.MinWidth, fake.MinHeight)
 		}
@@ -353,7 +353,7 @@ func TestLayoutStandIns(t *testing.T) {
 		{Title: "a", Type: "text", Width: "1/2", Options: map[string]any{"content": strings.Repeat("- step\n", 30)}},
 		{Title: "b", Type: "stat", Width: "1/2"},
 	}
-	rs, _ := layoutPanes(ps, catalog.Kind, 160, 40)
+	rs, _ := layoutPanes(ps, catalog.Type, 160, 40)
 	if rs[0].H != 20 || rs[1].H != 7 || rs[1].Y != (20-7)/2 {
 		t.Errorf("text beside stat: %+v", rs)
 	}

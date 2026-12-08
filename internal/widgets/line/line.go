@@ -29,9 +29,9 @@ const (
 // Options are the line widget's own settings (none yet).
 type Options struct{}
 
-// Kind declares the line widget.
-var Kind = widgets.Kind{
-	Type:      "line",
+// Type declares the line widget.
+var Type = widgets.Type{
+	Name:      "line",
 	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx); several queries (each with an optional label) share one chart, and fields thresholds draw as warn/critical rules",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
@@ -142,9 +142,9 @@ func (p *Pane) Mouse(m tea.MouseMsg) bool {
 	return true
 }
 
-// OverLegend reports whether (x, y) is on a legend entry (for the app's
-// click routing: a legend click isn't a drag or a double-click).
-func (p *Pane) OverLegend(x, y int) bool { return p.legendAt(x, y) >= 0 }
+// Hit reports whether (x, y) is on a legend entry (widgets.HitTester: a
+// legend click isn't a drag or a double-click).
+func (p *Pane) Hit(x, y int) bool { return p.legendAt(x, y) >= 0 }
 
 func (p *Pane) legendAt(x, y int) int {
 	for i, r := range p.spans {
@@ -709,3 +709,11 @@ func staleText(err error) string {
 
 // Has reports whether the pane has data for window key k.
 func (p *Pane) Has(k string) bool { e, ok := p.results[k]; return ok && e.Frames != nil }
+
+// The line chart's optional capabilities.
+var (
+	_ widgets.Chart     = (*Pane)(nil)
+	_ widgets.Backer    = (*Pane)(nil)
+	_ widgets.HitTester = (*Pane)(nil)
+	_ widgets.Animator  = (*Pane)(nil)
+)

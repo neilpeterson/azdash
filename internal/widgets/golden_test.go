@@ -110,7 +110,7 @@ func TestGoldenNoNewKeys(t *testing.T) {
 			fs   []frame.Frame
 			th   theme.Theme
 		}{{"status", status, theme.ByName("ember")}, {"value", value, theme.ByName("copper")}} {
-			p, err := line.Kind.New(config.Pane{Title: tc.name, Type: "line"})
+			p, err := line.Type.New(config.Pane{Title: tc.name, Type: "line"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestGoldenNoNewKeys(t *testing.T) {
 		{Name: "DurationMs", Type: frame.Number, Values: ds},
 		{Name: "bytes", Type: frame.Number, Values: bs},
 	}}}
-	p, err := table.Kind.New(config.Pane{Title: "requests", Type: "table", Fields: &config.Fields{
+	p, err := table.Type.New(config.Pane{Title: "requests", Type: "table", Fields: &config.Fields{
 		Overrides: []config.FieldOverride{{Match: "bytes", FieldConfig: config.FieldConfig{Unit: "bytes", Display: "meter"}}}}})
 	if err != nil {
 		t.Fatal(err)

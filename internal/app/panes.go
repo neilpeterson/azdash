@@ -24,7 +24,7 @@ type pane struct {
 	widgets.Widget
 	spec    config.Pane
 	accepts func([]frame.Frame) error
-	// compare: the widget compares with the previous window (Kind.Compare),
+	// compare: the widget compares with the previous window (Type.Compare),
 	// so the app fetches that too.
 	compare bool
 	srcs    []connect.Source
@@ -50,7 +50,7 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 	var w widgets.Widget
 	accepts := func([]frame.Frame) error { return nil }
 	compare := false
-	k, ok := catalog.Kind(spec.Type)
+	k, ok := catalog.Type(spec.Type)
 	if ok {
 		var err error
 		if w, err = k.New(spec); err != nil {

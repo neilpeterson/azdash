@@ -82,13 +82,13 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	}
 }
 
-// TestKinds: every widget's options schema names its options struct's
+// TestTypes: every widget's options schema names its options struct's
 // fields, and Accepts says why.
-func TestKinds(t *testing.T) {
-	for _, k := range catalog.Kinds() {
+func TestTypes(t *testing.T) {
+	for _, k := range catalog.Types() {
 		var s map[string]any
 		if err := json.Unmarshal(k.Schema, &s); err != nil {
-			t.Fatalf("%s: %v", k.Type, err)
+			t.Fatalf("%s: %v", k.Name, err)
 		}
 		var got []string
 		for n := range s["properties"].(map[string]any) {
@@ -102,33 +102,33 @@ func TestKinds(t *testing.T) {
 		sort.Strings(got)
 		sort.Strings(want)
 		if len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
-			t.Errorf("%s options: schema %v, Go %v", k.Type, got, want)
+			t.Errorf("%s options: schema %v, Go %v", k.Name, got, want)
 		}
 		if k.Summary == "" || !strings.Contains(catalog.Guidance(), k.Summary) {
-			t.Errorf("%s: summary missing from the agent's guidance", k.Type)
+			t.Errorf("%s: summary missing from the agent's guidance", k.Name)
 		}
 	}
 	two := []frame.Frame{{}, {}}
-	table, _ := catalog.Kind("table")
+	table, _ := catalog.Type("table")
 	if err := table.Accepts(two); err == nil || err.Error() != "2 queries; a table shows one" {
 		t.Errorf("table: %v", err)
 	}
-	line, _ := catalog.Kind("line")
+	line, _ := catalog.Type("line")
 	if err := line.Accepts([]frame.Frame{{Fields: []frame.Field{{Name: "n", Type: frame.Number}}}}); err == nil {
 		t.Error("line takes time series only")
 	}
 }
 
-// TestKindSizes: every widget declares its size, and line and table have
+// TestTypeSizes: every widget declares its size, and line and table have
 // the spec's; a pane's height is checked against its widget's minimum.
-func TestKindSizes(t *testing.T) {
-	for _, k := range catalog.Kinds() {
+func TestTypeSizes(t *testing.T) {
+	for _, k := range catalog.Types() {
 		if k.MinHeight < 3 || k.MinWidth < 16 {
-			t.Errorf("%s: MinHeight %d, MinWidth %d", k.Type, k.MinHeight, k.MinWidth)
+			t.Errorf("%s: MinHeight %d, MinWidth %d", k.Name, k.MinHeight, k.MinWidth)
 		}
 	}
 	for _, typ := range []string{"line", "table"} {
-		k, _ := catalog.Kind(typ)
+		k, _ := catalog.Type(typ)
 		if k.MinHeight != 16 || k.MinWidth != 48 || !k.Data || k.Fit != nil {
 			t.Errorf("%s: %+v", typ, k)
 		}
@@ -136,7 +136,7 @@ func TestKindSizes(t *testing.T) {
 			t.Errorf("%s: catalog MinHeight %d", typ, got)
 		}
 	}
-	if k, _ := catalog.Kind("text"); k.MinHeight != 3 || k.MinWidth != 20 || k.Data || k.Fit == nil {
+	if k, _ := catalog.Type("text"); k.MinHeight != 3 || k.MinWidth != 20 || k.Data || k.Fit == nil {
 		t.Errorf("text: %+v", k)
 	}
 	if (catalog.Catalog{}).MinHeight("nope") != 0 {

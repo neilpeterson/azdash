@@ -43,9 +43,9 @@ type Options struct {
 	Buckets *int `yaml:"buckets" json:"buckets"`
 }
 
-// Kind declares the heatmap widget.
-var Kind = widgets.Kind{
-	Type:    "heatmap",
+// Type declares the heatmap widget.
+var Type = widgets.Type{
+	Name:    "heatmap",
 	Summary: "heatmap: a distribution over time, from a logs query that counts by time and a bucket (summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)) or a metrics split (one row per value); options color (log|linear) and buckets",
 	Options: func() any { return &Options{} },
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
@@ -571,3 +571,6 @@ func staleText(err error) string {
 	}
 	return "refresh failed: " + err.Error()
 }
+
+// The heatmap's optional capabilities.
+var _ widgets.Chart = (*Pane)(nil)

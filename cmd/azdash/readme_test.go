@@ -54,18 +54,18 @@ func TestReadmeWidgetTypes(t *testing.T) {
 	if i := strings.Index(section, "\n## "); i >= 0 {
 		section = section[:i]
 	}
-	for _, k := range catalog.Kinds() {
-		entry := "\n### `" + k.Type + "`\n"
+	for _, k := range catalog.Types() {
+		entry := "\n### `" + k.Name + "`\n"
 		if !strings.Contains(section, entry) {
-			t.Errorf("README's Widget types section has no entry for %s (a ### `%s` heading)", k.Type, k.Type)
+			t.Errorf("README's Widget types section has no entry for %s (a ### `%s` heading)", k.Name, k.Name)
 			continue
 		}
 		_, body, _ := strings.Cut(section, entry)
 		if i := strings.Index(body, "\n### "); i >= 0 {
 			body = body[:i]
 		}
-		if !strings.Contains(body, "type: "+k.Type) {
-			t.Errorf("README's %s entry has no whole-dashboard example (type: %s)", k.Type, k.Type)
+		if !strings.Contains(body, "type: "+k.Name) {
+			t.Errorf("README's %s entry has no whole-dashboard example (type: %s)", k.Name, k.Name)
 		}
 	}
 }
