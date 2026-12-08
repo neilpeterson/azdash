@@ -18,6 +18,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/theme"
@@ -60,6 +61,7 @@ var Type = widgets.Type{
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 		`"shape":{"enum":["donut","pie"],"description":"donut (default, the total in the center) or pie"},` +
 		`"limit":{"type":"integer","minimum":2,"maximum":8,"description":"most slices shown (default 5); the rest are summed into an other slice"}}}`),
+	Prepare:   prepare.Series,
 	Accepts:   Accepts,
 	New:       New,
 	MinHeight: 10,

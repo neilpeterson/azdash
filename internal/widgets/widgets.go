@@ -16,6 +16,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/theme"
@@ -47,7 +48,11 @@ type Type struct {
 	// them in step).
 	Options func() any
 	Schema  json.RawMessage
-	// Accepts says why frames can't be shown by this widget (nil = they can).
+	// Prepare is the shape the widget reads (prepare.Raw when unset): the
+	// app prepares a pane's frames to it once per fetch, before Accepts.
+	Prepare prepare.Want
+	// Accepts says why prepared frames can't be shown by this widget (nil =
+	// they can).
 	Accepts func(fs []frame.Frame) error
 	New     func(spec config.Pane) (Widget, error)
 

@@ -139,7 +139,7 @@ panes:
 
 One big value per series, with a sparkline of the window under it and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`). A split, several queries or several number fields draw a row of tiles, largest first; tiles that don't fit are counted as `+N more`. With field `thresholds`, a value at warning or critical turns that color, and a change in the bad direction is in the warning color. A short pane (`height: 7`) shows the value on one bold line.
 
-- **Data**: a time series (a `metrics` query, or a logs query that bins by time) or a one-row logs query (`summarize` with no `by`).
+- **Data**: a time series (a `metrics` query, or a `logs` query that bins time by `_grain`, one tile per split value) or a one-row logs query (`summarize` with no `by`).
 - **Options**: `reduce` (`auto`, the default: totals for `sum` and `count`, the last bucket otherwise; or `last`, `total`, `avg`, `min`, `max`), `sparkline` (`true` by default), `delta` (`previous`, the default, or `none`) and `field` (show only that field or split value). `fields:` sets the unit, decimals and thresholds.
 
 ```yaml
@@ -164,7 +164,7 @@ panes:
 
 Horizontal bars by category, largest first: a dim label, a gradient bar and the value. Hover a bar for its exact value and share of the total; when bars overflow, select the pane and scroll them.
 
-- **Data**: a table whose first text column labels the bars and first number column sizes them (a `logs` query with `summarize count() by ApiId`), or time series, one bar per split value (a `metrics` query with a `split`).
+- **Data**: a table whose first text column labels the bars and first number column sizes them (a `logs` query with `summarize count() by ApiId`), or time series, one bar per split value (a `metrics` query with a `split`, or a `logs` query that bins time by `_grain` and splits by a text column, each split totaled over the range as the line legend does).
 - **Options**: `sort` (`value`, the default; `name`; `query`) and `limit` (default 10, 1–50; the rest are added into an `other` bar). `fields:` `thresholds` color bars at warn or critical; `min`/`max` fix the scale.
 
 ```yaml

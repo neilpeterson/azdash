@@ -18,6 +18,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
@@ -51,6 +52,7 @@ var Type = widgets.Type{
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 		`"sort":{"enum":["value","name","query"],"description":"bar order: value (largest first, default), name, or query (the query's own order)"},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"most bars shown (default 10); the rest are summed into an other bar"}}}`),
+	Prepare:   prepare.Series,
 	Accepts:   Accepts,
 	New:       New,
 	MinHeight: 10,

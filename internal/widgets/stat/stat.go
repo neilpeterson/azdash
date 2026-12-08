@@ -17,6 +17,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
@@ -97,6 +98,7 @@ var Type = widgets.Type{
 	Summary:   "stat: one big value (a metric's total or last value, or a one-row logs query) with a sparkline and the change from the previous window; a split or several fields draw a row of tiles; options reduce, sparkline, delta, field; field thresholds color it",
 	Options:   func() any { return &Options{} },
 	Schema:    schema,
+	Prepare:   prepare.Series,
 	Accepts:   Accepts,
 	New:       func(spec config.Pane) (widgets.Widget, error) { return New(spec) },
 	MinHeight: 7,
