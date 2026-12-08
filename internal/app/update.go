@@ -161,6 +161,7 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.ensureTick()
 		case m.drag.on:
 			m.drag.on = false
+		case m.paneBack():
 		case m.sel.full:
 			m.toggleFull()
 		case len(m.zooms) > 0:
@@ -183,6 +184,17 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.load()
 	}
 	return m, nil
+}
+
+// paneBack undoes the selected pane's own view state (a line chart's
+// isolated series, #94); false when there was none.
+func (m *Model) paneBack() bool {
+	p := m.selectedPane()
+	if p == nil {
+		return false
+	}
+	b, ok := p.Widget.(interface{ Back() bool })
+	return ok && b.Back()
 }
 
 func (m *Model) viewH() int { return max(1, m.h-1) }
@@ -302,6 +314,13 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				m.sel.on, m.sel.pos = true, pi
 				m.sel.lastClick = time.Time{}
 				t.Mouse(pm)
+				return nil
+			}
+			if l, ok := m.ps[pi].Widget.(interface{ OverLegend(x, y int) bool }); ok && l.OverLegend(pm.X, pm.Y) {
+				// isolate a series (#94); never a drag or a double-click
+				m.sel.on, m.sel.pos = true, pi
+				m.sel.lastClick = time.Time{}
+				m.ps[pi].Mouse(pm)
 				return nil
 			}
 			if m.clickPane(pi) {

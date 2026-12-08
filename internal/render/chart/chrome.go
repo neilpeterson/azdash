@@ -215,20 +215,36 @@ func Grow(vals []float64, base float64, elapsed time.Duration) []float64 {
 // Legend writes swatch, label and total entries along row y from x, up to
 // xEnd; it returns the x after the last entry drawn.
 func Legend(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) int {
-	for _, e := range entries {
+	x, _ = LegendSpans(c, x, y, xEnd, entries)
+	return x
+}
+
+// LegendSpans is Legend, also returning where each entry drew (in entry
+// order; an entry that didn't fit has an empty rect), for clicks.
+func LegendSpans(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) (int, []render.Rect) {
+	spans := make([]render.Rect, len(entries))
+	for i, e := range entries {
 		if x+render.Width(e.Label)+render.Width(e.Value)+4 > xEnd {
 			break
 		}
-		c.Set(x, y, '━', e.Color, true)
-		c.Set(x+1, y, '━', e.Color, true)
-		x = c.Text(x+3, y, e.Label+" ", render.Dim, false)
-		tone := render.Title
+		x0 := x
+		sw, lab, tone := e.Color, render.Dim, render.Title
 		if e.Toned {
 			tone = e.Tone
 		}
-		x = c.Text(x, y, e.Value, tone, true) + 3
+		if e.Dim { // a hidden series: faded, so it can be clicked back
+			sw = render.Lerp(render.Bg, e.Color, 0.35)
+			lab = render.Lerp(render.Bg, render.Dim, 0.55)
+			tone = lab
+		}
+		c.Set(x, y, '━', sw, true)
+		c.Set(x+1, y, '━', sw, true)
+		x = c.Text(x+3, y, e.Label+" ", lab, false)
+		x = c.Text(x, y, e.Value, tone, !e.Dim)
+		spans[i] = render.Rect{X: x0, Y: y, W: x - x0, H: 1}
+		x += 3
 	}
-	return x
+	return x, spans
 }
 
 // LegendEntry is one legend item.
@@ -238,6 +254,8 @@ type LegendEntry struct {
 	// Tone colors the value (a threshold level) when Toned; else it's bright.
 	Tone  render.RGB
 	Toned bool
+	// Dim draws a hidden series' entry faded.
+	Dim bool
 }
 
 // Sum adds up v.

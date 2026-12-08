@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -68,6 +69,14 @@ type Pane struct {
 
 	graph render.Rect
 	tm    chart.Time
+
+	// hidden are series (line keys) left out by isolation (#94): legend
+	// clicks and f. Session only; a key with no series is ignored.
+	hidden map[string]bool
+	// keys are the legend's series in legend order, and spans where each
+	// entry drew (pane coordinates), from the last Draw.
+	keys  []string
+	spans []render.Rect
 }
 
 // converted remembers the series read from a window's frames.
@@ -85,13 +94,127 @@ func New(spec config.Pane) *Pane {
 		conv:    map[string]converted{},
 		windows: map[string]data.Window{},
 		arrived: map[string]time.Time{},
+		hidden:  map[string]bool{},
 	}
 }
 
-func (p *Pane) Key(string) bool         { return false }
-func (p *Pane) Mouse(tea.MouseMsg) bool { return false }
-func (p *Pane) Hints() []widgets.Hint   { return nil }
-func (p *Pane) Graph() render.Rect      { return p.graph }
+// Key: f cycles isolation: all, then each series alone in legend order,
+// then all again.
+func (p *Pane) Key(k string) bool {
+	if k != "f" || len(p.keys) < 2 {
+		return false
+	}
+	vis := p.visible()
+	switch {
+	case len(vis) == len(p.keys):
+		p.only(p.keys[0])
+	case len(vis) == 1:
+		i := slices.Index(p.keys, vis[0])
+		if i < 0 || i+1 >= len(p.keys) {
+			p.ShowAll()
+		} else {
+			p.only(p.keys[i+1])
+		}
+	default:
+		p.only(p.keys[0])
+	}
+	return true
+}
+
+// Mouse: a click on a legend entry isolates that series (again: show all);
+// shift-, ctrl- or alt-click adds or removes it.
+func (p *Pane) Mouse(m tea.MouseMsg) bool {
+	if m.Action != tea.MouseActionPress || m.Button != tea.MouseButtonLeft {
+		return false
+	}
+	i := p.legendAt(m.X, m.Y)
+	if i < 0 {
+		return false
+	}
+	k := p.keys[i]
+	if m.Shift || m.Ctrl || m.Alt {
+		p.toggle(k)
+	} else if vis := p.visible(); len(vis) == 1 && vis[0] == k {
+		p.ShowAll()
+	} else {
+		p.only(k)
+	}
+	return true
+}
+
+// OverLegend reports whether (x, y) is on a legend entry (for the app's
+// click routing: a legend click isn't a drag or a double-click).
+func (p *Pane) OverLegend(x, y int) bool { return p.legendAt(x, y) >= 0 }
+
+func (p *Pane) legendAt(x, y int) int {
+	for i, r := range p.spans {
+		if i < len(p.keys) && r.Contains(x, y) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Isolated reports whether any series is hidden.
+func (p *Pane) Isolated() bool {
+	for _, k := range p.keys {
+		if p.hidden[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// Back shows every series again (esc); false when none was hidden.
+func (p *Pane) Back() bool {
+	if !p.Isolated() {
+		return false
+	}
+	p.ShowAll()
+	return true
+}
+
+// ShowAll clears isolation.
+func (p *Pane) ShowAll() { p.hidden = map[string]bool{} }
+
+func (p *Pane) only(k string) {
+	p.hidden = map[string]bool{}
+	for _, o := range p.keys {
+		if o != k {
+			p.hidden[o] = true
+		}
+	}
+}
+
+// toggle adds or removes one series; hiding the last visible shows all.
+func (p *Pane) toggle(k string) {
+	p.hidden[k] = !p.hidden[k]
+	if len(p.visible()) == 0 {
+		p.ShowAll()
+	}
+}
+
+func (p *Pane) visible() []string {
+	var out []string
+	for _, k := range p.keys {
+		if !p.hidden[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// Hints: f while there's more than one series; esc while isolated.
+func (p *Pane) Hints() []widgets.Hint {
+	if len(p.keys) < 2 {
+		return nil
+	}
+	if p.Isolated() {
+		return []widgets.Hint{{Key: "f", Desc: "next series"}, {Key: "esc", Desc: "all series"}}
+	}
+	return []widgets.Hint{{Key: "f", Desc: "one series"}}
+}
+func (p *Pane) Graph() render.Rect { return p.graph }
 func (p *Pane) TimeAt(f float64) (time.Time, bool) {
 	if p.tm.N == 0 {
 		return time.Time{}, false
@@ -365,8 +488,8 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if widgets.Waiting(c, in, ctx, ok, e.Err) {
 		return
 	}
-	lines := p.lines(s, ctx.Theme)
-	if len(lines) == 0 || s.N() == 0 {
+	all := p.lines(s, ctx.Theme)
+	if len(all) == 0 || s.N() == 0 {
 		widgets.Center(c, in, "no data for this range", render.Dim)
 		return
 	}
@@ -376,6 +499,28 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	p.graph = gr
 	p.tm = chart.Time{Start: s.Start, Grain: s.Grain, N: s.N()}
 	unit := render.NormalizeUnit(s.Unit)
+
+	// isolation: draw, scale and inspect only the visible series; the
+	// legend keeps them all, hidden ones dimmed
+	lines := make([]chart.Line, 0, len(all))
+	for _, l := range all {
+		if !p.hidden[l.Key] {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		p.ShowAll()
+		lines = all
+	}
+	if len(lines) < len(all) {
+		fill := false
+		for _, l := range lines {
+			fill = fill || l.Fill
+		}
+		if !fill {
+			lines[0].Fill = true
+		}
+	}
 
 	// legend: swatch, name, total (sum) or peak
 	mn, mx := math.Inf(1), math.Inf(-1)
@@ -389,7 +534,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		peak += "/" + render.Grain(s.Grain)
 	}
 	rank := map[string]int{"total": 0, "2xx": 0, "4xx": 1, "5xx": 2, "3xx": 3, "other": 4, "1xx": 5}
-	legend := append([]chart.Line(nil), lines...)
+	legend := append([]chart.Line(nil), all...)
 	if s.Combined { // status lines by rank, then the rest as drawn
 		sort.SliceStable(legend, func(i, j int) bool {
 			ri, rj := 9, 9
@@ -410,13 +555,17 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
 			v = render.Value(last(l.Vals), unit)
 		}
-		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15)}
+		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key]}
 		if col, ok := levelColor(s, l, ctx.Theme); ok {
 			e.Tone, e.Toned = col, true
 		}
 		entries = append(entries, e)
 	}
-	chart.Legend(c, in.X+side, legendY, in.X+in.W-render.Width(peak)-side-2, entries)
+	p.keys = p.keys[:0]
+	for _, l := range legend {
+		p.keys = append(p.keys, l.Key)
+	}
+	_, p.spans = chart.LegendSpans(c, in.X+side, legendY, in.X+in.W-render.Width(peak)-side-2, entries)
 	c.RightText(in.X+in.W-side, legendY, peak, render.Dim, false)
 
 	sc := scale(s.Agg, unit, mn, mx)
