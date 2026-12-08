@@ -5,11 +5,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/theme"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // Spacing around panes: a blank column at each screen edge (the right one
@@ -183,7 +184,7 @@ func (m *Model) View() string {
 
 func (m *Model) header(c *render.Canvas, dw int) {
 	w := m.w
-	x := c.Text(2, 0, "azdash", render.Title, true)
+	x := c.Text(2, 0, config.Name, render.Title, true)
 	x = c.Text(x, 0, "  ›  ", render.Dim, false)
 	x = c.Text(x, 0, m.dash.Name, render.Text, false)
 	if m.o.Demo != nil { // demo mode: built-in data, nothing saved

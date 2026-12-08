@@ -1,5 +1,5 @@
-// Package examples embeds the sample dashboards: `azdash new [-from
-// <sample>]` writes one as a starter file, and `azdash demo [sample]` opens
+// Package examples embeds the sample dashboards: `termetry new [-from
+// <sample>]` writes one as a starter file, and `termetry demo [sample]` opens
 // one on built-in data.
 package examples
 
@@ -11,7 +11,7 @@ import _ "embed"
 //go:embed sample.yaml
 var Sample []byte
 
-// Demo is examples/demo.yaml: every widget type but text, for `azdash demo`.
+// Demo is examples/demo.yaml: every widget type but text, for `termetry demo`.
 //
 //go:embed demo.yaml
 var Demo []byte
@@ -25,7 +25,7 @@ var aks []byte
 //go:embed functions-servicebus.yaml
 var functionsServiceBus []byte
 
-// Named is an embedded dashboard, the name `azdash new -from` and `azdash
+// Named is an embedded dashboard, the name `termetry new -from` and `termetry
 // demo` know it by, and its file in examples/.
 type Named struct {
 	Name string

@@ -1,8 +1,8 @@
 package widgets
 
 import (
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
 )
 
 // MaxCategories is how many categories (a value split's lines, bars, pie

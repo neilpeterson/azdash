@@ -1,11 +1,11 @@
-// Package theme holds azdash's named color themes and the disco generator.
+// Package theme holds termetry's named color themes and the disco generator.
 package theme
 
 import (
 	"math/rand"
 	"strings"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // Theme colors a pane: the main series gradient (bottom → top), the 4xx

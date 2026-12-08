@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // click presses the left button at the middle of legend entry i.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // yamlBlock is a ```yaml code block in a markdown file.

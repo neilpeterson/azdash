@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/catalog"
 )
 
 // TestAddPiePane: the agent's pane schema and guidance list pie, add_pane

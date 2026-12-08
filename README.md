@@ -1,16 +1,18 @@
-# azdash
+# termetry
 
-[![ci](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/azdash/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/azdash/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/azdash)
+[![ci](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/termetry/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/termetry)
 
 Beautiful, fast terminal dashboards for Azure: smooth charts and tables for Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
 
 ## Overview
 
-azdash replaces Azure portal dashboards with a terminal UI. Run `azdash <dashboard>` and the dashboard renders in your terminal, using your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
+termetry replaces Azure portal dashboards with a terminal UI. Run `termetry <dashboard>` and the dashboard renders in your terminal, using your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
 
-Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". azdash, agent included, is read-only against Azure whatever your role allows; the only thing it writes is its own dashboard files.
+Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". termetry, agent included, is read-only against Azure whatever your role allows; the only thing it writes is its own dashboard files.
 
-Azure is where azdash starts. The aim is Grafana in the terminal: the same dashboards over other sources too (GitHub, Azure Data Explorer and SQL are being designed).
+Azure is where termetry starts. The aim is Grafana in the terminal: the same dashboards over other sources too (GitHub, Azure Data Explorer and SQL are being designed).
+
+termetry was called azdash before its first release.
 
 It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
 
@@ -19,7 +21,7 @@ It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/b
 You need Go, the Azure CLI signed in (`az login`), and a truecolor terminal at least 100×18 cells. From a clone of this repo, start a dashboard from a sample:
 
 ```bash
-go run ./cmd/azdash new mydash
+go run ./cmd/termetry new mydash
 ```
 
 That writes the `edge` sample (Front Door and API Management). `-from` starts from another one that fits your architecture:
@@ -33,13 +35,13 @@ That writes the `edge` sample (Front Door and API Management). `-from` starts fr
 | `demo` | Every widget type but `text` (the demo dashboard) |
 
 ```bash
-go run ./cmd/azdash new -from aks mydash
+go run ./cmd/termetry new -from aks mydash
 ```
 
 Fill in its `<placeholders>` with your resource IDs (`mydash.yaml`), then open it:
 
 ```bash
-go run ./cmd/azdash mydash
+go run ./cmd/termetry mydash
 ```
 
 Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.yml` out of git, except the placeholder samples and GitHub's own config.
@@ -47,11 +49,11 @@ Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.ym
 To look around without Azure, run the demo: a dashboard with every chart and table widget, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing; the agent's changes are kept in memory and dropped when you quit. Name a sample to see it on built-in data first:
 
 ```bash
-go run ./cmd/azdash demo
+go run ./cmd/termetry demo
 ```
 
 ```bash
-go run ./cmd/azdash demo webapp-sql
+go run ./cmd/termetry demo webapp-sql
 ```
 
 ## Dashboards: widgets and connections
@@ -86,7 +88,7 @@ The full format, with workspace and Application Insights queries, several querie
 
 ## Widget types
 
-A pane's `type:` picks its widget. Each one below says what it shows, the data it takes and its options, with a whole dashboard you can paste. `azdash demo` shows every type but `text` with realistic data.
+A pane's `type:` picks its widget. Each one below says what it shows, the data it takes and its options, with a whole dashboard you can paste. `termetry demo` shows every type but `text` with realistic data.
 
 ### `line`
 
@@ -248,17 +250,17 @@ panes:
 
 | Command | What it does |
 |---|---|
-| `azdash <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/azdash/dashboards/` (Windows: `%APPDATA%\azdash\dashboards\`) |
-| `azdash list` | Show the dashboards azdash can find |
-| `azdash new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
-| `azdash edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
-| `azdash validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
-| `azdash login` | Sign azdash's agent in to GitHub Copilot |
-| `azdash mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
-| `azdash demo [sample]` | Open the demo dashboard (every widget type but `text`), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
-| `azdash audit` | Print where the request audit log is |
+| `termetry <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/termetry/dashboards/` (Windows: `%APPDATA%\termetry\dashboards\`) |
+| `termetry list` | Show the dashboards termetry can find |
+| `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
+| `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
+| `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
+| `termetry login` | Sign termetry's agent in to GitHub Copilot |
+| `termetry mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
+| `termetry demo [sample]` | Open the demo dashboard (every widget type but `text`), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
+| `termetry audit` | Print where the request audit log is |
 
-Flags when opening a dashboard (`azdash demo` takes them too):
+Flags when opening a dashboard (`termetry demo` takes them too):
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -270,7 +272,7 @@ Flags when opening a dashboard (`azdash demo` takes them too):
 
 ## Keys
 
-The main ones; press `?` in azdash, or see [docs/keys.md](docs/keys.md), for all of them.
+The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for all of them.
 
 | Key | What it does |
 |---|---|
@@ -301,14 +303,14 @@ Every style needs a truecolor terminal. `pixels` draws real anti-aliased images 
 
 ## The agent
 
-Press `/` and describe a change: "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `azdash login`). It has only azdash's tools: it edits the dashboard file and reads Azure to find resources, metrics and log tables, never writes to Azure, and by default never sees your metric values or log rows. Each change applies at once and is saved as a version, so `u` undoes it. Setup, settings and the read-only guarantee are in [docs/agent.md](docs/agent.md).
+Press `/` and describe a change: "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `termetry login`). It has only termetry's tools: it edits the dashboard file and reads Azure to find resources, metrics and log tables, never writes to Azure, and by default never sees your metric values or log rows. Each change applies at once and is saved as a version, so `u` undoes it. Setup, settings and the read-only guarantee are in [docs/agent.md](docs/agent.md).
 
 ## Documentation
 
 - [docs/dashboards.md](docs/dashboards.md): the dashboard file format, by example.
 - [docs/agent.md](docs/agent.md): the agent: setup, what it can do, read-only access, your data.
 - [docs/keys.md](docs/keys.md): every key.
-- [docs/spec.md](docs/spec.md): the full specification, the source of truth for how azdash behaves.
+- [docs/spec.md](docs/spec.md): the full specification, the source of truth for how termetry behaves.
 - [docs/architecture.md](docs/architecture.md): packages and interfaces, for contributors.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and propose a change.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability privately.
@@ -316,4 +318,4 @@ Press `/` and describe a change: "add a table of the last 5xx errors", "move the
 
 ## License
 
-azdash is licensed under the [Apache License 2.0](LICENSE).
+termetry is licensed under the [Apache License 2.0](LICENSE).

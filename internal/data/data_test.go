@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 func TestPresetWindow(t *testing.T) {

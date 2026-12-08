@@ -10,10 +10,11 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/agent"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/termetry/internal/agent"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
 )
 
 // Examples are what tab cycles through in the input.
@@ -380,7 +381,7 @@ func (p *Panel) lines(w int, t theme.Theme) []line {
 	header := false
 	agentHeader := func() {
 		if !header {
-			out = append(out, line{}, line{prefix: "◆ ", prefixFg: g1, text: "azdash", fg: render.Title, bold: true})
+			out = append(out, line{}, line{prefix: "◆ ", prefixFg: g1, text: config.Name, fg: render.Title, bold: true})
 			header = true
 		}
 	}

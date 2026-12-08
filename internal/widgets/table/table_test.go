@@ -6,13 +6,13 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/theme"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // desc is what the azure connection says about the pane's logs query.

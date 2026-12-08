@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	az "github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	az "github.com/neilpeterson/termetry/internal/azure"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // Type is the connector's type name.
@@ -59,7 +59,7 @@ func Timespan(g time.Duration) string {
 	return fmt.Sprintf("%dms", g/time.Millisecond)
 }
 
-// LogsKQL is the KQL azdash sends for kql over a window of grain g:
+// LogsKQL is the KQL termetry sends for kql over a window of grain g:
 // `let _grain = <g>;` in front (a user's own let _grain comes after, so
 // theirs wins), then the query, then a row cap: capDefault, or GrainRowCap
 // when the query uses _grain. It returns the KQL and the cap. Panes and
@@ -272,7 +272,7 @@ func checkTarget(resource, workspace string) error {
 
 // Guidance is the azure paragraph of the agent's instructions.
 func (*Connector) Guidance() string {
-	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: azdash defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own) and puts let _grain = <grain>; in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
+	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: termetry defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own) and puts let _grain = <grain>; in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
 To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table or line pane; for a query that uses _grain, test_query says whether it fits a line chart.
 Use only resource and workspace IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
 The lookup tools only read; they cannot change anything in Azure.`

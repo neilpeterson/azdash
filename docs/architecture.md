@@ -1,22 +1,22 @@
-# azdash architecture
+# termetry architecture
 
-How the product is split into packages, the interfaces between them, and the rules that let several agents build in parallel without colliding. [spec.md](spec.md) says *what* azdash does; this says *where* each piece lives. Work is tracked as GitHub issues; [workflow.md](workflow.md) says how they're run in parallel along these boundaries.
+How the product is split into packages, the interfaces between them, and the rules that let several agents build in parallel without colliding. [spec.md](spec.md) says *what* termetry does; this says *where* each piece lives. Work is tracked as GitHub issues; [workflow.md](workflow.md) says how they're run in parallel along these boundaries.
 
 Status: **draft**, written before the rebuild. Change it when a boundary turns out wrong, in the same change that moves the code.
 
 ## Principles
 
-- **One module** at the repo root: `github.com/neilpeterson/azdash`, Go 1.27.
+- **One module** at the repo root: `github.com/neilpeterson/termetry`, Go 1.27.
 - **Dependencies point one way** (see the diagram). Rendering knows nothing about Azure; data knows nothing about drawing; only `app` sees everything.
 - **Every Azure request goes through the read-only guard.** No package builds its own HTTP client or Azure client outside `internal/azure`.
 - **The UI never blocks.** Fetches, rasterizing and agent turns run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
-- **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history, themes and the agent framework never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/azdash` wiring do. A test checks the import graph. This is the path to the long-term product, Grafana in the terminal for any source (spec, Direction); new core code must not add Azure assumptions.
+- **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history, themes and the agent framework never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/termetry` wiring do. A test checks the import graph. This is the path to the long-term product, Grafana in the terminal for any source (spec, Direction); new core code must not add Azure assumptions.
 - **Each task owns folders.** Two tasks never edit the same file; shared types live in packages owned by the foundation task and change only through a small, reviewed edit.
 
 ## Packages
 
 ```
-cmd/azdash/                 CLI: open, list, validate, new, edit; flags; wiring
+cmd/termetry/                 CLI: open, list, validate, new, edit; flags; wiring
 internal/config/            dashboard schema (Go types), YAML load, lookup paths, validation
 internal/config/version.go  the file format's version and the migration chain
 internal/config/watch.go    hot reload (file watching)
@@ -26,7 +26,7 @@ internal/azure/             credential and guarded Azure clients (metrics, logs,
 internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
 internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, a fake for tests
 internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
-internal/connect/demo/      the demo connection (azdash demo): deterministic built-in data for any query; not a connector type
+internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
 internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay
@@ -48,11 +48,11 @@ testdata/                   shared fixtures (dashboards, recorded Azure response
 ```
 
 ```
-cmd/azdash ─► app ─► catalog ─► widgets/* ─► render/*, data, frame
+cmd/termetry ─► app ─► catalog ─► widgets/* ─► render/*, data, frame
               │         │           ▲
               │         │           └► theme
               │         └► connect/azure ─► azure ─► guard
-              ├► config, history  (config validates through the catalog: cmd/azdash calls config.SetCatalog)
+              ├► config, history  (config validates through the catalog: cmd/termetry calls config.SetCatalog)
               ├► app/chat ─► agent ─► agent/tools ─► config, history, (connections' lookups)
               └► data (fetch, cache) ◄─ connect (a source is a connection and a query)
 ```
@@ -115,7 +115,7 @@ func SetCatalog(c Catalog)                             // widget and connector c
 func (d *Dashboard) Placeholder(p Pane) string         // the first <placeholder> in a pane's queries or connections
 ```
 
-**Versions and migrations (#108).** `config.Version` is the file format's version. `Parse` reads the raw YAML into a node tree, works out the file's version (the `version:` key; with none, 0 if it uses the first format, else the current one), refuses a newer one, runs `migrations[v:]` (each rewrites the tree from version n to n+1) and only then decodes strictly, so the Go types only ever describe the current version. `Marshal` writes `version:` first. `len(migrations) == Version`, each migration has a `testdata/migrations/vN.yaml` fixture and its `.want.yaml`, and the schema's `$id` carries the version; tests keep these in step. `config` can't import the widgets and connectors (they import it), so `cmd/azdash` hands validation the catalog once at startup; without it, types, options and query keys aren't checked. The JSON Schema in `schema/` is generated by `internal/catalog` and a test keeps the file in step.
+**Versions and migrations (#108).** `config.Version` is the file format's version. `Parse` reads the raw YAML into a node tree, works out the file's version (the `version:` key; with none, 0 if it uses the first format, else the current one), refuses a newer one, runs `migrations[v:]` (each rewrites the tree from version n to n+1) and only then decodes strictly, so the Go types only ever describe the current version. `Marshal` writes `version:` first. `len(migrations) == Version`, each migration has a `testdata/migrations/vN.yaml` fixture and its `.want.yaml`, and the schema's `$id` carries the version; tests keep these in step. `config` can't import the widgets and connectors (they import it), so `cmd/termetry` hands validation the catalog once at startup; without it, types, options and query keys aren't checked. The JSON Schema in `schema/` is generated by `internal/catalog` and a test keeps the file in step.
 
 ### Data (`internal/data`)
 
@@ -138,7 +138,7 @@ func PresetWindow(label string, now time.Time) Window  // fixed Azure-style grai
 func ZoomWindow(start, end time.Time) Window           // finest grain with ≤ 240 points
 ```
 
-`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. It knows nothing about where data comes from: a source is a connection and a query (`connect.Source`). A source error that implements `Delayer` (the azure connector's 429) makes the loader back off without asking again. The disk cache stores frames in `frame.Encode`'s versioned format; a file in any other format (from an older azdash) reads as a miss.
+`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. It knows nothing about where data comes from: a source is a connection and a query (`connect.Source`). A source error that implements `Delayer` (the azure connector's 429) makes the loader back off without asking again. The disk cache stores frames in `frame.Encode`'s versioned format; a file in any other format (from an older termetry) reads as a miss.
 
 ### Azure and the guard (`internal/azure`, `internal/guard`)
 
@@ -151,7 +151,7 @@ type LogsAPI      interface { QueryResource(ctx, resource, kql string, start, en
 type DiscoveryAPI interface { FindResources(ctx, q ResourceQuery) ([]Resource, error); MetricDefinitions(ctx, resource string) ([]MetricDefinition, error) }
 ```
 
-Only the azure connector (`internal/connect/azure`) and `cmd/azdash` use these; everything else reads through a connection.
+Only the azure connector (`internal/connect/azure`) and `cmd/termetry` use these; everything else reads through a connection.
 
 `guard.Policy()` is an azcore per-call policy that checks every request against the allowlist in spec component 16 and fails closed. Every client in `internal/azure` is built with `ClientOptions()`; a test walks the package and fails if any client is built without it.
 
@@ -345,14 +345,14 @@ Rules:
 ## Testing
 
 - **Fakes, not Azure.** Widgets, the app and the agent are tested against `connect.Fake`, a connection that returns frames (and can describe its queries). The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
-- **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/azdash` (tests included) imports `internal/azure`.
+- **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/termetry` (tests included) imports `internal/azure`.
 - **Schema.** `internal/catalog` generates `schema/dashboard.schema.json`; a test fails when the file is out of date, and `go test ./internal/catalog -update` rewrites it.
-- **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/keys.md (`internal/app`), and every command and flag in the README (`cmd/azdash`).
-- **Live smoke tests** run only with `AZDASH_LIVE=1` and resource IDs in `AZDASH_AFD` / `AZDASH_APIM`; never in CI.
+- **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/keys.md (`internal/app`), and every command and flag in the README (`cmd/termetry`).
+- **Live smoke tests** run only with `TERMETRY_LIVE=1` and resource IDs in `TERMETRY_AFD` / `TERMETRY_APIM`; never in CI.
 - **Golden frames.** Panes and the app render to a `Canvas`; tests compare the ANSI-stripped text against `testdata/golden/*.txt`, refreshed with `go test ./... -update`. A PNG snapshot helper is optional for looking at changes.
 - **App behavior** is tested by sending Bubble Tea messages (keys, mouse, window size, data) to the model and checking state and frames.
 - **Guard tests** prove PUT, PATCH, DELETE, unknown POSTs and secret-returning reads are refused before they leave the process.
-- **CI** (GitHub Actions) on Ubuntu, macOS and Windows: `gofmt` check, `go vet`, `go test ./...`, `go build ./cmd/azdash`.
+- **CI** (GitHub Actions) on Ubuntu, macOS and Windows: `gofmt` check, `go vet`, `go test ./...`, `go build ./cmd/termetry`.
 
 ## Working rules for parallel agents
 

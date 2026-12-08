@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
 func TestServe(t *testing.T) {

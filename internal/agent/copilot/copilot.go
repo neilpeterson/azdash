@@ -1,10 +1,10 @@
 // Package copilot is the GitHub Copilot provider, on the Microsoft Copilot
 // SDK v2 (protocol 4). The SDK starts the installed Copilot CLI over stdio
-// with azdash's own Copilot home (COPILOT_HOME), so the user's hooks, plugins
-// and settings never load. azdash registers only its own tools and refuses
-// everything else three ways: the session's tool list holds only azdash's
+// with termetry's own Copilot home (COPILOT_HOME), so the user's hooks, plugins
+// and settings never load. termetry registers only its own tools and refuses
+// everything else three ways: the session's tool list holds only termetry's
 // tools, the pre-tool-use hook denies any other name, and the permission
-// handler rejects every request (azdash's tools skip it). Config discovery,
+// handler rejects every request (termetry's tools skip it). Config discovery,
 // skills, custom instructions, repository hooks, git, extensions, memory and
 // MCP servers are off, and the CLI runs in an empty temporary folder (spec
 // components 15, 16).
@@ -24,9 +24,9 @@ import (
 
 	sdk "github.com/microsoft/copilot-sdk/go/v2"
 	"github.com/microsoft/copilot-sdk/go/v2/rpc"
-	"github.com/neilpeterson/azdash/internal/agent"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/agent"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // Provider starts Copilot sessions.
@@ -40,18 +40,18 @@ type Provider struct {
 func (p *Provider) Name() string { return "copilot" }
 
 // ErrNoCLI is returned when the Copilot CLI can't be found.
-var ErrNoCLI = errors.New("the GitHub Copilot CLI isn't installed: install it (https://gh.io/copilot-cli), run azdash login, then reopen azdash")
+var ErrNoCLI = errors.New("the GitHub Copilot CLI isn't installed: install it (https://gh.io/copilot-cli), run termetry login, then reopen termetry")
 
 // ErrSignIn explains a session that isn't signed in.
-var ErrSignIn = errors.New("Copilot isn't signed in for azdash: quit and run azdash login")
+var ErrSignIn = errors.New("Copilot isn't signed in for termetry: quit and run termetry login")
 
-// Home is azdash's own Copilot home (COPILOT_HOME for the CLI it starts). It
+// Home is termetry's own Copilot home (COPILOT_HOME for the CLI it starts). It
 // is separate from the user's ~/.copilot, so their hooks, plugins, skills,
-// MCP servers and settings never load; it holds only azdash's sign-in and
+// MCP servers and settings never load; it holds only termetry's sign-in and
 // Copilot's session data.
 func Home() string { return filepath.Join(config.StateDir(), "copilot") }
 
-// Login signs azdash's Copilot home in (the browser or device-code flow of
+// Login signs termetry's Copilot home in (the browser or device-code flow of
 // copilot login), attached to the terminal.
 func Login(stdin io.Reader, stdout, stderr io.Writer) error {
 	cli, err := FindCLI()
@@ -96,7 +96,7 @@ func (p *Provider) Start(ctx context.Context, ts []tools.Tool) (agent.Session, e
 	if err := os.MkdirAll(Home(), 0o700); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "azdash-agent-")
+	dir, err := os.MkdirTemp("", "termetry-agent-")
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (p *Provider) Start(ctx context.Context, ts []tools.Tool) (agent.Session, e
 	if err := client.Start(ctx); err != nil {
 		os.RemoveAll(dir)
 		if strings.Contains(err.Error(), "protocol version mismatch") {
-			return nil, fmt.Errorf("this Copilot CLI and azdash's Copilot SDK don't speak the same protocol; update the CLI (copilot update) or azdash (%v)", err)
+			return nil, fmt.Errorf("this Copilot CLI and termetry's Copilot SDK don't speak the same protocol; update the CLI (copilot update) or termetry (%v)", err)
 		}
 		return nil, fmt.Errorf("starting Copilot: %w", err)
 	}
@@ -160,7 +160,7 @@ func (s *session) config(o agent.Options, ts []tools.Tool) *sdk.CreateSessionOpt
 	}
 	off := sdk.Bool(false)
 	return &sdk.CreateSessionOptions{
-		ClientName:            "azdash",
+		ClientName:            config.Name,
 		Model:                 o.Model,
 		SystemMessage:         &sdk.SystemMessageConfig{Mode: "append", Content: agent.Instructions(o)},
 		WorkingDirectory:      s.dir,
@@ -186,21 +186,21 @@ func (s *session) config(o agent.Options, ts []tools.Tool) *sdk.CreateSessionOpt
 		MCP:         sdk.SessionMCPOptions{Servers: map[string]sdk.MCPServerConfig{}},
 		Permissions: sdk.SessionPermissionOptions{
 			OnRequest: func(req sdk.PermissionRequest, inv sdk.PermissionInvocation) (rpc.PermissionDecision, error) {
-				msg := "azdash allows only its own dashboard tools"
+				msg := "termetry allows only its own dashboard tools"
 				return &rpc.PermissionDecisionReject{Feedback: &msg}, nil
 			},
 		},
 	}
 }
 
-// preToolUse denies every tool that isn't azdash's.
+// preToolUse denies every tool that isn't termetry's.
 func (s *session) preToolUse(in sdk.PreToolUseHookInput, _ sdk.HookInvocation) (*sdk.PreToolUseHookOutput, error) {
 	if s.names[in.ToolName] {
 		return &sdk.PreToolUseHookOutput{PermissionDecision: "allow"}, nil
 	}
 	return &sdk.PreToolUseHookOutput{
 		PermissionDecision:       "deny",
-		PermissionDecisionReason: "azdash allows only its own dashboard tools",
+		PermissionDecisionReason: "termetry allows only its own dashboard tools",
 	}, nil
 }
 

@@ -1,14 +1,14 @@
-// Command azdash renders Azure dashboards in the terminal.
+// Command termetry renders Azure dashboards in the terminal.
 //
-//	azdash <name or path>      open a dashboard
-//	azdash list                dashboards in this folder and the config folder
-//	azdash validate <name>     check a file; non-zero exit on errors
-//	azdash new [-from <sample>] <name>  write a starter dashboard here
-//	azdash edit <name>         open the file in $EDITOR
-//	azdash audit               print the audit log's path
-//	azdash login               sign the Copilot agent in
-//	azdash mcp <name>          serve the config tools over MCP on stdio
-//	azdash demo [sample]       open the demo dashboard on built-in data
+//	termetry <name or path>      open a dashboard
+//	termetry list                dashboards in this folder and the config folder
+//	termetry validate <name>     check a file; non-zero exit on errors
+//	termetry new [-from <sample>] <name>  write a starter dashboard here
+//	termetry edit <name>         open the file in $EDITOR
+//	termetry audit               print the audit log's path
+//	termetry login               sign the Copilot agent in
+//	termetry mcp <name>          serve the config tools over MCP on stdio
+//	termetry demo [sample]       open the demo dashboard on built-in data
 package main
 
 import (
@@ -25,30 +25,46 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/agent/copilot"
-	"github.com/neilpeterson/azdash/internal/app"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/guard"
-	"github.com/neilpeterson/azdash/internal/history"
-	"github.com/neilpeterson/azdash/internal/render/chart"
-	"github.com/neilpeterson/azdash/internal/render/pixels"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/agent/copilot"
+	"github.com/neilpeterson/termetry/internal/app"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/guard"
+	"github.com/neilpeterson/termetry/internal/history"
+	"github.com/neilpeterson/termetry/internal/render/chart"
+	"github.com/neilpeterson/termetry/internal/render/pixels"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	moveOldFolders(os.Stderr)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// moveOldFolders moves an existing user's folders from the product's old
+// name on first run (spec, Direction: The name). It's here, not in run, so
+// tests that call run never touch the real folders.
+func moveOldFolders(stderr io.Writer) {
+	notice, err := config.MoveOldFolders()
+	if notice != "" {
+		fmt.Fprintln(stderr, notice)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+	}
+}
 
 const usage = `usage:
-  azdash [flags] <name or path>   open a dashboard
-  azdash list                     show the dashboards azdash can find
-  azdash validate <name or path>  check a dashboard file (non-zero exit on errors)
-  azdash new [-from <sample>] <name>  write a starter dashboard in this folder
-  azdash edit <name or path>      open a dashboard file in $EDITOR
-  azdash audit                    print the path of the request audit log
-  azdash login                     sign azdash's Copilot agent in (its own Copilot home)
-  azdash mcp <name or path>       serve the dashboard's config tools over MCP on stdio
-  azdash demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
+  termetry [flags] <name or path>   open a dashboard
+  termetry list                     show the dashboards termetry can find
+  termetry validate <name or path>  check a dashboard file (non-zero exit on errors)
+  termetry new [-from <sample>] <name>  write a starter dashboard in this folder
+  termetry edit <name or path>      open a dashboard file in $EDITOR
+  termetry audit                    print the path of the request audit log
+  termetry login                     sign termetry's Copilot agent in (its own Copilot home)
+  termetry mcp <name or path>       serve the dashboard's config tools over MCP on stdio
+  termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
 
 flags (when opening):
 `
@@ -103,7 +119,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if s, err := config.LoadSettings(); err == nil {
 		config.SetShared(s.Connections) // settings.yaml's connections; commands that need settings report a bad file
 	}
-	fs := flag.NewFlagSet("azdash", flag.ContinueOnError)
+	fs := flag.NewFlagSet(config.Name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var f flags
 	fs.StringVar(&f.style, "style", "", "chart style: "+strings.Join(chart.Names, ", ")+" (default pixels where supported, else blocks)")
@@ -145,7 +161,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "demo":
 		if len(rest) > 2 {
-			fmt.Fprintln(stderr, "usage: azdash demo [sample]")
+			fmt.Fprintln(stderr, "usage: termetry demo [sample]")
 			return 2
 		}
 		if code := checkFlags(f, stderr); code != 0 {
@@ -195,7 +211,7 @@ func indexOf(set []string, v string) int {
 
 func need(rest []string, stderr io.Writer, fn func(string) int) int {
 	if len(rest) != 2 {
-		fmt.Fprintf(stderr, "usage: azdash %s <name>\n", rest[0])
+		fmt.Fprintf(stderr, "usage: termetry %s <name>\n", rest[0])
 		return 2
 	}
 	return fn(rest[1])
@@ -204,7 +220,7 @@ func need(rest []string, stderr io.Writer, fn func(string) int) int {
 func list(stdout io.Writer) int {
 	es := config.List()
 	if len(es) == 0 {
-		fmt.Fprintf(stdout, "no dashboards in this folder or %s\nstart one with: azdash new <name>\n", config.DashboardDir())
+		fmt.Fprintf(stdout, "no dashboards in this folder or %s\nstart one with: termetry new <name>\n", config.DashboardDir())
 		return 0
 	}
 	wd, _ := os.Getwd()
@@ -241,19 +257,19 @@ func validate(name string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// newFlags are `azdash new`'s flags.
+// newFlags are `termetry new`'s flags.
 func newFlags(stderr io.Writer) (*flag.FlagSet, *string) {
-	fs := flag.NewFlagSet("azdash new", flag.ContinueOnError)
+	fs := flag.NewFlagSet("termetry new", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	from := fs.String("from", examples.DefaultNew, "the sample to start from: "+strings.Join(examples.Names(), ", "))
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: azdash new [-from <sample>] <name>")
+		fmt.Fprintln(stderr, "usage: termetry new [-from <sample>] <name>")
 		fs.PrintDefaults()
 	}
 	return fs, from
 }
 
-// newCommand runs `azdash new [-from <sample>] <name>`.
+// newCommand runs `termetry new [-from <sample>] <name>`.
 func newCommand(args []string, stdout, stderr io.Writer) int {
 	fs, from := newFlags(stderr)
 	if err := fs.Parse(args); err != nil {
@@ -282,12 +298,12 @@ func newDashboard(name string, s examples.Named, stdout, stderr io.Writer) int {
 		return 1
 	}
 	src := topName.ReplaceAll(s.YAML, []byte("name: "+base))
-	src = bytes.Replace(src, []byte("azdash examples/"+s.File), []byte("azdash "+base), 1)
+	src = bytes.Replace(src, []byte("termetry examples/"+s.File), []byte("termetry "+base), 1)
 	if err := os.WriteFile(path, src, 0o644); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "wrote %s: fill in the <placeholders> with your resource IDs, then run: azdash %s\n", path, base)
+	fmt.Fprintf(stdout, "wrote %s: fill in the <placeholders> with your resource IDs, then run: termetry %s\n", path, base)
 	return 0
 }
 

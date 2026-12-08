@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 var now = time.Date(2026, 3, 10, 14, 7, 30, 0, time.UTC)

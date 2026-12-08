@@ -1,5 +1,5 @@
 # Demo dashboard: every widget type but text, with realistic variants, on built-in
-# data. Run it with: azdash demo (no Azure, no sign-in, nothing saved).
+# data. Run it with: termetry demo (no Azure, no sign-in, nothing saved).
 # Every widget's PR adds its examples here and its entry to the README's
 # Widget types section.
 name: demo

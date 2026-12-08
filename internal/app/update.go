@@ -5,9 +5,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/render/pixels"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/render/pixels"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // Update handles every message.

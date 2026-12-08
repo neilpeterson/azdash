@@ -1,13 +1,13 @@
-# Contributing to azdash
+# Contributing to termetry
 
-Thanks for your interest. azdash is maintainer-led and small on purpose: simplicity is a core value, so the best contributions are focused and fit the direction in [docs/spec.md](docs/spec.md) (Direction).
+Thanks for your interest. termetry is maintainer-led and small on purpose: simplicity is a core value, so the best contributions are focused and fit the direction in [docs/spec.md](docs/spec.md) (Direction).
 
 ## Before you start
 
 - **Every change starts from an issue.** Bugs and ideas are welcome as issues. A pull request needs an issue that is labeled `agent-ready` and has no assignee; comment on it to say you're taking it.
-- **[docs/spec.md](docs/spec.md) is the source of truth.** It says what azdash does, and the code is rebuilt from it. If the spec looks wrong or is missing something, say so on the issue instead of changing the behavior in your PR.
+- **[docs/spec.md](docs/spec.md) is the source of truth.** It says what termetry does, and the code is rebuilt from it. If the spec looks wrong or is missing something, say so on the issue instead of changing the behavior in your PR.
 - **[docs/architecture.md](docs/architecture.md)** says where each piece lives. Adding a widget is a package under `internal/widgets` plus one line in `internal/catalog`; adding a connector is a package under `internal/connect` plus one line in the same place.
-- **Read-only, no credentials.** azdash never writes to the systems it reads and never handles passwords, keys or tokens; sign-in belongs to other tools (`az login`, `gh auth login`). Changes that weaken either won't be accepted.
+- **Read-only, no credentials.** termetry never writes to the systems it reads and never handles passwords, keys or tokens; sign-in belongs to other tools (`az login`, `gh auth login`). Changes that weaken either won't be accepted.
 
 ## Labels
 
@@ -23,14 +23,14 @@ Thanks for your interest. azdash is maintainer-led and small on purpose: simplic
 You need Go (the version in `go.mod`).
 
 ```bash
-go build ./cmd/azdash
+go build ./cmd/termetry
 go test ./...
 ```
 
-`azdash demo` runs every widget on built-in data, with no Azure account or sign-in:
+`termetry demo` runs every widget on built-in data, with no Azure account or sign-in:
 
 ```bash
-go run ./cmd/azdash demo
+go run ./cmd/termetry demo
 ```
 
 Before you push, all three must pass (CI runs them on Linux, macOS and Windows):
@@ -44,7 +44,7 @@ go test ./...
 Some tests compare against saved output. When you change something on screen on purpose, regenerate it and check the diff:
 
 ```bash
-go test ./cmd/azdash -run TestDemoGolden -update
+go test ./cmd/termetry -run TestDemoGolden -update
 ```
 
 ## Pull requests

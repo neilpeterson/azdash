@@ -1,4 +1,4 @@
-module github.com/neilpeterson/azdash
+module github.com/neilpeterson/termetry
 
 go 1.27.4
 

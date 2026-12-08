@@ -1,5 +1,5 @@
 # Sample dashboard: Front Door and API Management traffic.
-# Replace the <placeholders> with your resource IDs, then run: azdash examples/sample.yaml
+# Replace the <placeholders> with your resource IDs, then run: termetry examples/sample.yaml
 name: sample
 range: 4h
 theme: ember

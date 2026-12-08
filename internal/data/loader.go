@@ -10,7 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // RefreshEvery is the auto-refresh interval for preset ranges.
@@ -121,7 +121,7 @@ func (l *Loader) writeDisk(k string, fs []frame.Frame) {
 	}
 }
 
-// readDisk returns the cached frames; a file from an older azdash (or a
+// readDisk returns the cached frames; a file from an older termetry (or a
 // torn write) is ignored.
 func (l *Loader) readDisk(k string) ([]frame.Frame, bool) {
 	if l.Dir == "" {

@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/theme"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
 )
 
 // Settings resolves a field's settings: the pane's overrides for its name

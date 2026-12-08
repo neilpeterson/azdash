@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Turn a batch of rough notes from testing azdash into GitHub issues. Use when the maintainer asks to triage notes, file what they found, or create issues from a list.
+description: Turn a batch of rough notes from testing termetry into GitHub issues. Use when the maintainer asks to triage notes, file what they found, or create issues from a list.
 ---
 
 # Triage a batch of notes

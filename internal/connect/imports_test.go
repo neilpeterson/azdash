@@ -14,8 +14,8 @@ import (
 // the azure connector, the Azure clients themselves and the binary's
 // wiring may import internal/azure (tests included).
 func TestOnlyConnectorsImportAzure(t *testing.T) {
-	const azure = "github.com/neilpeterson/azdash/internal/azure"
-	allowed := map[string]bool{"internal/azure": true, "internal/connect/azure": true, "cmd/azdash": true}
+	const azure = "github.com/neilpeterson/termetry/internal/azure"
+	allowed := map[string]bool{"internal/azure": true, "internal/connect/azure": true, "cmd/termetry": true}
 	root := filepath.Join("..", "..")
 	checked := 0
 	for _, top := range []string{"internal", "cmd"} {

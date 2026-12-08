@@ -4,9 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // Fake is a Connection for tests: Fn answers each query, and calls are

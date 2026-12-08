@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	az "github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
+	az "github.com/neilpeterson/termetry/internal/azure"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
 )
 
 // Placeholder IDs: never real ones.

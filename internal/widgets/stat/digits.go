@@ -4,8 +4,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // glyphs are the big digits: 5 pixel rows each, drawn 3 rows tall in

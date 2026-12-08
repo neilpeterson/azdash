@@ -52,7 +52,7 @@ func LoadSettings() (Settings, error) {
 		return s, fmt.Errorf("%s: %v", SettingsPath(), err)
 	}
 	if s.Version > SettingsVersion {
-		return Settings{}, fmt.Errorf("%s is version %d; this azdash reads up to version %d: upgrade azdash", SettingsPath(), s.Version, SettingsVersion)
+		return Settings{}, fmt.Errorf("%s is version %d; this termetry reads up to version %d: upgrade termetry", SettingsPath(), s.Version, SettingsVersion)
 	}
 	if s.Version < 0 {
 		return Settings{}, fmt.Errorf("%s: version: use a whole number (%d)", SettingsPath(), SettingsVersion)
@@ -64,7 +64,7 @@ func LoadSettings() (Settings, error) {
 }
 
 // SettingsVersion is settings.yaml's format version. It changes, like the
-// dashboard Version, only for a breaking change; azdash never writes the
+// dashboard Version, only for a breaking change; termetry never writes the
 // file, so a change also documents how to update it by hand.
 const SettingsVersion = 1
 
@@ -73,5 +73,5 @@ var shared map[string]Connection
 
 // SetShared makes connections (settings.yaml's) known to every dashboard:
 // Dashboard.Connection finds them when the file doesn't declare the name.
-// cmd/azdash calls it once at startup, before loading a dashboard.
+// cmd/termetry calls it once at startup, before loading a dashboard.
 func SetShared(connections map[string]Connection) { shared = connections }

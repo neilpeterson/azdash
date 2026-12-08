@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	az "github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/connect"
+	az "github.com/neilpeterson/termetry/internal/azure"
+	"github.com/neilpeterson/termetry/internal/connect"
 )
 
 const prod = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim-prod"

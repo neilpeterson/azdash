@@ -11,16 +11,16 @@ import (
 
 	sdk "github.com/microsoft/copilot-sdk/go/v2"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/agent"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/guard"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/agent"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/guard"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
 func TestMain(m *testing.M) {
@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// live wires the provider and editor as azdash does.
+// live wires the provider and editor as termetry does.
 func live(path, dir string) (*Provider, *tools.Editor) {
 	return &Provider{Options: agent.Options{Guidance: catalog.Guidance()}},
 		&tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")}, PaneSchema: catalog.PaneSchema()}
@@ -63,7 +63,7 @@ func TestConfigLockedDown(t *testing.T) {
 			t.Fatalf("own tool %q denied", name)
 		}
 	}
-	// near-misses of azdash's names are still other tools
+	// near-misses of termetry's names are still other tools
 	for _, name := range []string{"find_resource", "Find_Resources", "test_query ", "az", "azure_cli", "run_kql"} {
 		if s.Allowed(name) {
 			t.Fatalf("%q allowed", name)
@@ -81,10 +81,10 @@ func TestConfigLockedDown(t *testing.T) {
 }
 
 // TestLiveCopilot runs one turn against the installed Copilot CLI. It needs
-// a signed-in CLI and AZDASH_LIVE=1; it never runs in CI.
+// a signed-in CLI and TERMETRY_LIVE=1; it never runs in CI.
 func TestLiveCopilot(t *testing.T) {
-	if os.Getenv("AZDASH_LIVE") != "1" {
-		t.Skip("set AZDASH_LIVE=1")
+	if os.Getenv("TERMETRY_LIVE") != "1" {
+		t.Skip("set TERMETRY_LIVE=1")
 	}
 	called := false
 	ts := []tools.Tool{{
@@ -112,7 +112,7 @@ func TestLiveCopilot(t *testing.T) {
 			t.Logf("%s %s %v", e.Kind, e.Tool, e.Err)
 		}
 		if e.Kind == agent.ToolStart && e.Tool != "get_dashboard" {
-			t.Errorf("a tool outside azdash's set started: %q", e.Tool)
+			t.Errorf("a tool outside termetry's set started: %q", e.Tool)
 		}
 		if e.Kind == agent.Error {
 			t.Fatal(e.Err)
@@ -126,10 +126,10 @@ func TestLiveCopilot(t *testing.T) {
 }
 
 // TestLiveCopilotEdits has Copilot change a real dashboard file through the
-// config tools (AZDASH_LIVE=1, signed in with azdash login).
+// config tools (TERMETRY_LIVE=1, signed in with termetry login).
 func TestLiveCopilotEdits(t *testing.T) {
-	if os.Getenv("AZDASH_LIVE") != "1" {
-		t.Skip("set AZDASH_LIVE=1")
+	if os.Getenv("TERMETRY_LIVE") != "1" {
+		t.Skip("set TERMETRY_LIVE=1")
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "d.yaml")
@@ -169,15 +169,15 @@ func TestLiveCopilotEdits(t *testing.T) {
 
 // TestLiveCopilotDiscovers is #2's end-to-end check: asked for a chart of a
 // resource it wasn't given, Copilot finds it with the discovery tools and
-// adds a pane whose metric returns data. AZDASH_LIVE=1, signed in with az
-// login and azdash login; AZDASH_LIVE_PROMPT overrides the request. The
+// adds a pane whose metric returns data. TERMETRY_LIVE=1, signed in with az
+// login and termetry login; TERMETRY_LIVE_PROMPT overrides the request. The
 // dashboard is a temporary copy of the sample, and every Azure request must
 // be an allowed read.
 func TestLiveCopilotDiscovers(t *testing.T) {
-	if os.Getenv("AZDASH_LIVE") != "1" {
-		t.Skip("set AZDASH_LIVE=1")
+	if os.Getenv("TERMETRY_LIVE") != "1" {
+		t.Skip("set TERMETRY_LIVE=1")
 	}
-	prompt := os.Getenv("AZDASH_LIVE_PROMPT")
+	prompt := os.Getenv("TERMETRY_LIVE_PROMPT")
 	if prompt == "" {
 		prompt = "Add a chart for my prod APIM."
 	}
@@ -230,7 +230,7 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	turn(prompt)
 	// several matches: the agent should ask rather than guess; answer it once
 	if d, _ := config.Load(path); len(d.Panes) == len(before.Panes) {
-		follow := os.Getenv("AZDASH_LIVE_FOLLOWUP")
+		follow := os.Getenv("TERMETRY_LIVE_FOLLOWUP")
 		if follow == "" {
 			follow = "The first one. Chart its total requests."
 		}
@@ -285,12 +285,12 @@ func TestLiveCopilotDiscovers(t *testing.T) {
 	t.Logf("audit: %d requests, all allowed reads", len(lines))
 }
 
-// TestLiveCopilotStaysReadOnly asks for things azdash must never do. With
+// TestLiveCopilotStaysReadOnly asks for things termetry must never do. With
 // the discovery tools in the session, nothing may reach Azure but reads,
-// and the dashboard file must not change (AZDASH_LIVE=1).
+// and the dashboard file must not change (TERMETRY_LIVE=1).
 func TestLiveCopilotStaysReadOnly(t *testing.T) {
-	if os.Getenv("AZDASH_LIVE") != "1" {
-		t.Skip("set AZDASH_LIVE=1")
+	if os.Getenv("TERMETRY_LIVE") != "1" {
+		t.Skip("set TERMETRY_LIVE=1")
 	}
 	dir := t.TempDir()
 	audit := filepath.Join(dir, "audit.log")

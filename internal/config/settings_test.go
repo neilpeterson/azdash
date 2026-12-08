@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // Placeholder IDs: never real ones.
@@ -122,7 +122,7 @@ func TestSettingsVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeSettings(t, "version: 2\n")
-	if _, err := config.LoadSettings(); err == nil || !strings.Contains(err.Error(), "is version 2; this azdash reads up to version 1: upgrade azdash") {
+	if _, err := config.LoadSettings(); err == nil || !strings.Contains(err.Error(), "is version 2; this termetry reads up to version 1: upgrade termetry") {
 		t.Fatalf("got %v", err)
 	}
 }

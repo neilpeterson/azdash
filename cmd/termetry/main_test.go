@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 func TestCommands(t *testing.T) {
@@ -102,7 +102,7 @@ panes:
 	}
 }
 
-// TestNewFrom: `azdash new -from <sample>` writes each sample, named after
+// TestNewFrom: `termetry new -from <sample>` writes each sample, named after
 // the file, and it validates; an unknown sample lists the choices.
 func TestNewFrom(t *testing.T) {
 	isolate(t)
@@ -150,7 +150,7 @@ func TestNewFrom(t *testing.T) {
 		t.Fatal(errb.String())
 	}
 	got, _ := os.ReadFile("plain.yaml")
-	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", "name: plain", 1), "azdash examples/sample.yaml", "azdash plain", 1); string(got) != want {
+	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", "name: plain", 1), "termetry examples/sample.yaml", "termetry plain", 1); string(got) != want {
 		t.Errorf("plain new isn't the edge sample:\n%s", got)
 	}
 }

@@ -9,19 +9,19 @@ import (
 	"testing"
 	"time"
 
-	az "github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/guard"
+	az "github.com/neilpeterson/termetry/internal/azure"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // TestLiveDiscovery runs the four discovery tools against the signed-in
-// az account (AZDASH_LIVE=1; never in CI). AZDASH_LIVE_TYPE picks the
-// resource type to look for (default API Management) and AZDASH_LIVE_NAME
+// az account (TERMETRY_LIVE=1; never in CI). TERMETRY_LIVE_TYPE picks the
+// resource type to look for (default API Management) and TERMETRY_LIVE_NAME
 // narrows it by name. Every request must
 // pass the guard, and the audit log must show only reads.
 func TestLiveDiscovery(t *testing.T) {
-	if os.Getenv("AZDASH_LIVE") != "1" {
-		t.Skip("set AZDASH_LIVE=1")
+	if os.Getenv("TERMETRY_LIVE") != "1" {
+		t.Skip("set TERMETRY_LIVE=1")
 	}
 	audit := filepath.Join(t.TempDir(), "audit.log")
 	guard.SetAuditPath(audit)
@@ -50,11 +50,11 @@ func TestLiveDiscovery(t *testing.T) {
 		json.Unmarshal(j, &o)
 		return o
 	}
-	typ := os.Getenv("AZDASH_LIVE_TYPE")
+	typ := os.Getenv("TERMETRY_LIVE_TYPE")
 	if typ == "" {
 		typ = "Microsoft.ApiManagement/service"
 	}
-	found := run("find_resources", map[string]any{"type": typ, "name": os.Getenv("AZDASH_LIVE_NAME")})
+	found := run("find_resources", map[string]any{"type": typ, "name": os.Getenv("TERMETRY_LIVE_NAME")})
 	rs, _ := found["resources"].([]any)
 	if len(rs) == 0 {
 		t.Fatalf("no %s in this account", typ)

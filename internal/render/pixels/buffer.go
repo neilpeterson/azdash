@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // Buffer is a float RGB image that widget rasterizers paint into, starting

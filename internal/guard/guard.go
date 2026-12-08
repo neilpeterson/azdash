@@ -1,4 +1,4 @@
-// Package guard enforces azdash's read-only guarantee against Azure. Every
+// Package guard enforces termetry's read-only guarantee against Azure. Every
 // Azure client is built with Policy in its pipeline (see internal/azure); the
 // policy checks each request against a fixed allowlist before it is sent and
 // fails closed. It does not depend on the RBAC of the signed-in identity.
@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // ErrBlocked is wrapped by every refusal.
-var ErrBlocked = errors.New("blocked by azdash's read-only guard")
+var ErrBlocked = errors.New("blocked by termetry's read-only guard")
 
 const armHost = "management.azure.com"
 

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
 )
 
 // Lookups are the read-only lookups of every connection that offers them

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // defaultRows is how many rows a row-returning logs query gets, unless it

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/termetry/internal/connect"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/lookup-schemas.json")

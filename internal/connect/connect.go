@@ -13,9 +13,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // Connector is one kind of data source.
@@ -41,7 +41,7 @@ type ConnectionQueryChecker interface {
 	CheckQueryOn(cfg, fields json.RawMessage) error
 }
 
-// Env is what azdash hands a connector when it opens a connection. Empty
+// Env is what termetry hands a connector when it opens a connection. Empty
 // for now; a connector that makes its own HTTP calls will get the guarded
 // transport and the audit log here.
 type Env struct{}

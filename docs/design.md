@@ -1,13 +1,13 @@
-# azdash design
+# termetry design
 
-> The original design and rationale, written before the build. Parts are out of date: [spec.md](spec.md) is how azdash behaves now, and the user guides are linked from the [README](../README.md).
+> The original design and rationale, written before the build. Parts are out of date: [spec.md](spec.md) is how termetry behaves now, and the user guides are linked from the [README](../README.md).
 
 ## Goal
 
 A fast, beautiful terminal replacement for Azure Dashboards:
 
 ```bash
-azdash frontdoor-prod
+termetry frontdoor-prod
 ```
 
 Requirements:
@@ -36,7 +36,7 @@ Portal dashboards are ARM resources (`Microsoft.Portal/dashboards`) with JSON de
 - `MonitorChartPart` tiles contain metric definitions (resource ID, metric, aggregation, splits).
 - `LogsDashboardPart` tiles contain KQL + workspace.
 
-Workflow: pin a chart to an Azure portal dashboard as usual, then `azdash import <dashboard-id>` converts its tiles to azdash YAML. Workbooks (`Microsoft.Insights/workbooks`) can be imported the same way.
+Workflow: pin a chart to an Azure portal dashboard as usual, then `termetry import <dashboard-id>` converts its tiles to termetry YAML. Workbooks (`Microsoft.Insights/workbooks`) can be imported the same way.
 
 ## Dashboard format (YAML)
 
@@ -123,4 +123,4 @@ Example target layout:
 2. Skeleton: auth, YAML loader, 12-col grid layout, one KQL `timeseries` tile.
 3. Metrics API + `stat`/`bar`/`table`; rebuild the Front Door Monitoring tab as the first real dashboard.
 4. Caching, screen-sized queries, tile zoom, incremental refresh.
-5. `azdash import` for portal dashboards and workbooks.
+5. `termetry import` for portal dashboards and workbooks.

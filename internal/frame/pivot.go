@@ -12,7 +12,7 @@ import (
 // "this <type> pane can't show this data: …".
 var (
 	// ErrNoGrain: the query didn't bin time by the grain, so the frame has
-	// none (azdash never guesses one from row spacing).
+	// none (termetry never guesses one from row spacing).
 	ErrNoGrain = errors.New("it isn't a time series: bin the time column by _grain")
 	// ErrNested: a column holds arrays or objects (make-series output).
 	ErrNested = errors.New("use summarize … by bin(TimeGenerated, _grain)")

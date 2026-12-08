@@ -1,6 +1,6 @@
 # The agent
 
-azdash has a built-in agent that edits your dashboard for you. Press `/`, ask for a change in plain words, and it applies it:
+termetry has a built-in agent that edits your dashboard for you. Press `/`, ask for a change in plain words, and it applies it:
 
 - "add a chart for my prod APIM"
 - "add a table of the last 5xx errors"
@@ -16,24 +16,24 @@ The agent runs on GitHub Copilot through the Copilot CLI. You need:
 
 1. A GitHub Copilot subscription.
 2. The Copilot CLI (`copilot`) on your PATH, or its path in `COPILOT_CLI_PATH`.
-3. azdash's own sign-in, once:
+3. termetry's own sign-in, once:
 
    ```bash
-   azdash login
+   termetry login
    ```
 
-azdash keeps its own Copilot home, separate from your `~/.copilot`, so your Copilot hooks, plugins, skills, MCP servers and settings never load into azdash. `azdash login` signs that home in; the token goes to your system's credential store.
+termetry keeps its own Copilot home, separate from your `~/.copilot`, so your Copilot hooks, plugins, skills, MCP servers and settings never load into termetry. `termetry login` signs that home in; the token goes to your system's credential store.
 
 The agent uses Copilot's default model for your account. Pick another with `-model <name>` when opening a dashboard, or in the settings file:
 
 ```yaml
-# ~/.config/azdash/settings.yaml (Windows: %APPDATA%\azdash\settings.yaml)
+# ~/.config/termetry/settings.yaml (Windows: %APPDATA%\termetry\settings.yaml)
 agent:
   model: <model name>
   sendData: false
 ```
 
-The settings file takes an optional `version: 1`, like a dashboard file; a newer version is refused with a message to upgrade azdash.
+The settings file takes an optional `version: 1`, like a dashboard file; a newer version is refused with a message to upgrade termetry.
 
 ## Using the chat
 
@@ -52,7 +52,7 @@ Each change is applied at once: the changed pane's border flashes, the chat show
 
 ## What it can do
 
-The agent has only azdash's tools. Copilot's own shell, file and web tools are switched off, and any tool call that isn't azdash's is refused.
+The agent has only termetry's tools. Copilot's own shell, file and web tools are switched off, and any tool call that isn't termetry's is refused.
 
 - **Change the dashboard file:** read it, add, update, move or remove panes, and set the range or theme. Every change is checked against the file format before it's saved; a change that doesn't validate is refused and the file is left alone. It writes the current file format (see [dashboards.md](dashboards.md)).
 - **Add, change or remove [parameters](dashboards.md#parameters)** (`add_parameter`, `update_parameter`, `remove_parameter`; one still used by a query, connection or title can't be removed). It sees each parameter's current value, and its lookups read `${name}` with those values, but it never changes what you picked with `p`.
@@ -62,15 +62,15 @@ It can't run commands, read or write other files, reach URLs, or change anything
 
 ## Read-only against Azure
 
-azdash, agent included, is read-only against Azure whatever your Azure role allows:
+termetry, agent included, is read-only against Azure whatever your Azure role allows:
 
 - Every request goes through a guard that allows only reads (GET, plus a short list of known read-only queries) and refuses everything else before it's sent, including reads that return secrets (keys, connection strings, app settings).
-- Every request is logged with its method and URL. `azdash audit` prints where the log is:
+- Every request is logged with its method and URL. `termetry audit` prints where the log is:
 
   | OS | Audit log |
   |---|---|
-  | macOS, Linux | `~/.local/state/azdash/audit.log` (or `$XDG_STATE_HOME/azdash/audit.log`) |
-  | Windows | `%LOCALAPPDATA%\azdash\state\audit.log` |
+  | macOS, Linux | `~/.local/state/termetry/audit.log` (or `$XDG_STATE_HOME/termetry/audit.log`) |
+  | Windows | `%LOCALAPPDATA%\termetry\state\audit.log` |
 
 - A Reader-only Azure identity is still the best backstop.
 
@@ -81,7 +81,7 @@ By default the model sees your dashboard file and what discovery finds (resource
 ## Bring your own agent
 
 ```bash
-azdash mcp <dashboard>
+termetry mcp <dashboard>
 ```
 
-serves the same tools (dashboard edits and read-only discovery) over MCP on stdio, so an agent running elsewhere, such as Claude Code, can edit the dashboard. A dashboard open in azdash reloads as the file changes. The server talks only over stdio to the process that started it and never opens a network port.
+serves the same tools (dashboard edits and read-only discovery) over MCP on stdio, so an agent running elsewhere, such as Claude Code, can edit the dashboard. A dashboard open in termetry reloads as the file changes. The server talks only over stdio to the process that started it and never opens a network port.

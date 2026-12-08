@@ -31,10 +31,10 @@ func fileVersion(root *yaml.Node) (int, error) {
 	if v := get(root, "version"); v != nil {
 		n, err := strconv.Atoi(v.Value)
 		if v.Kind != yaml.ScalarNode || err != nil || n < 0 {
-			return 0, fmt.Errorf("line %d: version: use a whole number (this azdash writes %d)", v.Line, Version)
+			return 0, fmt.Errorf("line %d: version: use a whole number (this termetry writes %d)", v.Line, Version)
 		}
 		if n > Version {
-			return 0, fmt.Errorf("this file is version %d; this azdash reads up to version %d: upgrade azdash", n, Version)
+			return 0, fmt.Errorf("this file is version %d; this termetry reads up to version %d: upgrade termetry", n, Version)
 		}
 		if n == 0 {
 			return 0, fmt.Errorf("line %d: version: 0 isn't a version: remove the key, or use %d", v.Line, Version)

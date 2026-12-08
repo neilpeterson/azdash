@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 const fres = "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"

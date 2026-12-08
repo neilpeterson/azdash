@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/catalog"
 )
 
-// TestReadmeCommands: every command and flag in azdash -h and azdash new
+// TestReadmeCommands: every command and flag in termetry -h and termetry new
 // -h is in the README.
 func TestReadmeCommands(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
@@ -23,9 +23,9 @@ func TestReadmeCommands(t *testing.T) {
 	run([]string{"-h"}, &out, &errb)
 	run([]string{"new", "-h"}, &out, &errb) // the subcommand's own flags (-from)
 	help := out.String() + errb.String()
-	for _, m := range regexp.MustCompile(`(?m)^  azdash (\w+) `).FindAllStringSubmatch(usage, -1) {
-		if !strings.Contains(readme, "`azdash "+m[1]) {
-			t.Errorf("README doesn't list azdash %s", m[1])
+	for _, m := range regexp.MustCompile(`(?m)^  termetry (\w+) `).FindAllStringSubmatch(usage, -1) {
+		if !strings.Contains(readme, "`termetry "+m[1]) {
+			t.Errorf("README doesn't list termetry %s", m[1])
 		}
 	}
 	flags := regexp.MustCompile(`(?m)^  (-\w+)`).FindAllStringSubmatch(help, -1)

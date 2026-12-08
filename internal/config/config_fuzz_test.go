@@ -3,8 +3,8 @@ package config_test
 import (
 	"testing"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // FuzzParse: a dashboard file is untrusted input. Parse (YAML decoding, the

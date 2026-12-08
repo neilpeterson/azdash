@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/render/chart"
-	"github.com/neilpeterson/azdash/internal/theme"
-	"github.com/neilpeterson/azdash/internal/widgets"
-	"github.com/neilpeterson/azdash/internal/widgets/line"
-	"github.com/neilpeterson/azdash/internal/widgets/table"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/render/chart"
+	"github.com/neilpeterson/termetry/internal/theme"
+	"github.com/neilpeterson/termetry/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/widgets/line"
+	"github.com/neilpeterson/termetry/internal/widgets/table"
 )
 
 var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")

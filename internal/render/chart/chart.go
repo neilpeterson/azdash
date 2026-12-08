@@ -6,7 +6,7 @@ package chart
 import (
 	"math"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // Line is one series to draw, back to front.

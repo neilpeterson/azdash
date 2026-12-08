@@ -3,7 +3,7 @@ package chart
 import (
 	"math"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // Rule is a threshold: a dotted horizontal rule at Value, tagged Label in

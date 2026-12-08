@@ -2,20 +2,20 @@
 
 A dashboard is one YAML file. This guide shows the format by example. The complete rules are in the Configuration section of [spec.md](spec.md); the JSON Schema is [schema/dashboard.schema.json](../schema/dashboard.schema.json), which editors with YAML support can use for completion.
 
-Every example here is a whole dashboard that passes `azdash validate`. Resource IDs are `<placeholders>`: replace them with your own.
+Every example here is a whole dashboard that passes `termetry validate`. Resource IDs are `<placeholders>`: replace them with your own.
 
 ## Where files live
 
-`azdash <name>` opens `<name>.yaml` from the current folder, or else from your dashboards folder:
+`termetry <name>` opens `<name>.yaml` from the current folder, or else from your dashboards folder:
 
 | OS | Dashboards folder |
 |---|---|
-| macOS, Linux | `~/.config/azdash/dashboards/` (or `$XDG_CONFIG_HOME/azdash/dashboards/`) |
-| Windows | `%APPDATA%\azdash\dashboards\` |
+| macOS, Linux | `~/.config/termetry/dashboards/` (or `$XDG_CONFIG_HOME/termetry/dashboards/`) |
+| Windows | `%APPDATA%\termetry\dashboards\` |
 
-A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `azdash list` shows what it can find.
+A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `termetry list` shows what it can find.
 
-Start one from a sample with `azdash new [-from <sample>] <name>`. The samples, all with `<placeholder>` IDs:
+Start one from a sample with `termetry new [-from <sample>] <name>`. The samples, all with `<placeholder>` IDs:
 
 | Sample | What it shows |
 |---|---|
@@ -25,7 +25,7 @@ Start one from a sample with `azdash new [-from <sample>] <name>`. The samples, 
 | `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
 | `demo` | Every widget type (the demo dashboard) |
 
-`azdash demo <sample>` opens one on built-in data, so you can see it before filling it in. `azdash edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `azdash validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `azdash demo` opens a dashboard with every chart and table widget on built-in data, without Azure, so you can see what each pane looks like before writing your own.
+`termetry demo <sample>` opens one on built-in data, so you can see it before filling it in. `termetry edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `termetry validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `termetry demo` opens a dashboard with every chart and table widget on built-in data, without Azure, so you can see what each pane looks like before writing your own.
 
 ## The parts
 
@@ -73,7 +73,7 @@ panes:
 
 | Key | Meaning |
 |---|---|
-| `version` | The file format's version, `1` today. Optional: a file without it reads as the current format. azdash writes it first whenever it saves the file. |
+| `version` | The file format's version, `1` today. Optional: a file without it reads as the current format. termetry writes it first whenever it saves the file. |
 | `name` | Shown in the header. Required. |
 | `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
 | `theme` | `ember` (the default), `tide`, `dusk`, `lagoon`, `neon`, `steel`, `copper`, `orchid` or `azure`. |
@@ -123,7 +123,7 @@ A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by
 | `workspace` | Instead of `resource`: a Log Analytics workspace, by its resource ID or its Workspace ID (a GUID). The query reads the whole workspace: every table, from every resource that sends to it. |
 | `kql` | The query. The dashboard's range is applied for you, so it needs no time filter. `let _grain = <grain>;` is put in front (see [Line charts from KQL](#line-charts-from-kql)) and `\| take 200` is appended (`\| take 10000` when the query uses `_grain`). |
 
-Give `resource` or `workspace`, not both. A query with neither uses its connection's `workspace` (see [Connections](#connections)); with none at all it's an error: `a logs query needs resource or workspace (or a connection with workspace)`. A workspace ID is an address, not a credential: azdash still reads with your `az login`, and Log Analytics checks your access.
+Give `resource` or `workspace`, not both. A query with neither uses its connection's `workspace` (see [Connections](#connections)); with none at all it's an error: `a logs query needs resource or workspace (or a connection with workspace)`. A workspace ID is an address, not a credential: termetry still reads with your `az login`, and Log Analytics checks your access.
 
 A table guesses how to show each column from its type and name: times in local time, columns named like `responseCode`, `statusCode` or `resultCode` colored by HTTP status class, columns named like `…duration…` or `…ms` drawn as a value plus a meter, other numbers right-aligned, and text left-aligned (URLs show only the path). Field settings override the guess.
 
@@ -245,7 +245,7 @@ panes:
         | summarize count(), avg(DurationMs) by bin(TimeGenerated, _grain), ResultCode
 ```
 
-- **`_grain`.** Before running any logs query, azdash puts `let _grain = <grain>;` in front of it: the range's grain, the same as for metrics (1m for 15m and 1h, 5m for 4h, 15m for 1d, 1h for 7d, 6h for 30d), or a zoom's finer grain, so a zoom refetches at the right detail. To paste the query into the portal, add `let _grain = 5m;` yourself. Your own `let _grain` comes after azdash's, so it wins.
+- **`_grain`.** Before running any logs query, termetry puts `let _grain = <grain>;` in front of it: the range's grain, the same as for metrics (1m for 15m and 1h, 5m for 4h, 15m for 1d, 1h for 7d, 6h for 30d), or a zoom's finer grain, so a zoom refetches at the right detail. To paste the query into the portal, add `let _grain = 5m;` yourself. Your own `let _grain` comes after termetry's, so it wins.
 - **Only `_grain` makes a time series.** A query that bins by a literal (`bin(TimeGenerated, 5m)`) shows `this line pane can't show this data: it isn't a time series: bin the time column by _grain`. `make-series` output (a `dynamic` column) shows `use summarize … by bin(TimeGenerated, _grain)`.
 - **Columns.** The first datetime column is time. Every number column is a series; every text column splits it (several are joined, `eastus, 200`). Bool columns are ignored. With more than one number column and a split, series are named `<column> · <value>`.
 - **Aggregation from the name.** `count_` is a count, `sum_*` a sum, `avg_*`, `min_*` and `max_*` what they say, `percentile*` an average. Counts and sums show their total in the legend and fill missing buckets with 0; the others show their last value and carry it forward over missing buckets, so an average doesn't dive to 0. Any other name (`requests = count()`) shows its last value and its axis isn't forced to start at 0, so name aggregates the KQL way when you want totals. Units come from [field settings](#field-settings).
@@ -270,7 +270,7 @@ A `text` pane shows Markdown notes: a section header, runbook steps, on-call not
 | `-`, `*`, `1.` | Lists with `•` (numbered ones keep their numbers); indent two spaces for one level of nesting |
 | `>` | A quote, with a bar in the theme's color |
 | `---` | A hairline across the pane |
-| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). azdash never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
+| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). termetry never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
 
 Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `c` and disco recolor them.
 
@@ -316,7 +316,7 @@ panes:
 ```
 
 How the series are named and drawn:
-- A series is named after its metric (or KQL column). Any query can set `label:` to name its series instead; with a split, each line reads `<label> · <value>`. `label` belongs to azdash, like `connection`: it's never sent to Azure and doesn't change what's cached.
+- A series is named after its metric (or KQL column). Any query can set `label:` to name its series instead; with a split, each line reads `<label> · <value>`. `label` belongs to termetry, like `connection`: it's never sent to Azure and doesn't change what's cached.
 - Without a `label`, a name that two series share gets the resource's name added (`Requests · app-east`), then `#2` if it still collides.
 - All series share one time axis: a query whose data starts later or ends sooner is padded, not cut. Each keeps its own aggregation for its legend value (a total for `sum` and `count`, the last value otherwise).
 - A split past five values sums its rest into its own `other` line; series from different queries never merge.
@@ -650,7 +650,7 @@ panes:
 **Shared connections.** Connections you use in many dashboards can live in your settings file instead, in the same shape. Every dashboard can name them; when a dashboard declares a connection with the same name, the dashboard's wins.
 
 ```yaml
-# ~/.config/azdash/settings.yaml (Windows: %APPDATA%\azdash\settings.yaml)
+# ~/.config/termetry/settings.yaml (Windows: %APPDATA%\termetry\settings.yaml)
 connections:
   ops-logs: { type: azure, workspace: <workspace-id> }
 ```
@@ -704,7 +704,7 @@ panes:
 | `connection` | The connection that lists a `subscription` or `resource-group` parameter's choices; default `azure`. |
 
 - **Picking.** The header shows each parameter as a chip (`env prod`), left of the range tabs; when the header is short of room, chips are clipped first. Press `p` to open the parameter panel: `↑` `↓` pick a parameter, `enter` opens its choices, type to filter, `enter` applies, `esc` backs out. The panes that use it reload, keeping the zoom, and show cached data at once when there is some.
-- **Starting values.** `azdash <name> -param env=staging -param rg=rg-web-2` opens with those values. An unknown name, a value outside a `choice`'s list or a value the rule below refuses is an error.
+- **Starting values.** `termetry <name> -param env=staging -param rg=rg-web-2` opens with those values. An unknown name, a value outside a `choice`'s list or a value the rule below refuses is an error.
 - **Only for this session.** What you pick is never written to the file, and each value is cached on its own, so switching back is instant.
 - **Values** are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-` (subscription IDs and Azure names), so a value can never become KQL or part of another path, whether it comes from the file, `-param`, the panel or the agent.
 - **Subscriptions and resource groups** are listed through the connection with two Azure reads (the subscriptions you can see, and a subscription's resource groups). When the list can't be read, the parameter shows `!` and keeps its default, and you can still type a value. A default missing from the list is allowed.
@@ -714,17 +714,17 @@ panes:
 
 ## Placeholders
 
-Any `<name-in-angle-brackets>` left in a query, or in its connection's settings, is a placeholder. A pane with one fetches nothing and shows `fill in this pane's <subscription-id> in the dashboard file`. `azdash validate` lists those panes and still passes, so a starter file with placeholders is valid. KQL comparisons such as `a < b and c > d` aren't placeholders.
+Any `<name-in-angle-brackets>` left in a query, or in its connection's settings, is a placeholder. A pane with one fetches nothing and shows `fill in this pane's <subscription-id> in the dashboard file`. `termetry validate` lists those panes and still passes, so a starter file with placeholders is valid. KQL comparisons such as `a < b and c > d` aren't placeholders.
 
 ## Versions and migrations
 
-A file's `version:` says which format it's written in. azdash reads every older version and refuses a newer one:
+A file's `version:` says which format it's written in. termetry reads every older version and refuses a newer one:
 
 ```
-this file is version 2; this azdash reads up to version 1: upgrade azdash
+this file is version 2; this termetry reads up to version 1: upgrade termetry
 ```
 
-The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change azdash saves (an agent edit, undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
+The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change termetry saves (an agent edit, undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
 
 ### Version 0
 
@@ -742,4 +742,4 @@ panes:
       unit: count
 ```
 
-azdash migrates it to version 1: `metric:` becomes `query: { kind: metrics, … }` (its `name` becomes `metric`), `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs`.
+termetry migrates it to version 1: `metric:` becomes `query: { kind: metrics, … }` (its `name` becomes `metric`), `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs`.

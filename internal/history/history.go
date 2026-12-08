@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // Who made a version.
@@ -27,7 +27,7 @@ const (
 	ByFile    = "file"    // edited by hand (or another tool)
 	ByAgent   = "agent"   // the chat agent
 	ByRestore = "restore" // picked from the history list
-	ByStart   = "start"   // first seen when azdash opened it
+	ByStart   = "start"   // first seen when termetry opened it
 )
 
 // Version is one saved state of the file.
@@ -68,7 +68,7 @@ type Store struct {
 func Default() *Store { return &Store{Dir: filepath.Join(config.StateDir(), "history")} }
 
 // Memory is a store that writes nothing to disk: its versions and the
-// dashboard file it saves live in memory and are gone when azdash exits
+// dashboard file it saves live in memory and are gone when termetry exits
 // (demo mode). Seed the dashboard with WriteFile.
 func Memory() *Store { return &Store{Dir: "history", mem: map[string][]byte{}} }
 
@@ -221,7 +221,7 @@ func writeFile(path string, raw []byte) error {
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp := path + ".azdash.tmp"
+	tmp := path + ".termetry.tmp"
 	if err := os.WriteFile(tmp, raw, mode); err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # Keys
 
-Every key, grouped as azdash's `?` panel groups them. Press `?` in azdash for the same list.
+Every key, grouped as termetry's `?` panel groups them. Press `?` in termetry for the same list.
 
 The keys follow a few rules, so most can be guessed:
 - One key per action. The only alias is a vim letter next to its arrow (`↑` `↓`, `j` `k`).
@@ -52,7 +52,7 @@ Hidden series stay in the legend, dimmed. It's only for this session: the file d
 
 | Key | What it does |
 |---|---|
-| cmd-click or ctrl-click a link | Your terminal opens it; azdash never opens URLs. azdash captures the mouse, so some terminals need shift-click too. Only `https:` links are links, and each shows its host. |
+| cmd-click or ctrl-click a link | Your terminal opens it; termetry never opens URLs. termetry captures the mouse, so some terminals need shift-click too. Only `https:` links are links, and each shows its host. |
 
 ## Agent
 

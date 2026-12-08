@@ -1,9 +1,9 @@
 package app
 
 import (
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // Widths are counted in twelfths of a row, so every fraction is whole.

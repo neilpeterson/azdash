@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/render/chart"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/render/chart"
 )
 
 // TestImage: any widget's raster is run at the rect's real pixel size,
