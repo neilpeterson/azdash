@@ -1,7 +1,9 @@
-// Package widgets defines what every kind of pane implements (Widget), how
-// a kind is declared (Kind), and the helpers they share: states, the
-// selection border, messages and field settings. A new kind of pane is a
-// package under internal/widgets plus one line in internal/catalog.
+// Package widgets defines what every type of pane implements (Widget), how
+// a type is declared (Type), the optional capabilities a widget can opt
+// into (Comparer, Chart, Backer, HitTester, Animator), and the helpers they
+// share: states, the selection border, messages and field settings. A new
+// type of pane is a package under internal/widgets plus one line in
+// internal/catalog.
 package widgets
 
 import (
@@ -36,16 +38,16 @@ type Widget interface {
 	Hints() []Hint
 }
 
-// Kind declares one kind of widget, named by a pane's `type:`.
-type Kind struct {
-	Type    string
+// Type declares one type of widget, named by a pane's `type:`.
+type Type struct {
+	Name    string // the pane's `type:`
 	Summary string // one line, for the agent's instructions
-	// Options returns a pointer to the kind's options struct; `options:`
+	// Options returns a pointer to the widget's options struct; `options:`
 	// is decoded into it strictly. Schema is its JSON Schema (a test keeps
 	// them in step).
 	Options func() any
 	Schema  json.RawMessage
-	// Accepts says why frames can't be shown by this kind (nil = they can).
+	// Accepts says why frames can't be shown by this widget (nil = they can).
 	Accepts func(fs []frame.Frame) error
 	New     func(spec config.Pane) (Widget, error)
 
@@ -68,7 +70,10 @@ type Kind struct {
 	Compare bool
 }
 
-// Comparer is implemented by widgets whose Kind sets Compare.
+// The interfaces below are optional capabilities: the app checks a widget
+// for each one and never for a concrete widget type.
+
+// Comparer is implemented by widgets whose Type sets Compare.
 type Comparer interface {
 	// SetPrevious stores the previous window's frames for the window with
 	// key k (all the pane's queries, in order). An error with no frames
@@ -83,6 +88,30 @@ type Chart interface {
 	Graph() render.Rect
 	// TimeAt maps a 0..1 position across the plot to a time.
 	TimeAt(frac float64) (time.Time, bool)
+}
+
+// Backer is implemented by widgets with view state of their own that Esc
+// undoes before the app's own back steps (a line chart's isolated series).
+type Backer interface {
+	// Back undoes the widget's own view state; false when there was none.
+	Back() bool
+}
+
+// HitTester is implemented by widgets with clickable controls of their own
+// (a table's column headers, a line chart's legend). A left press on one
+// selects the pane and goes to the widget's Mouse; it never starts a drag
+// or counts toward a double-click.
+type HitTester interface {
+	// Hit reports whether (x, y), in the pane's own coordinates, is on one
+	// of the widget's controls.
+	Hit(x, y int) bool
+}
+
+// Animator is implemented by widgets that draw new data in: the app keeps
+// redrawing while one is animating.
+type Animator interface {
+	// Arrived is when the window's data arrived (zero when none).
+	Arrived(w data.Window) time.Time
 }
 
 // Hint is a header hint: key and what it does.
@@ -112,7 +141,7 @@ type DrawContext struct {
 	// Placeholder is a <placeholder> left in the pane's queries: nothing is
 	// fetched and the pane says what to fill in.
 	Placeholder string
-	// Rejected is why the widget can't show the data it got (Kind.Accepts).
+	// Rejected is why the widget can't show the data it got (Type.Accepts).
 	Rejected error
 
 	Selected, Full bool

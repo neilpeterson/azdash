@@ -23,7 +23,7 @@ const MinW, MinH = 100, 18
 // layout places the panes for a dashboard dw columns wide with vh rows
 // below the header (see layoutPanes).
 func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
-	return layoutPanes(m.dash.Panes, catalog.Kind, dw, vh)
+	return layoutPanes(m.dash.Panes, catalog.Type, dw, vh)
 }
 
 // chatWidth is the chat panel's width on a w-column screen; the dashboard

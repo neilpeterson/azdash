@@ -502,7 +502,7 @@ func (m *Model) animating() bool {
 	}
 	w := m.Window()
 	for _, p := range m.ps {
-		if a, ok := p.Widget.(interface{ Arrived(data.Window) time.Time }); ok {
+		if a, ok := p.Widget.(widgets.Animator); ok {
 			if t := a.Arrived(w); !t.IsZero() && now.Sub(t) < chart.AnimDur {
 				return true
 			}

@@ -1,4 +1,4 @@
-// Package catalog lists the kinds of widget and connector azdash knows: a
+// Package catalog lists the types of widget and the connectors azdash knows: a
 // new widget or connector is its package plus one line here. It also turns
 // those lists into what the rest of azdash needs: validation for config,
 // the dashboard file's JSON Schema, the agent's pane schema and
@@ -26,10 +26,10 @@ import (
 	"github.com/neilpeterson/azdash/internal/widgets/text"
 )
 
-// Kinds are the kinds of widget, in the order the agent and errors list
+// Types are the types of widget, in the order the agent and errors list
 // them.
-func Kinds() []widgets.Kind {
-	return []widgets.Kind{line.Kind, table.Kind, stat.Kind, bar.Kind, pie.Kind, heatmap.Kind, text.Kind}
+func Types() []widgets.Type {
+	return []widgets.Type{line.Type, table.Type, stat.Type, bar.Type, pie.Type, heatmap.Type, text.Type}
 }
 
 // Connectors are the kinds of data source.
@@ -37,14 +37,14 @@ func Connectors() []connect.Connector {
 	return []connect.Connector{&connazure.Connector{}}
 }
 
-// Kind finds a widget kind by type.
-func Kind(typ string) (widgets.Kind, bool) {
-	for _, k := range Kinds() {
-		if k.Type == typ {
+// Type finds a widget type by name.
+func Type(typ string) (widgets.Type, bool) {
+	for _, k := range Types() {
+		if k.Name == typ {
 			return k, true
 		}
 	}
-	return widgets.Kind{}, false
+	return widgets.Type{}, false
 }
 
 // Catalog checks panes, connections and queries against the lists, for
@@ -66,8 +66,8 @@ func Use() { config.SetCatalog(Catalog{}) }
 
 func (Catalog) PaneTypes() []string {
 	var out []string
-	for _, k := range Kinds() {
-		out = append(out, k.Type)
+	for _, k := range Types() {
+		out = append(out, k.Name)
 	}
 	return out
 }
@@ -80,17 +80,17 @@ func (Catalog) ConnectionTypes() []string {
 	return out
 }
 
-// MinHeight is a widget kind's fewest rows (0 when there's no such kind).
+// MinHeight is a widget type's fewest rows (0 when there's no such type).
 func (Catalog) MinHeight(typ string) int {
-	k, _ := Kind(typ)
+	k, _ := Type(typ)
 	return k.MinHeight
 }
 
 // CheckPane checks a pane has a query when its widget reads one (and none
-// when it doesn't), and that its options decode, strictly, into its kind's
+// when it doesn't), and that its options decode, strictly, into its type's
 // options (and pass the options' own Check, when they have one).
 func (Catalog) CheckPane(p config.Pane) error {
-	k, ok := Kind(p.Type)
+	k, ok := Type(p.Type)
 	if !ok {
 		return fmt.Errorf("type %q: no such widget", p.Type)
 	}
@@ -98,7 +98,7 @@ func (Catalog) CheckPane(p config.Pane) error {
 	case k.Data && n == 0:
 		return errors.New("query is required")
 	case !k.Data && n > 0:
-		return fmt.Errorf("a %s pane has no query", k.Type)
+		return fmt.Errorf("a %s pane has no query", k.Name)
 	}
 	opts := k.Options()
 	if len(p.Options) > 0 {
@@ -150,11 +150,11 @@ func (c Catalog) CheckQuery(conn config.Connection, q config.Query) error {
 }
 
 // Guidance is the agent's instructions about widgets and connectors: one
-// line per widget kind, then each connector's paragraph.
+// line per widget type, then each connector's paragraph.
 func Guidance() string {
 	var b strings.Builder
 	b.WriteString("Kinds of pane (type):\n")
-	for _, k := range Kinds() {
+	for _, k := range Types() {
 		b.WriteString("- " + k.Summary + "\n")
 	}
 	for _, c := range Connectors() {
@@ -249,13 +249,13 @@ func paneSchema(old bool) obj {
 	var types []string
 	var options []any
 	minH := 0
-	for _, k := range Kinds() {
-		types = append(types, k.Type)
+	for _, k := range Types() {
+		types = append(types, k.Name)
 		if minH == 0 || k.MinHeight < minH {
 			minH = k.MinHeight
 		}
 		options = append(options, obj{
-			"if": obj{"properties": obj{"type": obj{"const": k.Type}}},
+			"if": obj{"properties": obj{"type": obj{"const": k.Name}}},
 			"then": obj{"properties": obj{
 				"options": raw(k.Schema),
 				"height":  obj{"minimum": k.MinHeight},

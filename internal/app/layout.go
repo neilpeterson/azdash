@@ -31,7 +31,7 @@ type paneSize struct {
 	fit        func(config.Pane, int) int
 }
 
-func sizeOf(p config.Pane, kind func(string) (widgets.Kind, bool)) paneSize {
+func sizeOf(p config.Pane, kind func(string) (widgets.Type, bool)) paneSize {
 	s := paneSize{minW: defaultMinWidth, minH: config.MinHeight}
 	if k, ok := kind(p.Type); ok {
 		if k.MinWidth > 0 {
@@ -74,7 +74,7 @@ func (s paneSize) natural(p config.Pane, w, vh int) int {
 // proportion. Heights: a row with height: panes takes the largest; a row of
 // only compact widgets takes their tallest natural height; the other rows
 // share the screen, or keep their largest MinHeight and scroll.
-func layoutPanes(panes []config.Pane, kind func(string) (widgets.Kind, bool), dw, vh int) ([]render.Rect, int) {
+func layoutPanes(panes []config.Pane, kind func(string) (widgets.Type, bool), dw, vh int) ([]render.Rect, int) {
 	type row struct {
 		idx   []int
 		units int

@@ -36,9 +36,9 @@ func (o *Options) Check() error {
 	return nil
 }
 
-// Kind declares the text widget.
-var Kind = widgets.Kind{
-	Type:    "text",
+// Type declares the text widget.
+var Type = widgets.Type{
+	Name:    "text",
 	Summary: "text: Markdown notes with no query (options.content): # headings, paragraphs, **bold**, `code`, lists, > quotes, --- rules and [links](https://…); for section headers, runbook and on-call notes",
 	Options: func() any { return &Options{} },
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["content"],"properties":{` +

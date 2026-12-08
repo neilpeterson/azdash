@@ -122,8 +122,8 @@ func TestFit(t *testing.T) {
 	if wide, narrow := Fit(pane(long), 400), Fit(pane(long), 40); wide != 3 || narrow <= wide {
 		t.Errorf("wide %d, narrow %d", wide, narrow)
 	}
-	if Kind.Fit == nil || Kind.Data || Kind.MinHeight != 3 || Kind.MinWidth != 20 {
-		t.Errorf("declaration: %+v", Kind)
+	if Type.Fit == nil || Type.Data || Type.MinHeight != 3 || Type.MinWidth != 20 {
+		t.Errorf("declaration: %+v", Type)
 	}
 }
 
