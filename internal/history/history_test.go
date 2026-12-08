@@ -1,6 +1,7 @@
 package history
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -257,5 +258,37 @@ func TestMemory(t *testing.T) {
 	}
 	if _, err := Memory().ReadFile(path); !os.IsNotExist(err) {
 		t.Errorf("a new store starts empty: %v", err)
+	}
+}
+
+// TestDiffLinesPastCap: a change bigger than maxDiffLines on each side
+// shows as all removed, then all added, keeping the common start and end
+// as context, without building the n×m table.
+func TestDiffLinesPastCap(t *testing.T) {
+	const n = 2500
+	var a, b []string
+	a = append(a, "name: x")
+	b = append(b, "name: x")
+	for i := 0; i < n; i++ {
+		a = append(a, fmt.Sprintf("old %d", i))
+		b = append(b, fmt.Sprintf("new %d", i))
+	}
+	a = append(a, "end")
+	b = append(b, "end")
+	got := DiffLines(a, b)
+	if len(got) != 2*n+2 || got[0] != "  name: x" || got[1] != "- old 0" || got[n] != "- old 2499" || got[n+1] != "+ new 0" || got[2*n+1] != "  end" {
+		t.Fatalf("%d lines: %q … %q", len(got), got[:3], got[len(got)-2:])
+	}
+}
+
+// TestDiffLinesTrim: the common start and end are trimmed before the LCS,
+// and the result is the same small diff.
+func TestDiffLinesTrim(t *testing.T) {
+	got := strings.Join(DiffLines([]string{"a", "b", "c", "d", "e"}, []string{"a", "b", "x", "d", "e"}), "|")
+	if want := "  b|+ x|- c|  d"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := DiffLines([]string{"a"}, []string{"a"}); len(got) != 0 {
+		t.Fatalf("no change: %q", got)
 	}
 }
