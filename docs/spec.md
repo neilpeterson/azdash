@@ -6,7 +6,7 @@ Labels: **Explored** = tried in the prototype; **Decided** = settled; **Draft** 
 
 ## Direction
 
-Decided: the long-term goal is **Grafana in the terminal**: a fast, beautiful, keyboard-first dashboard for any telemetry source, driven by files you keep in a repo. Azure is the first source and stays the best supported, but it is where azdash starts, not where it ends. The product will probably be renamed or spun off when it outgrows Azure; until then, every decision is made as if Azure were one connector of several.
+Decided: the long-term goal is **Grafana in the terminal**: a fast, beautiful, keyboard-first dashboard for any telemetry source, driven by files you keep in a repo. Azure is the first source and stays the best supported, but it is where azdash starts, not where it ends. The product is being renamed termetry (see The name, below); every decision is made as if Azure were one connector of several.
 
 **What carries over to the general product unchanged** (these define it, whatever its name):
 - **The look is the product.** Smooth charts, rounded boxes, themes, truecolor: the visual target in AGENTS.md.
@@ -34,6 +34,18 @@ Decided: the long-term goal is **Grafana in the terminal**: a fast, beautiful, k
 - The samples and docs are all Azure.
 
 Each of these is unwound when a second connector needs it, not ahead of time.
+
+**The name (#102).** Decided: the product is **termetry** (terminal + telemetry): it names no source. Rejected: termgraph (an active terminal-graphing CLI with the same command name), termdash (a Go library with the same name and pitch), and spinning off a new repo. The rename lands before the first tagged release, in one PR:
+- **Repo and module.** This repo is renamed `neilpeterson/termetry` (GitHub redirects the old URLs); the module path is `github.com/neilpeterson/termetry`; the binary is `termetry` (`cmd/termetry`), installed with `go install github.com/neilpeterson/termetry/cmd/termetry@latest`. The maintainer renames the repo; the rename PR merges after it.
+- **On screen.** The header, the chat's speaker name, help text, messages and errors say `termetry`.
+- **Folders.** Every path that says `azdash` today says `termetry`, with the same rules:
+  - config: `$XDG_CONFIG_HOME/termetry`, else `~/.config/termetry` (Windows `%APPDATA%\termetry`), holding `dashboards/` and `settings.yaml`;
+  - state: `$XDG_STATE_HOME/termetry`, else `~/.local/state/termetry` (Windows `%LOCALAPPDATA%\termetry\state`), holding the history, `audit.log` and the Copilot home (`<state>/copilot`);
+  - cache: `$XDG_CACHE_HOME/termetry`, else the OS cache folder + `termetry` (Windows `%LOCALAPPDATA%\termetry\cache`).
+- **Environment variables.** `AZDASH_*` become `TERMETRY_*` (today only the live tests' variables).
+- **Schema.** The `$id` is `https://github.com/neilpeterson/termetry/schema/v1/dashboard.schema.json`. The file format doesn't change, so `version` stays 1 (#108) and every existing dashboard file loads unchanged.
+- **Moving existing users.** At startup, before anything reads a folder: for the config and the state folder, if the termetry folder doesn't exist and the azdash one does, the azdash folder is moved (renamed) to the termetry path; if the termetry folder already exists, both are left alone. The old azdash cache folder is deleted (the cache is safe to throw away and rebuilds). When anything moved, one line goes to stderr: `moved your azdash settings and history to <config path> and <state path>`. A move that fails is reported once and termetry starts with empty folders; it never copies partially. If the agent's Copilot sign-in doesn't survive the move, the agent asks for `termetry login`, as for any expired sign-in.
+- **Where the old name stays.** Only in the migration code and its tests, and one line in the README: `termetry was called azdash before its first release`.
 
 ## Scope
 
