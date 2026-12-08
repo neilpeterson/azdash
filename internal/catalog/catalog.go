@@ -238,14 +238,14 @@ func fieldConfig(withMatch bool) obj {
 	return o
 }
 
-// PaneSchema is one pane in the new form: what add_pane takes and what a
-// file's pane may hold (the file also allows the old metric key).
+// PaneSchema is one pane: what add_pane takes and what a file's pane may
+// hold.
 func PaneSchema() json.RawMessage {
-	b, _ := json.Marshal(paneSchema(false))
+	b, _ := json.Marshal(paneSchema())
 	return b
 }
 
-func paneSchema(old bool) obj {
+func paneSchema() obj {
 	var types []string
 	var options []any
 	minH := 0
@@ -277,11 +277,7 @@ func paneSchema(old bool) obj {
 			"overrides": obj{"type": "array", "items": fieldConfig(true)},
 		}},
 	}
-	o := obj{"type": "object", "additionalProperties": false, "required": []string{"title", "type"}, "properties": props, "allOf": options}
-	if old {
-		props["metric"] = obj{"type": "object", "deprecated": true, "description": "The old form of a metrics query; upgraded when the file loads. Use query: { kind: metrics, … }."}
-	}
-	return o
+	return obj{"type": "object", "additionalProperties": false, "required": []string{"title", "type"}, "properties": props, "allOf": options}
 }
 
 // Schema is the dashboard file's JSON Schema (schema/dashboard.schema.json;
@@ -305,16 +301,17 @@ func Schema() []byte {
 	}
 	s := obj{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
-		"$id":                  "https://github.com/neilpeterson/azdash/schema/dashboard.schema.json",
+		"$id":                  fmt.Sprintf("https://github.com/neilpeterson/azdash/schema/v%d/dashboard.schema.json", config.Version),
 		"title":                "azdash dashboard",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"name", "panes"},
 		"properties": obj{
-			"name":  obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
-			"range": obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
-			"theme": enum(config.Themes),
-			"style": enum(config.Styles),
+			"version": obj{"const": config.Version, "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); azdash always writes it. A file newer than azdash reads is refused."},
+			"name":    obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
+			"range":   obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
+			"theme":   enum(config.Themes),
+			"style":   enum(config.Styles),
 			"parameters": obj{"type": "array", "description": "Values chosen at run time with p or -param, used as ${name} in queries, connection settings and pane titles ($${ is a literal ${). A parameter may use only earlier ones.", "items": obj{
 				"type": "object", "additionalProperties": false, "required": []string{"name", "type"},
 				"properties": obj{
@@ -328,7 +325,7 @@ func Schema() []byte {
 				},
 			}},
 			"connections": obj{"type": "object", "description": "Named data sources; an azure connection exists even when not named.", "additionalProperties": conn},
-			"panes":       obj{"type": "array", "minItems": 1, "items": paneSchema(true)},
+			"panes":       obj{"type": "array", "minItems": 1, "items": paneSchema()},
 		},
 	}
 	var buf bytes.Buffer

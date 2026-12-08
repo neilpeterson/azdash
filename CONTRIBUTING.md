@@ -52,6 +52,7 @@ go test ./cmd/azdash -run TestDemoGolden -update
 - One issue per branch and PR. Name the branch `issue-<n>-<slug>`.
 - The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
 - If you change something a user sees (a key, command, flag, file key or agent behavior), update the user guide in the same PR: [README.md](README.md), [docs/dashboards.md](docs/dashboards.md), [docs/agent.md](docs/agent.md) or [docs/keys.md](docs/keys.md). Tests check that every documented example is valid and every key, command and flag is listed.
+- A change that breaks existing dashboard files (a key renamed or removed, or a key's meaning changed) raises `config.Version` and adds a migration from the previous version in `internal/config/version.go`, with a fixture pair in `internal/config/testdata/migrations/`. Adding a key doesn't. Tests fail if the version, the migrations and the schema disagree.
 - Never commit secrets or real subscription, tenant or resource IDs. Example dashboards use `<placeholders>`; your own dashboards (`*.yaml` at the repo root) are gitignored.
 
 ## Reporting security issues

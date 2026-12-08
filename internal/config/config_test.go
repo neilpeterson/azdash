@@ -124,7 +124,7 @@ panes:
 		t.Fatal(err)
 	}
 	a, b := d.Panes[0], d.Panes[1]
-	if a.OldMetric != nil || a.Query == nil || a.Query.Kind != "metrics" || a.Query.String("metric") != "Requests" ||
+	if a.Query == nil || a.Query.Kind != "metrics" || a.Query.String("metric") != "Requests" ||
 		a.Query.String("split") != "Code" || a.Fields == nil || a.Fields.Defaults.Unit != "ms" {
 		t.Fatalf("metric: %+v %+v", a.Query, a.Fields)
 	}

@@ -73,6 +73,7 @@ panes:
 
 | Key | Meaning |
 |---|---|
+| `version` | The file format's version, `1` today. Optional: a file without it reads as the current format. azdash writes it first whenever it saves the file. |
 | `name` | Shown in the header. Required. |
 | `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
 | `theme` | `ember` (the default), `tide`, `dusk`, `lagoon`, `neon`, `steel`, `copper`, `orchid` or `azure`. |
@@ -715,9 +716,19 @@ panes:
 
 Any `<name-in-angle-brackets>` left in a query, or in its connection's settings, is a placeholder. A pane with one fetches nothing and shows `fill in this pane's <subscription-id> in the dashboard file`. `azdash validate` lists those panes and still passes, so a starter file with placeholders is valid. KQL comparisons such as `a < b and c > d` aren't placeholders.
 
-## The older format
+## Versions and migrations
 
-Files written before the current format used a `metric:` block for line panes and a `query:` with only `resource` and `kql` for tables:
+A file's `version:` says which format it's written in. azdash reads every older version and refuses a newer one:
+
+```
+this file is version 2; this azdash reads up to version 1: upgrade azdash
+```
+
+The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change azdash saves (an agent edit, undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
+
+### Version 0
+
+The first format, before `version:` existed, used a `metric:` block for line panes and a `query:` with only `resource` and `kql` for tables:
 
 ```yaml
 name: old format
@@ -731,4 +742,4 @@ panes:
       unit: count
 ```
 
-They still load and validate: azdash reads them as the current format (`metric:` becomes `query: { kind: metrics, … }`, with `unit` moving to `fields.defaults.unit`). Loading never rewrites the file; the next change the agent makes saves it in the current format. Undo (`u`), redo (`U`) and restoring a version from the history list do too: going back to a version saved in the older format puts the same dashboard back, written in the current format.
+azdash migrates it to version 1: `metric:` becomes `query: { kind: metrics, … }` (its `name` becomes `metric`), `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs`.

@@ -1,0 +1,18 @@
+# A version 0 file (the first format): a metric: block and a kind-less
+# logs query. Migrated, it must equal v0.want.yaml.
+name: old
+range: 1d
+panes:
+  - title: requests
+    type: line
+    metric:
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      name: RequestCount
+      aggregation: sum
+      split: HttpStatusGroup
+      unit: count
+  - title: logs
+    type: table
+    query:
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      kql: AzureDiagnostics | take 5

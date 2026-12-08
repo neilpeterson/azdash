@@ -52,3 +52,4 @@ go.work.sum
 !/examples/functions-servicebus.yaml
 !/.github/**/*.yml
 !/testdata/**
+!/internal/config/testdata/migrations/*.yaml
