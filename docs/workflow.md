@@ -1,6 +1,6 @@
 # Workflow
 
-How work moves through azdash: from a rough note to an issue, a PR and a merge. The dispatcher's repeated steps are project skills in `.claude/skills/` (`/triage`, `/decide`). This file is for the maintainer and the dispatcher session (the one Claude session that files issues, starts work and checks status). Agents that implement an issue need only [AGENTS.md](../AGENTS.md).
+How work moves through termetry: from a rough note to an issue, a PR and a merge. The dispatcher's repeated steps are project skills in `.claude/skills/` (`/triage`, `/decide`). This file is for the maintainer and the dispatcher session (the one Claude session that files issues, starts work and checks status). Agents that implement an issue need only [AGENTS.md](../AGENTS.md).
 
 The maintainer reviews and merges on GitHub. Everything else runs through the dispatcher using `gh`.
 
@@ -45,7 +45,7 @@ A `needs-design` issue is settled one of two ways. **Hands-on** (the usual one, 
 ### Hands-on
 
 1. **Start.** Say "let's work on #n" in a local session. It assigns the issue to the maintainer and creates branch `issue-<n>-<slug>` in its own worktree, so `main` and other work stay untouched. The issue keeps `needs-design` while you iterate.
-2. **Iterate.** The session proposes options and changes the real code; you run `go run ./cmd/azdash <dashboard>` from the worktree, look, and react. Repeat. Nothing is committed until you say it's right; a dead end is just a branch that's never merged.
+2. **Iterate.** The session proposes options and changes the real code; you run `go run ./cmd/termetry <dashboard>` from the worktree, look, and react. Repeat. Nothing is committed until you say it's right; a dead end is just a branch that's never merged.
 3. **Ship.** When you say it's right, the session writes the decided behavior into docs/spec.md (exact enough to rebuild: sizes, keys, edge cases), updates tests, rewrites the issue's "done when" checks to match, relabels `needs-design` → `agent-ready`, then opens one PR with code and spec together, `Closes #n`. Review is checking that the spec text says what you chose; you've already seen it run.
 
 The spec-first rule below exists because a handed-off agent never talked to you. When you designed it yourself, the working build is the decision, and code and spec land together.

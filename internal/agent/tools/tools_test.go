@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"

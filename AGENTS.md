@@ -1,13 +1,13 @@
-# azdash
+# termetry
 
-A terminal (TUI) replacement for Azure Dashboards. Run `azdash <dashboard>` and a dashboard renders in the terminal, fed by Log Analytics KQL queries and Azure Monitor metrics.
+A terminal (TUI) replacement for Azure Dashboards. Run `termetry <dashboard>` and a dashboard renders in the terminal, fed by Log Analytics KQL queries and Azure Monitor metrics.
 
 **Where it's going:** Grafana in the terminal, for any telemetry source. Azure is the first source, not the boundary, and the product will likely be renamed or spun off. Build toward that: keep the core, the file format and new features source-neutral, and ask of every design "would this still be right if Azure were one connector of five?" Read the Direction section of [docs/spec.md](docs/spec.md) before designing anything.
 
 Before starting any work, read:
-- [docs/spec.md](docs/spec.md): what azdash does. It is the source of truth; the code is rebuilt from it.
+- [docs/spec.md](docs/spec.md): what termetry does. It is the source of truth; the code is rebuilt from it.
 - [docs/architecture.md](docs/architecture.md): packages, interfaces, testing and the rules for working in parallel.
-- The [GitHub issue](https://github.com/neilpeterson/azdash/issues) you're working on. All work is tracked as issues; see Working with GitHub below.
+- The [GitHub issue](https://github.com/neilpeterson/termetry/issues) you're working on. All work is tracked as issues; see Working with GitHub below.
 
 How issues are triaged, designed and run in parallel: [docs/workflow.md](docs/workflow.md) (for the maintainer and the dispatcher session; not needed to implement an issue).
 
@@ -44,7 +44,7 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 
 ## Working with GitHub
 
-Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/neilpeterson/azdash). The full contract is in docs/workflow.md; for an implementing agent it comes down to:
+Use the `gh` CLI for issues and PRs in [neilpeterson/termetry](https://github.com/neilpeterson/termetry). The full contract is in docs/workflow.md; for an implementing agent it comes down to:
 - Every PR belongs to an issue. No issue, no PR: ask for one.
 - Take only an issue that is labeled `agent-ready`, has no assignee, and doesn't say "Blocked by" an issue or PR that is still open. Assign it to yourself before starting. Never work on `needs-design` or `needs-info`.
 - One issue per branch and PR. Branch: `issue-<n>-<slug>`. Never commit to main.
@@ -59,7 +59,7 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/azdash](https://github.com/
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
 - In a chat session with the maintainer, commit or push only when asked. An agent assigned an issue commits and pushes its own `issue-<n>-<slug>` branch and opens the PR.
-- The user guides (README.md, docs/dashboards.md, docs/agent.md, docs/keys.md) describe azdash for users and are derived from docs/spec.md, which stays the source of truth. A PR that changes something a user sees (a key, command, flag, file key or agent behavior) updates the guide in the same PR. Tests check that every doc example validates and that every key, command and flag is listed.
+- The user guides (README.md, docs/dashboards.md, docs/agent.md, docs/keys.md) describe termetry for users and are derived from docs/spec.md, which stays the source of truth. A PR that changes something a user sees (a key, command, flag, file key or agent behavior) updates the guide in the same PR. Tests check that every doc example validates and that every key, command and flag is listed.
 - A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. A decision handed to an agent lands as its own small spec PR first; one made hands-on with the maintainer lands in the same PR as the code.
 - **File format versions:** A change that breaks existing dashboard files (a key renamed or removed, or a key's meaning changed) raises `config.Version` and adds a migration from the previous version in `internal/config/version.go`, with a fixture pair in `internal/config/testdata/migrations/`. Adding a key doesn't. Tests fail if the version, the migrations and the schema disagree. See Versions in docs/spec.md (#108).
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

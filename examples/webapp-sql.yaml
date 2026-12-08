@@ -1,5 +1,5 @@
 # Sample dashboard: a web app on App Service with an Azure SQL database.
-# Replace the <placeholders> with your resource IDs, then run: azdash examples/webapp-sql.yaml
+# Replace the <placeholders> with your resource IDs, then run: termetry examples/webapp-sql.yaml
 name: webapp-sql
 range: 4h
 theme: ember

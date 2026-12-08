@@ -14,7 +14,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
-	"github.com/neilpeterson/azdash/internal/guard"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // Kind classifies an Azure failure so the UI can say what to do.

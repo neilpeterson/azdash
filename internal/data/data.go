@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // Window is the time span every pane shows.

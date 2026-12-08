@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 func TestMain(m *testing.M) {

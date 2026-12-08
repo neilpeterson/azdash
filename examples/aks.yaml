@@ -1,5 +1,5 @@
 # Sample dashboard: an AKS cluster with Container insights.
-# Replace the <placeholders> with your resource IDs, then run: azdash examples/aks.yaml
+# Replace the <placeholders> with your resource IDs, then run: termetry examples/aks.yaml
 name: aks
 range: 4h
 theme: lagoon

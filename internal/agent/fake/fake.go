@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/agent"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/agent"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
 )
 
 // Step is one scripted action. Exactly one of Text, Tool or Err is set.

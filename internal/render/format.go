@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Width is the display width of s in cells (one per rune; azdash only uses
+// Width is the display width of s in cells (one per rune; termetry only uses
 // single-width glyphs).
 func Width(s string) int { return len([]rune(s)) }
 

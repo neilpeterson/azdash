@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestQueryLabel: label is an azdash key: kept where it was written, never
+// TestQueryLabel: label is an termetry key: kept where it was written, never
 // in the connector's fields (so not in the cache key), text only, and not
 // a placeholder.
 func TestQueryLabel(t *testing.T) {

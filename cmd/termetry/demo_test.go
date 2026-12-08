@@ -13,11 +13,11 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/app"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/app"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/data"
 	"gopkg.in/yaml.v3"
 )
 
@@ -27,9 +27,9 @@ var update = flag.Bool("update", false, "rewrite testdata/golden/demo.txt")
 var demoNow = time.Date(2026, 3, 10, 14, 7, 30, 0, time.UTC)
 
 // demoSize fits every demo pane on screen at once.
-const demoW, demoH = 160, 180
+const demoW, demoH = 164, 180
 
-// isolate points every azdash folder (state, cache, config) and the
+// isolate points every termetry folder (state, cache, config) and the
 // working folder at an empty temp folder, and returns it.
 func isolate(t *testing.T) string {
 	t.Helper()
@@ -118,7 +118,7 @@ func screen(m *app.Model) string {
 
 // TestDemoGolden renders the demo dashboard at a fixed time, size, style
 // and range and compares the screen with testdata/golden/demo.txt
-// (go test ./cmd/azdash -update rewrites it).
+// (go test ./cmd/termetry -update rewrites it).
 func TestDemoGolden(t *testing.T) {
 	local := time.Local
 	time.Local = time.UTC
@@ -138,7 +138,7 @@ func TestDemoGolden(t *testing.T) {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%v (run go test ./cmd/azdash -update)", err)
+		t.Fatalf("%v (run go test ./cmd/termetry -update)", err)
 	}
 	// A Windows checkout may have CRLF line endings.
 	want := strings.ReplaceAll(string(raw), "\r\n", "\n")
@@ -153,7 +153,7 @@ func TestDemoGolden(t *testing.T) {
 				w = wl[i]
 			}
 			if g != w {
-				t.Fatalf("screen differs from %s at line %d:\n got: %s\nwant: %s\n(run go test ./cmd/azdash -update if the change is intended)", path, i+1, g, w)
+				t.Fatalf("screen differs from %s at line %d:\n got: %s\nwant: %s\n(run go test ./cmd/termetry -update if the change is intended)", path, i+1, g, w)
 			}
 		}
 	}

@@ -3,8 +3,8 @@ package main
 import (
 	"sort"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
 )
 
 // openDefault opens the default connection (azure) up front, so the app

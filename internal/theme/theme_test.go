@@ -4,7 +4,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // TestWarnCrit: every theme's warn and critical colors are its 4xx and 5xx,

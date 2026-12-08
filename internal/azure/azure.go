@@ -18,7 +18,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/monitor/query/azlogs"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
-	"github.com/neilpeterson/azdash/internal/guard"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // Timeout bounds each request (spec component 13).
@@ -90,7 +90,7 @@ var noRedirects = &http.Client{
 
 // ClientOptions are the pipeline options for every Azure client: the guard
 // runs per call and again before each try, redirects are not followed, and
-// 429s come back to azdash (which backs off and keeps the last data) instead
+// 429s come back to termetry (which backs off and keeps the last data) instead
 // of being retried inside the SDK.
 func ClientOptions(transport policy.Transporter) policy.ClientOptions {
 	if transport == nil {

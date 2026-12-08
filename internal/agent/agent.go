@@ -1,6 +1,6 @@
 // Package agent is the glue between the chat panel and a model provider: the
 // provider interface, the events a turn streams, and the instructions every
-// provider gives the model. azdash owns the tools (internal/agent/tools); the
+// provider gives the model. termetry owns the tools (internal/agent/tools); the
 // model sits behind a Provider so later providers (model endpoint, Claude
 // Code, bring-your-own-agent over MCP) slot in without changing the tools or
 // the chat UI (spec component 15).
@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
 )
 
 // Provider starts chat sessions with a model.
@@ -56,7 +56,7 @@ type Event struct {
 	Err  error
 }
 
-// Options are what azdash tells a provider beyond the tools.
+// Options are what termetry tells a provider beyond the tools.
 type Options struct {
 	// Model picks the model; empty uses the provider's default.
 	Model string
@@ -72,7 +72,7 @@ type Options struct {
 // data: the model reads the dashboard file through get_dashboard.
 func Instructions(o Options) string {
 	var b strings.Builder
-	b.WriteString(`You are azdash's dashboard assistant. azdash renders Azure Monitor dashboards in a terminal from a YAML file.
+	b.WriteString(`You are termetry's dashboard assistant. termetry renders Azure Monitor dashboards in a terminal from a YAML file.
 You change the dashboard only through the tools you are given. Call get_dashboard first to see the current file.
 Every change is applied at once and saved as a version; the user can undo with u. Make the smallest change that does what was asked, then say in one or two short sentences what you changed.
 You cannot run commands, read or write other files, reach URLs or change anything in Azure; do not offer to.

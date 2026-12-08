@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	az "github.com/neilpeterson/azdash/internal/azure"
-	"github.com/neilpeterson/azdash/internal/connect"
+	az "github.com/neilpeterson/termetry/internal/azure"
+	"github.com/neilpeterson/termetry/internal/connect"
 )
 
 // TestChoices (#39): subscription and resource-group parameters list their

@@ -1,4 +1,4 @@
-// Package render draws azdash's UI into a cell canvas that serializes to
+// Package render draws termetry's UI into a cell canvas that serializes to
 // truecolor ANSI. It knows nothing about Azure or Bubble Tea.
 package render
 
@@ -49,7 +49,7 @@ func (g Gradient) At(t float64) RGB {
 // Flat is a single-color gradient.
 func Flat(c RGB) Gradient { return Gradient{c, c, c} }
 
-// The UI palette. azdash owns the background so fills fade predictably.
+// The UI palette. termetry owns the background so fills fade predictably.
 var (
 	Bg     = Hex("#0c1019")
 	TipBg  = Hex("#161d2e")

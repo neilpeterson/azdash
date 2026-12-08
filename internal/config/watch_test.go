@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 func TestWatch(t *testing.T) {

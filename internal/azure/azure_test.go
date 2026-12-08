@@ -17,7 +17,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
-	"github.com/neilpeterson/azdash/internal/guard"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 const res = "/subscriptions/sub1/resourceGroups/rg/providers/Microsoft.ApiManagement/service/apim1"

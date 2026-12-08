@@ -43,7 +43,7 @@ type armLister struct {
 }
 
 func newARMLister(cred azcore.TokenCredential, transport policy.Transporter) (*armLister, error) {
-	c, err := arm.NewClient("azdash", "v1.0.0", cred, &arm.ClientOptions{ClientOptions: ClientOptions(transport)})
+	c, err := arm.NewClient("termetry", "v1.0.0", cred, &arm.ClientOptions{ClientOptions: ClientOptions(transport)})
 	if err != nil {
 		return nil, err
 	}

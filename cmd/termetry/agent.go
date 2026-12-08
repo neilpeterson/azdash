@@ -7,16 +7,16 @@ import (
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/agent"
-	"github.com/neilpeterson/azdash/internal/agent/copilot"
-	"github.com/neilpeterson/azdash/internal/agent/mcp"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/app"
-	"github.com/neilpeterson/azdash/internal/app/chat"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/internal/agent"
+	"github.com/neilpeterson/termetry/internal/agent/copilot"
+	"github.com/neilpeterson/termetry/internal/agent/mcp"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/app"
+	"github.com/neilpeterson/termetry/internal/app/chat"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
 // version is set at build time (-ldflags "-X main.version=…").
@@ -83,7 +83,7 @@ func (l *liveParams) get() map[string]string {
 }
 
 // serveMCP serves the config and discovery tools for one dashboard over
-// stdio, for an agent running outside azdash (bring your own agent).
+// stdio, for an agent running outside termetry (bring your own agent).
 func serveMCP(name string, stderr io.Writer) int {
 	path, err := config.Find(name)
 	if err != nil {

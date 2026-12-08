@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/data"
+	"github.com/neilpeterson/termetry/internal/data"
 )
 
 // TestToSeries: status splits are keyed by class (anything else is

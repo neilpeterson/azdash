@@ -61,7 +61,7 @@ func (q *Query) Delete(key string) {
 	}
 }
 
-// LabelKey is the query's label: an azdash key, like connection, that
+// LabelKey is the query's label: an termetry key, like connection, that
 // names the query's series in a chart. It stays in Params (so a saved file
 // keeps it where it was written) but is never sent to the connector and
 // isn't part of the cache key (Fields leaves it out).

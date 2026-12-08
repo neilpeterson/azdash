@@ -1,6 +1,6 @@
-// Package catalog lists the types of widget and the connectors azdash knows: a
+// Package catalog lists the types of widget and the connectors termetry knows: a
 // new widget or connector is its package plus one line here. It also turns
-// those lists into what the rest of azdash needs: validation for config,
+// those lists into what the rest of termetry needs: validation for config,
 // the dashboard file's JSON Schema, the agent's pane schema and
 // instructions. (The lists can't live in widgets or connect, because the
 // packages they list import those.)
@@ -13,17 +13,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/widgets"
-	"github.com/neilpeterson/azdash/internal/widgets/bar"
-	"github.com/neilpeterson/azdash/internal/widgets/heatmap"
-	"github.com/neilpeterson/azdash/internal/widgets/line"
-	"github.com/neilpeterson/azdash/internal/widgets/pie"
-	"github.com/neilpeterson/azdash/internal/widgets/stat"
-	"github.com/neilpeterson/azdash/internal/widgets/table"
-	"github.com/neilpeterson/azdash/internal/widgets/text"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/widgets/bar"
+	"github.com/neilpeterson/termetry/internal/widgets/heatmap"
+	"github.com/neilpeterson/termetry/internal/widgets/line"
+	"github.com/neilpeterson/termetry/internal/widgets/pie"
+	"github.com/neilpeterson/termetry/internal/widgets/stat"
+	"github.com/neilpeterson/termetry/internal/widgets/table"
+	"github.com/neilpeterson/termetry/internal/widgets/text"
 )
 
 // Types are the types of widget, in the order the agent and errors list
@@ -301,13 +301,13 @@ func Schema() []byte {
 	}
 	s := obj{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
-		"$id":                  fmt.Sprintf("https://github.com/neilpeterson/azdash/schema/v%d/dashboard.schema.json", config.Version),
-		"title":                "azdash dashboard",
+		"$id":                  fmt.Sprintf("https://github.com/neilpeterson/termetry/schema/v%d/dashboard.schema.json", config.Version),
+		"title":                "termetry dashboard",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"name", "panes"},
 		"properties": obj{
-			"version": obj{"const": config.Version, "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); azdash always writes it. A file newer than azdash reads is refused."},
+			"version": obj{"const": config.Version, "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."},
 			"name":    obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
 			"range":   obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
 			"theme":   enum(config.Themes),

@@ -1,6 +1,6 @@
 # Governance
 
-azdash is maintainer-led. The maintainer is [@neilpeterson](https://github.com/neilpeterson).
+termetry is maintainer-led. The maintainer is [@neilpeterson](https://github.com/neilpeterson).
 
 ## How decisions are made
 

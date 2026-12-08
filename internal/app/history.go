@@ -6,8 +6,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/internal/history"
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/history"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // histState is the H list: versions newest first, the cursor and the

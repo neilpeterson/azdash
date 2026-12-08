@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // Series is a chart's data: one value slice per key ("total", a status

@@ -244,7 +244,7 @@ type Catalog interface {
 
 var catalog Catalog
 
-// SetCatalog gives validation the widget and connector lists. cmd/azdash
+// SetCatalog gives validation the widget and connector lists. cmd/termetry
 // calls it once at startup; until it's called, types, options and query
 // fields aren't checked.
 func SetCatalog(c Catalog) { catalog = c }
@@ -655,19 +655,25 @@ func Placeholders(d *Dashboard) []string {
 
 // ---------- where files live ----------
 
-// ConfigDir is azdash's folder in the user config directory
-// (~/.config/azdash, or %APPDATA%\azdash on Windows).
-func ConfigDir() string {
+// Name is the product's name: the binary, and the folder name under the
+// user's config, state and cache directories.
+const Name = "termetry"
+
+// ConfigDir is the product's folder in the user config directory
+// (~/.config/<Name>, or %APPDATA%\<Name> on Windows).
+func ConfigDir() string { return configDir(Name) }
+
+func configDir(name string) string {
 	if runtime.GOOS == "windows" {
 		if d, err := os.UserConfigDir(); err == nil {
-			return filepath.Join(d, "azdash")
+			return filepath.Join(d, name)
 		}
 	}
 	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "azdash")
+		return filepath.Join(x, name)
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "azdash")
+	return filepath.Join(home, ".config", name)
 }
 
 // DashboardDir is where personal dashboards live.
@@ -677,7 +683,7 @@ func DashboardDir() string { return filepath.Join(ConfigDir(), "dashboards") }
 // <name>.yaml in the current folder, else in the dashboards folder.
 func Find(name string) (string, error) {
 	if name == "" {
-		return "", errors.New("name a dashboard (azdash list shows what's available)")
+		return "", errors.New("name a dashboard (termetry list shows what's available)")
 	}
 	if fi, err := os.Stat(name); err == nil && !fi.IsDir() {
 		return filepath.Abs(name)
@@ -724,36 +730,41 @@ func List() []Entry {
 	return out
 }
 
-// StateDir holds azdash's own state: dashboard history and the audit log
-// (~/.local/state/azdash, or %LOCALAPPDATA%\azdash\state on Windows).
-func StateDir() string {
+// StateDir holds the product's own state: dashboard history, the audit log
+// and the agent's Copilot home (~/.local/state/<Name>, or
+// %LOCALAPPDATA%\<Name>\state on Windows).
+func StateDir() string { return stateDir(Name) }
+
+func stateDir(name string) string {
 	if runtime.GOOS == "windows" {
 		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			return filepath.Join(d, "azdash", "state")
+			return filepath.Join(d, name, "state")
 		}
 	}
 	if x := os.Getenv("XDG_STATE_HOME"); x != "" {
-		return filepath.Join(x, "azdash")
+		return filepath.Join(x, name)
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state", "azdash")
+	return filepath.Join(home, ".local", "state", name)
 }
 
-// CacheDir holds cached data, never tokens (~/.cache/azdash on Linux,
-// ~/Library/Caches/azdash on macOS, %LOCALAPPDATA%\azdash on Windows).
-func CacheDir() string {
+// CacheDir holds cached data, never tokens (~/.cache/<Name> on Linux,
+// ~/Library/Caches/<Name> on macOS, %LOCALAPPDATA%\<Name>\cache on Windows).
+func CacheDir() string { return cacheDir(Name) }
+
+func cacheDir(name string) string {
 	if runtime.GOOS == "windows" {
 		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			return filepath.Join(d, "azdash", "cache")
+			return filepath.Join(d, name, "cache")
 		}
 	}
 	if x := os.Getenv("XDG_CACHE_HOME"); x != "" {
-		return filepath.Join(x, "azdash")
+		return filepath.Join(x, name)
 	}
 	d, err := os.UserCacheDir()
 	if err != nil {
 		home, _ := os.UserHomeDir()
 		d = filepath.Join(home, ".cache")
 	}
-	return filepath.Join(d, "azdash")
+	return filepath.Join(d, name)
 }

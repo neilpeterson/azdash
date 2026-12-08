@@ -11,19 +11,19 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/agent/fake"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
-	"github.com/neilpeterson/azdash/internal/app/chat"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
-	"github.com/neilpeterson/azdash/internal/history"
-	"github.com/neilpeterson/azdash/internal/render"
-	"github.com/neilpeterson/azdash/internal/widgets"
-	"github.com/neilpeterson/azdash/internal/widgets/line"
-	"github.com/neilpeterson/azdash/internal/widgets/table"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/agent/fake"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/app/chat"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/history"
+	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/widgets"
+	"github.com/neilpeterson/termetry/internal/widgets/line"
+	"github.com/neilpeterson/termetry/internal/widgets/table"
 )
 
 const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/apim"
@@ -174,7 +174,7 @@ func plain(m *Model) string {
 func TestSampleDashboard(t *testing.T) {
 	m := newModel(t, 160, 50, 40)
 	out := plain(m)
-	for _, want := range []string{"azdash  ›  sample", "front door", "apim requests", "RequestCount (sum)", "Requests (sum) by GatewayResponseCodeCategory",
+	for _, want := range []string{"termetry  ›  sample", "front door", "apim requests", "RequestCount (sum)", "Requests (sum) by GatewayResponseCodeCategory",
 		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated", "blocks · front door"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)

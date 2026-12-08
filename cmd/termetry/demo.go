@@ -5,17 +5,17 @@ import (
 	"io"
 	"strings"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/app"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/connect/demo"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/app"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/connect/demo"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
-// demoMode is a dashboard opened on built-in data (`azdash demo`): the
+// demoMode is a dashboard opened on built-in data (`termetry demo`): the
 // demo connection stands in for every connection, and the dashboard and
 // its history live only in memory. Nothing touches Azure or disk: no
 // sign-in, no audit entries, no disk cache, no history files.
@@ -74,7 +74,7 @@ func findSample(name string, stderr io.Writer) (examples.Named, bool) {
 	return s, ok
 }
 
-// openDemo runs `azdash demo [sample]`.
+// openDemo runs `termetry demo [sample]`.
 func openDemo(name string, f flags, stderr io.Writer) int {
 	s, ok := findSample(name, stderr)
 	if !ok {

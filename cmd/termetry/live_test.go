@@ -7,23 +7,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neilpeterson/azdash/examples"
-	"github.com/neilpeterson/azdash/internal/catalog"
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/connect"
-	connazure "github.com/neilpeterson/azdash/internal/connect/azure"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/guard"
+	"github.com/neilpeterson/termetry/examples"
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // TestLiveSample runs examples/sample.yaml against real Azure (read-only,
-// through the guard). It needs AZDASH_LIVE=1, `az login`, and the resource
-// IDs in AZDASH_AFD (a Front Door profile) and AZDASH_APIM (an API
+// through the guard). It needs TERMETRY_LIVE=1, `az login`, and the resource
+// IDs in TERMETRY_AFD (a Front Door profile) and TERMETRY_APIM (an API
 // Management service). Never run in CI.
 func TestLiveSample(t *testing.T) {
-	afd, apim := os.Getenv("AZDASH_AFD"), os.Getenv("AZDASH_APIM")
-	if os.Getenv("AZDASH_LIVE") != "1" || afd == "" || apim == "" {
-		t.Skip("set AZDASH_LIVE=1, AZDASH_AFD and AZDASH_APIM to run")
+	afd, apim := os.Getenv("TERMETRY_AFD"), os.Getenv("TERMETRY_APIM")
+	if os.Getenv("TERMETRY_LIVE") != "1" || afd == "" || apim == "" {
+		t.Skip("set TERMETRY_LIVE=1, TERMETRY_AFD and TERMETRY_APIM to run")
 	}
 	guard.SetAuditPath(t.TempDir() + "/audit.log")
 	d, err := config.Parse(examples.Sample)

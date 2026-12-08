@@ -1,5 +1,5 @@
 name: Bug
-description: azdash does something other than what the spec says
+description: termetry does something other than what the spec says
 labels: [bug]
 body:
   - type: textarea

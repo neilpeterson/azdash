@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/neilpeterson/azdash/schema/v1/dashboard.schema.json",
+  "$id": "https://github.com/neilpeterson/termetry/schema/v1/dashboard.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -758,13 +758,13 @@
     },
     "version": {
       "const": 1,
-      "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); azdash always writes it. A file newer than azdash reads is refused."
+      "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."
     }
   },
   "required": [
     "name",
     "panes"
   ],
-  "title": "azdash dashboard",
+  "title": "termetry dashboard",
   "type": "object"
 }

@@ -69,7 +69,7 @@ func TestVersionRules(t *testing.T) {
 	}{
 		{src: body},                  // no key: the current format, not rewritten
 		{src: "version: 1\n" + body}, // the current version
-		{src: "version: 2\n" + body, err: "this file is version 2; this azdash reads up to version 1: upgrade azdash"},
+		{src: "version: 2\n" + body, err: "this file is version 2; this termetry reads up to version 1: upgrade termetry"},
 		{src: "version: 0\n" + body, err: "0 isn't a version"},
 		{src: "version: two\n" + body, err: "use a whole number"},
 		{src: "version: -1\n" + body, err: "use a whole number"},

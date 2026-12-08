@@ -1,4 +1,4 @@
-// Package mcp serves azdash's tools over MCP on stdio only: it never opens a
+// Package mcp serves termetry's tools over MCP on stdio only: it never opens a
 // network port, so nothing else on the machine can call it (spec component
 // 16, item 7).
 package mcp
@@ -8,12 +8,13 @@ import (
 	"encoding/json"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/neilpeterson/azdash/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/agent/tools"
+	"github.com/neilpeterson/termetry/internal/config"
 )
 
 // Server builds an MCP server with the given tools.
 func Server(version string, ts []tools.Tool) *sdk.Server {
-	s := sdk.NewServer(&sdk.Implementation{Name: "azdash", Version: version}, nil)
+	s := sdk.NewServer(&sdk.Implementation{Name: config.Name, Version: version}, nil)
 	for _, t := range ts {
 		t := t
 		var schema any

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/render"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // Time places a series in time: N points, Grain apart, from Start.

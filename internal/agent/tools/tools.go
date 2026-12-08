@@ -16,8 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/neilpeterson/azdash/internal/config"
-	"github.com/neilpeterson/azdash/internal/history"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/history"
 )
 
 // Tool is one typed tool: a name, a JSON Schema for its input, and Run.

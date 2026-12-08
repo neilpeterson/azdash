@@ -1,6 +1,6 @@
 ---
 name: decide
-description: Record a design decision for a needs-design azdash issue and make the issue agent-ready. Use when the maintainer has settled how a needs-design issue should behave and asks to write it down, hand it off, or decide it.
+description: Record a design decision for a needs-design termetry issue and make the issue agent-ready. Use when the maintainer has settled how a needs-design issue should behave and asks to write it down, hand it off, or decide it.
 ---
 
 # Close out a design decision

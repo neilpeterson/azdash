@@ -1,4 +1,4 @@
-// Package demo is the built-in demo connection: `azdash demo` uses it in
+// Package demo is the built-in demo connection: `termetry demo` uses it in
 // place of every connection, so a dashboard renders without Azure. It is
 // not a connector type in the file format, the schema or the agent's
 // guidance.
@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neilpeterson/azdash/internal/connect"
-	"github.com/neilpeterson/azdash/internal/data"
-	"github.com/neilpeterson/azdash/internal/frame"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // Name is the demo connection's name.

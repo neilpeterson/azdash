@@ -1,5 +1,5 @@
 # Sample dashboard: Azure Functions processing a Service Bus queue.
-# Replace the <placeholders> with your resource IDs, then run: azdash examples/functions-servicebus.yaml
+# Replace the <placeholders> with your resource IDs, then run: termetry examples/functions-servicebus.yaml
 name: functions-servicebus
 range: 4h
 theme: ember
