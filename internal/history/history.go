@@ -399,17 +399,16 @@ func DiffLines(a, b []string) []string {
 // diffMiddle diffs the changed middle by LCS, or, past maxDiffLines,
 // shows it all removed and then all added.
 func diffMiddle(a, b []string) []diffOp {
+	// Each length is checked on its own, so each is bounded before the
+	// n×m allocation below.
+	if len(a) > maxDiffLines {
+		return replaced(a, b)
+	}
+	if len(b) > maxDiffLines {
+		return replaced(a, b)
+	}
 	n, m := len(a), len(b)
 	var ops []diffOp
-	if n > maxDiffLines || m > maxDiffLines {
-		for _, l := range a {
-			ops = append(ops, diffOp{'-', l})
-		}
-		for _, l := range b {
-			ops = append(ops, diffOp{'+', l})
-		}
-		return ops
-	}
 	lcs := make([][]int, n+1)
 	for i := range lcs {
 		lcs[i] = make([]int, m+1)
@@ -437,6 +436,18 @@ func diffMiddle(a, b []string) []diffOp {
 			ops = append(ops, diffOp{'-', a[i]})
 			i++
 		}
+	}
+	return ops
+}
+
+// replaced shows a all removed, then b all added.
+func replaced(a, b []string) []diffOp {
+	var ops []diffOp
+	for _, l := range a {
+		ops = append(ops, diffOp{'-', l})
+	}
+	for _, l := range b {
+		ops = append(ops, diffOp{'+', l})
 	}
 	return ops
 }
