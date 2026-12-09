@@ -116,6 +116,7 @@ func installSkill(dir string) (string, bool, error) {
 		if err != nil {
 			return err
 		}
+		b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) // a Windows checkout embeds CRLF
 		if p == skills.Name+"/SKILL.md" {
 			b = stampVersion(b, buildInfo().Version)
 		}
@@ -127,6 +128,7 @@ func installSkill(dir string) (string, bool, error) {
 // isTermetrySkill reports whether path is a SKILL.md named termetry.
 func isTermetrySkill(path string) bool {
 	b, err := os.ReadFile(path)
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 	return err == nil && bytes.Contains(b, []byte("\nname: "+skills.Name+"\n"))
 }
 
