@@ -21,8 +21,10 @@ import (
 	"github.com/neilpeterson/termetry/internal/guard"
 )
 
-// Timeout bounds each request (spec component 13).
-const Timeout = 45 * time.Second
+// Timeout bounds each request: the longest a background refresh may run
+// (data.BackgroundTimeout, #112). The loader's own deadline is shorter on a
+// first load.
+const Timeout = 3 * time.Minute
 
 // MetricQuery asks for one metric over a window at a fixed grain.
 type MetricQuery struct {

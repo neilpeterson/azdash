@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -24,7 +25,7 @@ panes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := d.Panes[0].Queries[0]
+	q := d.Panes[0].AllQueries()[0]
 	if q.Label() != "<not a placeholder>" {
 		t.Errorf("label %q", q.Label())
 	}
@@ -53,5 +54,26 @@ panes:
 	}
 	if _, err := Parse([]byte(strings.Replace(src, "label: <not a placeholder>", "label: 3", 1))); err == nil || !strings.Contains(err.Error(), "label must be text") {
 		t.Errorf("a non-text label: %v", err)
+	}
+}
+
+// TestQueryIncremental: incremental is termetry's own key: a bool, true by
+// default, left out of the connector's fields.
+func TestQueryIncremental(t *testing.T) {
+	base := "name: x\npanes:\n  - title: a\n    type: line\n    query: {kind: metrics, resource: /subscriptions/<s>/resourceGroups/<g>/providers/Microsoft.Web/sites/<a>, metric: R%s}\n"
+	d, err := Parse([]byte(fmt.Sprintf(base, "")))
+	if err != nil || !d.Panes[0].AllQueries()[0].Incremental() {
+		t.Fatalf("default: %v", err)
+	}
+	d, err = Parse([]byte(fmt.Sprintf(base, ", incremental: false")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := d.Panes[0].AllQueries()[0]
+	if q.Incremental() || strings.Contains(string(q.Fields()), "incremental") {
+		t.Errorf("incremental: false read as %v, fields %s", q.Incremental(), q.Fields())
+	}
+	if _, err := Parse([]byte(fmt.Sprintf(base, ", incremental: nope"))); err == nil || !strings.Contains(err.Error(), "incremental must be true or false") {
+		t.Errorf("bad value: %v", err)
 	}
 }

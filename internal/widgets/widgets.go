@@ -8,6 +8,7 @@ package widgets
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 
@@ -154,6 +155,12 @@ type DrawContext struct {
 	ID             int       // stable pane index, for image ids
 	Now            time.Time // for the draw-in animation
 	Flash          float64   // 0..1 border flash after a change
+	// Loading is how long the pane's fetch has run while it waits for data
+	// (0 = not loading).
+	Loading time.Duration
+	// Slow is the pane's last full fetch duration when it was slow (#112),
+	// shown in the caption; 0 otherwise.
+	Slow time.Duration
 }
 
 // Name is the data's short name for the title (the first query's).
@@ -164,13 +171,17 @@ func (ctx DrawContext) Name() string {
 	return ctx.Desc[0].Name
 }
 
-// Caption joins the queries' captions for the bottom border.
+// Caption joins the queries' captions for the bottom border, then
+// "slow (43s)" when the last full fetch was slow.
 func (ctx DrawContext) Caption() string {
 	var parts []string
 	for _, d := range ctx.Desc {
 		if !slices.Contains(parts, d.Caption) {
 			parts = append(parts, d.Caption)
 		}
+	}
+	if ctx.Slow > 0 {
+		parts = append(parts, fmt.Sprintf("slow (%ds)", int(ctx.Slow.Round(time.Second)/time.Second)))
 	}
 	return Title(parts...)
 }
@@ -210,7 +221,11 @@ func Waiting(c *render.Canvas, in render.Rect, ctx DrawContext, have bool, err e
 	case !have && err != nil:
 		Center(c, in, "error: "+err.Error(), render.Accent)
 	case !have:
-		Center(c, in, "loading "+ctx.Window.Label()+" from "+ctx.From()+"…", render.Dim)
+		s := "loading " + ctx.Window.Label() + " from " + ctx.From() + "…"
+		if n := int(ctx.Loading / time.Second); n > 0 {
+			s += fmt.Sprintf(" %ds", n)
+		}
+		Center(c, in, s, render.Dim)
 	default:
 		return false
 	}

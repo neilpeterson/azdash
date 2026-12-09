@@ -117,6 +117,7 @@ func (m *Model) View() string {
 			ID:       i,
 			Now:      now,
 			Flash:    flash,
+			Loading:  m.loadingFor(p, w0.Key),
 		}))
 		if i == ball {
 			if b := render.DiscoBall(tall, r, now.Sub(m.discoAt).Seconds(), float64(m.discoBeat*67)); !b.Empty() {
@@ -253,8 +254,8 @@ func (m *Model) header(c *render.Canvas, dw int) {
 
 func (m *Model) anyLoading() bool {
 	wk := "\x00" + m.Window().Key
-	for k, l := range m.loading {
-		if l && len(k) >= len(wk) && k[len(k)-len(wk):] == wk {
+	for k, t := range m.loading {
+		if !t.IsZero() && len(k) >= len(wk) && k[len(k)-len(wk):] == wk {
 			return true
 		}
 	}

@@ -509,6 +509,29 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 	return nil, fmt.Errorf("unknown azure query kind %q (metrics or logs)", v.Kind)
 }
 
+// spansBuckets matches KQL whose result for one bucket can depend on
+// other buckets' rows (#112): ranking, row limits, series built in one
+// go, row order and neighbors, running sums, joins and unions. Matched as
+// words, case ignored.
+var spansBuckets = regexp.MustCompile(`(?i)(^|[^\w-])(top-nested|top-hitters|top|take|limit|make-series|serialize|row_cumsum|join|union)([^\w-]|$)|(^|[^\w])(prev|next)\s*\(`)
+
+// Incremental (connect.Incremental): a metrics query always (each bucket
+// is aggregated on its own); a logs query that bins by _grain unless its
+// KQL spans buckets (spansBuckets). Everything else is fetched in full.
+func (c *Connection) Incremental(q connect.Query) bool {
+	v, err := decodeQuery(q)
+	if err != nil {
+		return false
+	}
+	switch v.Kind {
+	case "metrics":
+		return true
+	case "logs":
+		return UsesGrain(v.KQL) && !spansBuckets.MatchString(v.KQL)
+	}
+	return false
+}
+
 // metricsFrame places points into fixed grain buckets from w.Start: a time
 // field, then one number field per series (labeled with its split value),
 // trimmed after the last bucket with data so lines don't dive to 0.

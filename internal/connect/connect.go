@@ -54,11 +54,23 @@ type Connection interface {
 type Query struct {
 	Connection string
 	Fields     json.RawMessage
+	// Full: the query set incremental: false, so it's always fetched in
+	// full (#112). Not part of Fields or the cache key.
+	Full bool
 }
 
 // FromConfig is a dashboard query as its connection reads it.
 func FromConfig(q config.Query) Query {
-	return Query{Connection: q.ConnectionName(), Fields: q.Fields()}
+	return Query{Connection: q.ConnectionName(), Fields: q.Fields(), Full: !q.Incremental()}
+}
+
+// Incremental is a connection that says which of its queries a live
+// refresh may fetch incrementally: only the newest buckets, spliced onto
+// the cached frames (#112). It answers true only when each bucket's value
+// depends on that bucket's data alone. A connection without it is always
+// fetched in full.
+type Incremental interface {
+	Incremental(q Query) bool
 }
 
 // Description is what a connection says about a query for a pane's title
@@ -133,6 +145,17 @@ func (s Source) ID() string {
 		name += "@" + k.Key()
 	}
 	return name + "|" + b.String()
+}
+
+// Incremental reports whether a live refresh may fetch only the newest
+// buckets (data.Incrementaler): the query allows it and its connection
+// says it's safe.
+func (s Source) Incremental() bool {
+	if s.Q.Full {
+		return false
+	}
+	c, ok := s.Conn.(Incremental)
+	return ok && c.Incremental(s.Q)
 }
 
 // Fetch runs the query for w and checks the frames against the frame

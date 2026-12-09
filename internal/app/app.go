@@ -64,10 +64,12 @@ type Model struct {
 
 	rangeIdx int
 	zooms    []data.Window
-	loading  map[string]bool
-	updated  time.Time // last fresh data
-	cachedAt time.Time // when shown cached data was fetched (0 = fresh)
-	fileErr  error     // invalid file on reload: kept on screen in the header
+	loading  map[string]time.Time // source and window key -> when its fetch started
+	// loadTicking: a 1s tick is scheduled to redraw "loading… Ns".
+	loadTicking bool
+	updated     time.Time // last fresh data
+	cachedAt    time.Time // when shown cached data was fetched (0 = fresh)
+	fileErr     error     // invalid file on reload: kept on screen in the header
 
 	scroll, maxScroll int
 	sel               selection
@@ -146,7 +148,10 @@ func New(o Options) *Model {
 	if o.Pixels == nil {
 		o.Pixels = pixels.New(false, 0, 0)
 	}
-	m := &Model{o: o, loading: map[string]bool{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}, conns: map[string]connect.Connection{}}
+	if o.Demo != nil {
+		o.Loader.Every = DemoRefresh // demo data changes every refresh
+	}
+	m := &Model{o: o, loading: map[string]time.Time{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}, conns: map[string]connect.Connection{}}
 	m.dash = o.Dashboard
 	m.pick = map[string]string{}
 	for k, v := range o.Params {
@@ -187,6 +192,7 @@ func (m *Model) Dashboard() *config.Dashboard { return m.dash }
 // ---------- messages ----------
 
 type refreshMsg struct{}
+type loadTickMsg struct{}
 type animMsg struct{}
 type discoMsg struct{ gen int }
 
@@ -203,7 +209,8 @@ type ApplyMsg struct {
 	Note      string
 }
 
-// RefreshEvery is how often live ranges refresh: every 60s, or
+// RefreshEvery is how often the app asks the loader what's due (each
+// range refreshes at its own interval, data.Presets): every 60s, or
 // DemoRefresh in demo mode.
 func (m *Model) RefreshEvery() time.Duration {
 	if m.o.Demo != nil {
@@ -247,37 +254,71 @@ func (m *Model) parent() *data.Window {
 
 func lkey(src data.Source, w data.Window) string { return src.ID() + "\x00" + w.Key }
 
-// load fetches every pane's sources for the window on screen, showing cached
+// load fetches every pane's sources for the window on screen now and in
+// full (first load, range, zoom, r, a changed dashboard), showing cached
 // data at once where the pane has none yet.
-func (m *Model) load() tea.Cmd {
+func (m *Model) load() tea.Cmd { return m.round(true) }
+
+// refresh is a timer round: the loader fetches only what's due, and
+// incrementally where it can (#112).
+func (m *Model) refresh() tea.Cmd { return m.round(false) }
+
+// round hands the loader every source of the window on screen (and the
+// previous window, for panes that compare) in one round.
+func (m *Model) round(force bool) tea.Cmd {
 	w := m.Window()
-	var cmds []tea.Cmd
-	seen := map[string]bool{}
 	prev := data.Previous(w)
+	var reqs []data.Request
+	seen := map[string]bool{}
+	add := func(src data.Source, w data.Window) {
+		k := lkey(src, w)
+		if fs, ok := m.o.Loader.Cached(src, w); ok {
+			m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
+		}
+		if seen[k] || !m.loading[k].IsZero() {
+			return // already asked for in this round, or still running
+		}
+		seen[k] = true
+		reqs = append(reqs, data.Request{Src: src, Window: w, Force: force})
+	}
 	for _, p := range m.ps {
 		for _, src := range p.sources() {
-			cmds = append(cmds, m.fetch(src, w, seen))
+			add(src, w)
 			if p.compare { // only widgets that compare read the previous window
-				cmds = append(cmds, m.fetch(src, prev, seen))
+				add(src, prev)
 			}
 		}
 	}
+	now := m.o.Now()
+	var cmds []tea.Cmd
+	for _, j := range m.o.Loader.Round(reqs) {
+		m.loading[lkey(j.Src, j.Window)] = now
+		cmds = append(cmds, j.Cmd)
+	}
+	cmds = append(cmds, m.ensureLoadTick())
 	return tea.Batch(cmds...)
 }
 
-// fetch shows src's cached frames for w where a pane has none yet, and
-// returns the command that fetches them fresh (nil when that fetch is
-// already running or was asked for in this load).
-func (m *Model) fetch(src data.Source, w data.Window, seen map[string]bool) tea.Cmd {
-	k := lkey(src, w)
-	if fs, ok := m.o.Loader.Cached(src, w); ok {
-		m.deliver(data.Msg{Source: src.ID(), Window: w, Frames: fs, Cached: true}, true)
-	}
-	if seen[k] || m.loading[k] {
+// ensureLoadTick redraws every second while the window on screen is
+// loading, so a waiting pane counts up ("loading… 35s").
+func (m *Model) ensureLoadTick() tea.Cmd {
+	if m.loadTicking || !m.anyLoading() {
 		return nil
 	}
-	seen[k], m.loading[k] = true, true
-	return m.o.Loader.Fetch(src, w)
+	m.loadTicking = true
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return loadTickMsg{} })
+}
+
+// loadingFor is how long p's oldest running fetch for window k has run
+// (0 when none is).
+func (m *Model) loadingFor(p *pane, k string) time.Duration {
+	var d time.Duration
+	for _, src := range p.srcs {
+		if t := m.loading[src.ID()+"\x00"+k]; !t.IsZero() {
+			d = max(d, m.o.Now().Sub(t))
+		}
+	}
+	return d
 }
 
 // deliver hands a result to every pane reading that source. onlyEmpty keeps
@@ -304,7 +345,14 @@ func (m *Model) deliver(msg data.Msg, onlyEmpty bool) {
 }
 
 func (m *Model) onData(msg data.Msg) tea.Cmd {
-	m.loading[msg.Source+"\x00"+msg.Window.Key] = false
+	if !msg.Cached {
+		delete(m.loading, msg.Source+"\x00"+msg.Window.Key)
+	}
+	if msg.Full && msg.Err == nil && !msg.Cached {
+		for _, p := range m.ps {
+			p.took(msg.Window.Key, msg.Source, msg.Took)
+		}
+	}
 	m.deliver(msg, false)
 	if msg.Err == nil && msg.Window.Key == m.Window().Key {
 		m.updated, m.cachedAt = m.o.Now(), time.Time{}

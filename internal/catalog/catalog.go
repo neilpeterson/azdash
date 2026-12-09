@@ -189,6 +189,7 @@ func withConnection(v any) any {
 	if props, ok := m["properties"].(map[string]any); ok {
 		props["connection"] = obj{"type": "string", "description": "the connection it runs on (default " + config.DefaultConnection + ")"}
 		props[config.LabelKey] = obj{"type": "string", "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection"}
+		props[config.IncrementalKey] = obj{"type": "boolean", "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection"}
 	}
 	return m
 }

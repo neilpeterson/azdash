@@ -32,17 +32,20 @@ func (w Window) Label() string {
 
 // Presets are the range labels in order, with their spans and fixed grains
 // (matching the Azure portal, so values don't change with window width).
+// Refresh is how often a live window of that range refreshes (#112): no
+// faster than its data changes.
 var Presets = []struct {
-	Label string
-	Span  time.Duration
-	Grain time.Duration
+	Label   string
+	Span    time.Duration
+	Grain   time.Duration
+	Refresh time.Duration
 }{
-	{"15m", 15 * time.Minute, time.Minute},
-	{"1h", time.Hour, time.Minute},
-	{"4h", 4 * time.Hour, 5 * time.Minute},
-	{"1d", 24 * time.Hour, 15 * time.Minute},
-	{"7d", 7 * 24 * time.Hour, time.Hour},
-	{"30d", 30 * 24 * time.Hour, 6 * time.Hour},
+	{"15m", 15 * time.Minute, time.Minute, time.Minute},
+	{"1h", time.Hour, time.Minute, time.Minute},
+	{"4h", 4 * time.Hour, 5 * time.Minute, time.Minute},
+	{"1d", 24 * time.Hour, 15 * time.Minute, 2 * time.Minute},
+	{"7d", 7 * 24 * time.Hour, time.Hour, 5 * time.Minute},
+	{"30d", 30 * 24 * time.Hour, 6 * time.Hour, 15 * time.Minute},
 }
 
 // PresetIndex returns the index of a range label (4h when unknown).
@@ -58,11 +61,13 @@ func PresetIndex(label string) int {
 // DefaultRange is used when a dashboard sets none (or an unknown one).
 const DefaultRange = "4h"
 
-// PresetWindow ends now, truncated to the minute.
+// PresetWindow ends now, truncated to the minute, and starts on a grain
+// boundary (#112), so its first bucket is whole and a refresh's buckets
+// line up with the cached ones.
 func PresetWindow(label string, now time.Time) Window {
 	p := Presets[PresetIndex(label)]
 	end := now.Truncate(time.Minute)
-	return Window{Start: end.Add(-p.Span), End: end, Grain: p.Grain, Key: p.Label, Live: true}
+	return Window{Start: end.Add(-p.Span).Truncate(p.Grain), End: end, Grain: p.Grain, Key: p.Label, Live: true}
 }
 
 // ZoomGrains are the grains a zoomed window can use, finest first.
@@ -101,7 +106,11 @@ const PrevPrefix = "prev:"
 // any window, under its own key.
 func Previous(w Window) Window {
 	span := w.End.Sub(w.Start)
-	return Window{Start: w.Start.Add(-span), End: w.Start, Grain: w.Grain, Key: PrevPrefix + w.Key, Live: w.Live}
+	start := w.Start.Add(-span)
+	if w.Grain > 0 {
+		start = start.Truncate(w.Grain)
+	}
+	return Window{Start: start, End: w.Start, Grain: w.Grain, Key: PrevPrefix + w.Key, Live: w.Live}
 }
 
 // Compared is the key of the window a previous window is compared with,
@@ -117,6 +126,11 @@ type Source interface {
 	ID() string // stable, for the cache
 	Fetch(ctx context.Context, w Window) ([]frame.Frame, error)
 }
+
+// Incrementaler is a source that says whether a live refresh may fetch
+// only its newest buckets and splice them onto the cached frames (#112).
+// A source without it is always fetched in full.
+type Incrementaler interface{ Incremental() bool }
 
 // Delayer is an error that says how long to wait before asking again (a
 // throttled source); the loader backs off for that long.

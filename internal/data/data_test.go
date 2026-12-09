@@ -18,6 +18,17 @@ func TestPresetWindow(t *testing.T) {
 		if w.Grain != g || !w.Live || w.Key != label || w.End != now.Truncate(time.Minute) {
 			t.Errorf("%s: %+v", label, w)
 		}
+		// the start is the grain boundary at or before end - span (#112)
+		span := Presets[PresetIndex(label)].Span
+		if !w.Start.Equal(w.Start.Truncate(g)) || w.Start.After(w.End.Add(-span)) || w.End.Add(-span).Sub(w.Start) >= g {
+			t.Errorf("%s start %v, end %v", label, w.Start, w.End)
+		}
+		if p := Previous(w); !p.End.Equal(w.Start) || !p.Start.Equal(p.Start.Truncate(g)) {
+			t.Errorf("%s previous %v – %v", label, p.Start, p.End)
+		}
+	}
+	if w := PresetWindow("4h", now); w.Start != time.Date(2026, 12, 5, 6, 15, 0, 0, time.UTC) {
+		t.Errorf("4h start %v, want 06:15 (the 5m boundary before 06:17)", w.Start)
 	}
 }
 

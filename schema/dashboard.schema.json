@@ -462,6 +462,10 @@
                       "description": "the connection it runs on (default azure)",
                       "type": "string"
                     },
+                    "incremental": {
+                      "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                      "type": "boolean"
+                    },
                     "kind": {
                       "const": "metrics"
                     },
@@ -499,6 +503,10 @@
                     "connection": {
                       "description": "the connection it runs on (default azure)",
                       "type": "string"
+                    },
+                    "incremental": {
+                      "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                      "type": "boolean"
                     },
                     "kind": {
                       "const": "logs"
@@ -548,6 +556,10 @@
                     "description": "the connection it runs on (default azure)",
                     "type": "string"
                   },
+                  "incremental": {
+                    "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                    "type": "boolean"
+                  },
                   "kind": {
                     "const": "metrics"
                   },
@@ -585,6 +597,10 @@
                   "connection": {
                     "description": "the connection it runs on (default azure)",
                     "type": "string"
+                  },
+                  "incremental": {
+                    "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                    "type": "boolean"
                   },
                   "kind": {
                     "const": "logs"
