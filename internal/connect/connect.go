@@ -73,6 +73,14 @@ type Incremental interface {
 	Incremental(q Query) bool
 }
 
+// Batcher is a connection that answers several queries in one call (#80):
+// a result per query, in order (frames, or that query's error). The loader
+// groups a round's due queries by connection and window and calls it once
+// per group; a connection without it gets one Query per query.
+type Batcher interface {
+	QueryMany(ctx context.Context, qs []Query, w data.Window) []data.Result
+}
+
 // Description is what a connection says about a query for a pane's title
 // and messages, so widgets never read connector-specific keys.
 type Description struct {
@@ -156,6 +164,39 @@ func (s Source) Incremental() bool {
 	}
 	c, ok := s.Conn.(Incremental)
 	return ok && c.Incremental(s.Q)
+}
+
+// BatchKey (data.Batcher) is the connection's identity when it can batch,
+// so the loader groups queries on the same connection; "" otherwise.
+func (s Source) BatchKey() string {
+	if _, ok := s.Conn.(Batcher); !ok {
+		return ""
+	}
+	name := s.Conn.Name()
+	if k, ok := s.Conn.(Keyer); ok && k.Key() != "" {
+		name += "@" + k.Key()
+	}
+	return name
+}
+
+// FetchMany (data.Batcher) runs srcs, all on this source's connection, in
+// one QueryMany and checks each result's frames like Fetch.
+func (s Source) FetchMany(ctx context.Context, srcs []data.Source, w data.Window) []data.Result {
+	qs := make([]Query, len(srcs))
+	for i, x := range srcs {
+		qs[i] = x.(Source).Q
+	}
+	rs := s.Conn.(Batcher).QueryMany(ctx, qs, w)
+	for i := range rs {
+		if rs[i].Err != nil {
+			rs[i].Frames = nil
+			continue
+		}
+		if err := frame.CheckAll(rs[i].Frames); err != nil {
+			rs[i] = data.Result{Err: fmt.Errorf("the %s connection returned data termetry can't read: %w", s.Conn.Name(), err)}
+		}
+	}
+	return rs
 }
 
 // Fetch runs the query for w and checks the frames against the frame

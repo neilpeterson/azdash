@@ -1,0 +1,171 @@
+{
+  "values": [
+    {
+      "starttime": "2026-12-05T10:00:00Z",
+      "endtime": "2026-12-05T10:20:00Z",
+      "interval": "PT5M",
+      "namespace": "Microsoft.ApiManagement/service",
+      "resourceregion": "westus2",
+      "resourceid": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim>",
+      "value": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim>/providers/Microsoft.Insights/metrics/Requests",
+          "type": "Microsoft.Insights/metrics",
+          "name": {
+            "value": "Requests",
+            "localizedValue": "Requests"
+          },
+          "unit": "Count",
+          "timeseries": [
+            {
+              "metadatavalues": [
+                {
+                  "name": {
+                    "value": "gatewayresponsecodecategory"
+                  },
+                  "value": "2xx"
+                }
+              ],
+              "data": [
+                {
+                  "timeStamp": "2026-12-05T10:00:00Z",
+                  "total": 120
+                },
+                {
+                  "timeStamp": "2026-12-05T10:05:00Z",
+                  "total": 140
+                },
+                {
+                  "timeStamp": "2026-12-05T10:10:00Z",
+                  "total": 133
+                },
+                {
+                  "timeStamp": "2026-12-05T10:15:00Z"
+                }
+              ]
+            },
+            {
+              "metadatavalues": [
+                {
+                  "name": {
+                    "value": "gatewayresponsecodecategory"
+                  },
+                  "value": "5xx"
+                }
+              ],
+              "data": [
+                {
+                  "timeStamp": "2026-12-05T10:00:00Z",
+                  "total": 3
+                },
+                {
+                  "timeStamp": "2026-12-05T10:05:00Z",
+                  "total": 0
+                },
+                {
+                  "timeStamp": "2026-12-05T10:10:00Z",
+                  "total": 7
+                }
+              ]
+            }
+          ],
+          "errorCode": "Success"
+        }
+      ]
+    },
+    {
+      "starttime": "2026-12-05T10:00:00Z",
+      "endtime": "2026-12-05T10:20:00Z",
+      "interval": "PT5M",
+      "namespace": "Microsoft.ApiManagement/service",
+      "resourceregion": "westus2",
+      "resourceid": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-west>",
+      "value": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-west>/providers/Microsoft.Insights/metrics/Requests",
+          "type": "Microsoft.Insights/metrics",
+          "name": {
+            "value": "Requests",
+            "localizedValue": "Requests"
+          },
+          "unit": "Count",
+          "timeseries": [
+            {
+              "metadatavalues": [
+                {
+                  "name": {
+                    "value": "gatewayresponsecodecategory"
+                  },
+                  "value": "2xx"
+                }
+              ],
+              "data": [
+                {
+                  "timeStamp": "2026-12-05T10:00:00Z",
+                  "total": 120
+                },
+                {
+                  "timeStamp": "2026-12-05T10:05:00Z",
+                  "total": 140
+                },
+                {
+                  "timeStamp": "2026-12-05T10:10:00Z",
+                  "total": 133
+                },
+                {
+                  "timeStamp": "2026-12-05T10:15:00Z"
+                }
+              ]
+            },
+            {
+              "metadatavalues": [
+                {
+                  "name": {
+                    "value": "gatewayresponsecodecategory"
+                  },
+                  "value": "5xx"
+                }
+              ],
+              "data": [
+                {
+                  "timeStamp": "2026-12-05T10:00:00Z",
+                  "total": 3
+                },
+                {
+                  "timeStamp": "2026-12-05T10:05:00Z",
+                  "total": 0
+                },
+                {
+                  "timeStamp": "2026-12-05T10:10:00Z",
+                  "total": 7
+                }
+              ]
+            }
+          ],
+          "errorCode": "Success"
+        }
+      ]
+    },
+    {
+      "starttime": "2026-12-05T10:00:00Z",
+      "endtime": "2026-12-05T10:20:00Z",
+      "interval": "PT5M",
+      "namespace": "Microsoft.ApiManagement/service",
+      "resourceregion": "westus2",
+      "resourceid": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-bad>",
+      "value": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-bad>/providers/Microsoft.Insights/metrics/Requests",
+          "name": {
+            "value": "Requests",
+            "localizedValue": "Requests"
+          },
+          "unit": "Count",
+          "timeseries": [],
+          "errorCode": "ResourceNotFound",
+          "errorMessage": "The resource was not found."
+        }
+      ]
+    }
+  ]
+}

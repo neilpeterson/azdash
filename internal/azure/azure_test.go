@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -308,5 +309,56 @@ func TestWorkspaceIDs(t *testing.T) {
 	}
 	if !IsWorkspaceID(wsARM) || IsWorkspaceID(appInsights) || IsWorkspaceID(wsARM+"/tables/x") {
 		t.Error("IsWorkspaceID")
+	}
+}
+
+// TestBatchRecorded: a getBatch call goes to the region's metrics
+// endpoint (through the guard), and each resource's answer is the same as
+// a single read of the same data; a resource's own error stays its own.
+func TestBatchRecorded(t *testing.T) {
+	base := "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/"
+	tr := &replay{file: "metrics_batch.json"}
+	c, err := NewWith(staticCred{}, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	q := MetricQuery{Name: "Requests", Aggregation: "Total", Split: "GatewayResponseCodeCategory", Start: start, End: start.Add(20 * time.Minute), Grain: 5 * time.Minute}
+	got, err := c.Batch.QueryBatch(context.Background(), Batch{
+		Subscription: "00000000-0000-0000-0000-000000000000", Region: "westus2", Namespace: "Microsoft.ApiManagement/service",
+		Resources: []string{base + "<apim>", base + "<apim-west>", base + "<apim-bad>"}, Query: q,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := tr.seen[0]
+	u := req.URL
+	if req.Method != "POST" || u.Host != "westus2.metrics.monitor.azure.com" || u.Path != "/subscriptions/00000000-0000-0000-0000-000000000000/metrics:getBatch" ||
+		!strings.Contains(u.RawQuery, "interval=PT5M") || !strings.Contains(u.RawQuery, "aggregation=total") || !strings.Contains(u.RawQuery, "metricnamespace=Microsoft.ApiManagement") {
+		t.Errorf("request %s %s", req.Method, u)
+	}
+	// the same data read on its own
+	single, err := NewWith(staticCred{}, &replay{file: "metrics_split.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := single.Metrics.List(context.Background(), res, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("%d results", len(got))
+	}
+	for _, name := range []string{"<apim>", "<apim-west>"} {
+		r := got[strings.ToLower(base+name)]
+		if r.Err != nil || !reflect.DeepEqual(r.Resp, want) {
+			t.Errorf("%s: %+v (err %v), want %+v", name, r.Resp, r.Err, want)
+		}
+	}
+	if r := got[strings.ToLower(base+"<apim-bad>")]; r.Err == nil || !strings.Contains(r.Err.Error(), "The resource was not found") {
+		t.Errorf("bad resource: %v", r.Err)
+	}
+	if want.Region != "westus2" {
+		t.Errorf("single read's region %q", want.Region)
 	}
 }

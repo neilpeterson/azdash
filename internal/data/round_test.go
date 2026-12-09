@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -249,5 +250,86 @@ func TestTimeouts(t *testing.T) {
 	l.Fetch(src, w)()
 	if src.left > BackgroundTimeout || src.left < BackgroundTimeout-5*time.Second {
 		t.Errorf("background deadline %v, want %v", src.left, BackgroundTimeout)
+	}
+}
+
+// batchSource is a source that batches under key; every FetchMany call is
+// recorded on the shared log.
+type batchSource struct {
+	id, key string
+	log     *[][]string
+}
+
+func (s batchSource) ID() string       { return s.id }
+func (s batchSource) BatchKey() string { return s.key }
+func (s batchSource) Fetch(ctx context.Context, w Window) ([]frame.Frame, error) {
+	*s.log = append(*s.log, []string{s.id})
+	return []frame.Frame{series(ts(w.Start, w.Grain, 1), num(s.id, "", 1.0))}, nil
+}
+func (s batchSource) FetchMany(ctx context.Context, srcs []Source, w Window) []Result {
+	var ids []string
+	var out []Result
+	for _, x := range srcs {
+		ids = append(ids, x.ID())
+		out = append(out, Result{Frames: []frame.Frame{series(ts(w.Start, w.Grain, 1), num(x.ID(), "", 1.0))}})
+	}
+	*s.log = append(*s.log, ids)
+	return out
+}
+
+// TestRoundBatches: due sources with the same batch key and fetch window
+// share one FetchMany; a lone one, an empty key or another window is
+// fetched alone; each source still gets its own message.
+func TestRoundBatches(t *testing.T) {
+	l, now := newClockLoader()
+	var log [][]string
+	src := func(id, key string) batchSource { return batchSource{id, key, &log} }
+	w := PresetWindow("1h", *now)
+	reqs := []Request{
+		{Src: src("a", "azure"), Window: w, Force: true},
+		{Src: src("b", "azure"), Window: w, Force: true},
+		{Src: src("c", "other"), Window: w, Force: true},
+		{Src: src("d", ""), Window: w, Force: true},
+		{Src: src("e", "azure"), Window: Previous(w), Force: true},
+	}
+	ms := run(l, reqs...)
+	if len(ms) != 5 {
+		t.Fatalf("%d messages", len(ms))
+	}
+	for i, m := range ms {
+		if m.Source != reqs[i].Src.ID() || m.Err != nil || m.Frames[0].Fields[1].Name != m.Source {
+			t.Errorf("message %d: %+v", i, m)
+		}
+	}
+	want := [][]string{{"a", "b"}, {"c"}, {"d"}, {"e"}}
+	got := map[string]bool{}
+	for _, c := range log {
+		got[strings.Join(c, ",")] = true
+	}
+	for _, c := range want {
+		if !got[strings.Join(c, ",")] {
+			t.Errorf("calls %v, want %v", log, want)
+			break
+		}
+	}
+	if len(log) != len(want) {
+		t.Errorf("calls %v, want %v", log, want)
+	}
+}
+
+// shortBatch returns the wrong number of results.
+type shortBatch struct{ batchSource }
+
+func (s shortBatch) FetchMany(context.Context, []Source, Window) []Result { return nil }
+
+func TestRoundBatchMismatch(t *testing.T) {
+	l, now := newClockLoader()
+	var log [][]string
+	w := PresetWindow("1h", *now)
+	ms := run(l, Request{Src: shortBatch{batchSource{"a", "k", &log}}, Window: w, Force: true}, Request{Src: shortBatch{batchSource{"b", "k", &log}}, Window: w, Force: true})
+	for _, m := range ms {
+		if m.Err == nil || !strings.Contains(m.Err.Error(), "returned 0 results for 2 queries") {
+			t.Errorf("%s: %v", m.Source, m.Err)
+		}
 	}
 }

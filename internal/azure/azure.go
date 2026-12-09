@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/monitor/query/azlogs"
+	"github.com/Azure/azure-sdk-for-go/sdk/monitor/query/azmetrics"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
 	"github.com/neilpeterson/termetry/internal/guard"
 )
@@ -51,6 +52,9 @@ type MetricSeries struct {
 type MetricResponse struct {
 	Unit   string // as Azure reports it, e.g. Count, MilliSeconds
 	Series []MetricSeries
+	// Region is the resource's region as Azure reports it ("" when it
+	// doesn't), which metrics batching needs (#80).
+	Region string
 }
 
 // Column is one log query column.
@@ -65,6 +69,32 @@ type LogResponse struct {
 // MetricsAPI reads Azure Monitor platform metrics.
 type MetricsAPI interface {
 	List(ctx context.Context, resource string, q MetricQuery) (MetricResponse, error)
+}
+
+// BatchAPI reads one metric for many resources in one call: Azure
+// Monitor's metrics:getBatch (#80), a read-only POST on the guard's
+// allowlist. The resources share a subscription, a region and a resource
+// type (namespace). The answer has an entry per resource ID it covered
+// (matched case-insensitively); an entry's Err is that resource's own
+// error.
+type BatchAPI interface {
+	QueryBatch(ctx context.Context, b Batch) (map[string]BatchResult, error)
+}
+
+// Batch is one metrics:getBatch call.
+type Batch struct {
+	Subscription, Region, Namespace string
+	Resources                       []string // at most BatchMax
+	Query                           MetricQuery
+}
+
+// BatchMax is the most resources one getBatch call takes.
+const BatchMax = 50
+
+// BatchResult is one resource's part of a batch answer.
+type BatchResult struct {
+	Resp MetricResponse
+	Err  error
 }
 
 // LogsAPI runs Log Analytics queries: resource-centric (a resource's,
@@ -116,6 +146,7 @@ func ClientOptions(transport policy.Transporter) policy.ClientOptions {
 // Clients are the guarded Azure clients.
 type Clients struct {
 	Metrics   MetricsAPI
+	Batch     BatchAPI // nil = no batching (each query is read on its own)
 	Logs      LogsAPI
 	Discovery DiscoveryAPI
 }
@@ -142,6 +173,7 @@ func NewWith(cred azcore.TokenCredential, transport policy.Transporter) (*Client
 	}
 	return &Clients{
 		Metrics:   &metricsClient{cred: cred, transport: transport, bySub: map[string]*armmonitor.MetricsClient{}},
+		Batch:     &batchClient{cred: cred, transport: transport, byRegion: map[string]*azmetrics.Client{}},
 		Logs:      &logsClient{c: logs},
 		Discovery: disc,
 	}, nil
@@ -204,7 +236,114 @@ func (m *metricsClient) List(ctx context.Context, resource string, q MetricQuery
 	if err != nil {
 		return MetricResponse{}, Explain(err, resource)
 	}
-	return convertMetrics(resp.Response, agg, q.Split != ""), nil
+	out := convertMetrics(resp.Response, agg, q.Split != "")
+	if resp.Resourceregion != nil {
+		out.Region = *resp.Resourceregion
+	}
+	return out, nil
+}
+
+// ---------- metrics batch ----------
+
+type batchClient struct {
+	cred      azcore.TokenCredential
+	transport policy.Transporter
+	mu        sync.Mutex
+	byRegion  map[string]*azmetrics.Client
+}
+
+func (b *batchClient) client(region string) (*azmetrics.Client, error) {
+	region = strings.ToLower(region)
+	if !regionRE.MatchString(region) {
+		return nil, fmt.Errorf("not an Azure region: %q", region)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if c := b.byRegion[region]; c != nil {
+		return c, nil
+	}
+	c, err := azmetrics.NewClient("https://"+region+".metrics.monitor.azure.com", b.cred, &azmetrics.ClientOptions{ClientOptions: ClientOptions(b.transport)})
+	if err != nil {
+		return nil, err
+	}
+	b.byRegion[region] = c
+	return c, nil
+}
+
+// regionRE is a region name as Azure reports it, lowercased (eastus,
+// westeurope, global): it becomes part of a host name.
+var regionRE = regexp.MustCompile(`^[a-z0-9]+$`)
+
+func (b *batchClient) QueryBatch(ctx context.Context, q Batch) (map[string]BatchResult, error) {
+	c, err := b.client(q.Region)
+	if err != nil {
+		return nil, err
+	}
+	agg := q.Query.Aggregation
+	if agg == "" {
+		agg = "Total"
+	}
+	opts := &azmetrics.QueryResourcesOptions{
+		Aggregation: ptr(strings.ToLower(agg)),
+		Interval:    ptr(ISOGrain(q.Query.Grain)),
+		StartTime:   ptr(q.Query.Start.UTC().Format(time.RFC3339)),
+		EndTime:     ptr(q.Query.End.UTC().Format(time.RFC3339)),
+	}
+	if q.Query.Split != "" {
+		opts.Filter = ptr(q.Query.Split + " eq '*'")
+	}
+	resp, err := c.QueryResources(ctx, q.Subscription, q.Namespace, []string{q.Query.Name}, azmetrics.ResourceIDList{ResourceIDs: q.Resources}, opts)
+	if err != nil {
+		return nil, Explain(err, "")
+	}
+	return convertBatch(resp.MetricResults, agg, q.Query.Split != ""), nil
+}
+
+// convertBatch turns a getBatch answer into one result per resource ID
+// (lowercased), in the same shape a single read gives.
+func convertBatch(r azmetrics.MetricResults, agg string, split bool) map[string]BatchResult {
+	out := map[string]BatchResult{}
+	for _, d := range r.Values {
+		if d.ResourceID == nil {
+			continue
+		}
+		var res BatchResult
+		var ms []*armmonitor.Metric
+		for _, m := range d.Values {
+			if m.ErrorCode != nil && *m.ErrorCode != "" && *m.ErrorCode != "Success" {
+				msg := *m.ErrorCode
+				if m.ErrorMessage != nil && *m.ErrorMessage != "" {
+					msg = *m.ErrorMessage
+				}
+				res.Err = fmt.Errorf("%s: %s", Name(*d.ResourceID), msg)
+				break
+			}
+			am := &armmonitor.Metric{}
+			if m.Unit != nil {
+				u := armmonitor.MetricUnit(*m.Unit)
+				am.Unit = &u
+			}
+			for _, ts := range m.TimeSeries {
+				ats := &armmonitor.TimeSeriesElement{}
+				for _, md := range ts.MetadataValues {
+					ats.Metadatavalues = append(ats.Metadatavalues, &armmonitor.MetadataValue{Value: md.Value})
+				}
+				for _, v := range ts.Data {
+					ats.Data = append(ats.Data, &armmonitor.MetricValue{TimeStamp: v.TimeStamp, Average: v.Average, Count: v.Count, Maximum: v.Maximum, Minimum: v.Minimum, Total: v.Total})
+				}
+				am.Timeseries = append(am.Timeseries, ats)
+			}
+			ms = append(ms, am)
+		}
+		if res.Err == nil {
+			res.Resp = convertMetrics(armmonitor.Response{Value: ms}, agg, split)
+			if d.ResourceRegion != nil {
+				res.Resp.Region = *d.ResourceRegion
+			}
+		}
+		out[strings.ToLower(*d.ResourceID)] = res
+	}
+	return out
 }
 
 func convertMetrics(r armmonitor.Response, agg string, split bool) MetricResponse {

@@ -70,7 +70,7 @@ type Connection interface {
 }
 ```
 
-Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret) and `Choices` (a parameter's choices).
+Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret), `Choices` (a parameter's choices), `Incremental` (which queries a live refresh may fetch only the newest buckets of, spliced onto the cache: answer true only when each bucket's value depends on that bucket's rows alone) and `Batcher` (`QueryMany`: answer several queries in one call, a result per query in order; the loader calls it once per group of a round's due queries on the connection with the same window).
 
 ## What every connector promises
 

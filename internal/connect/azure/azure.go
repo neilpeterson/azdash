@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/neilpeterson/termetry/internal/config"
 	"math"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -85,8 +87,9 @@ func kqlTime(t time.Time) string {
 type Connector struct {
 	Clients *az.Clients
 
-	once sync.Once
-	err  error // why the clients couldn't be built
+	once    sync.Once
+	err     error    // why the clients couldn't be built
+	regions *regions // resources' regions, for batching (#80)
 }
 
 // New is the azure connector over the guarded clients c (tests pass fakes).
@@ -282,6 +285,7 @@ func checkTarget(resource, workspace string) error {
 // that error, so panes show it and the dashboard stays up.
 func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (connect.Connection, error) {
 	c.once.Do(func() {
+		c.regions = newRegions("") // clients given (tests): regions in memory only
 		if c.Clients != nil {
 			return
 		}
@@ -293,12 +297,13 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 			return
 		}
 		c.Clients = cl
+		c.regions = newRegions(filepath.Join(config.CacheDir(), "regions.json"))
 	})
 	s, err := readSettings(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s)}, nil
+	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions}, nil
 }
 
 // settingsKey is the connection's type and a hash of its resolved settings.
@@ -338,6 +343,7 @@ type Connection struct {
 	c         az.Clients
 	workspace string // the default workspace of logs queries ("" = none)
 	key       string
+	regions   *regions
 }
 
 func (c *Connection) Name() string { return c.name }
@@ -483,6 +489,7 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 		if err != nil {
 			return nil, az.Explain(err, v.Resource)
 		}
+		c.regions.set(v.Resource, resp.Region)
 		return []frame.Frame{metricsFrame(resp, v, w, time.Now())}, nil
 	case "logs":
 		if c.c.Logs == nil {

@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -85,3 +86,29 @@ func (f *FakeDiscovery) ResourceGroups(_ context.Context, sub string) ([]Named, 
 	}
 	return append([]Named(nil), f.Groups[sub]...), nil
 }
+
+// FakeBatch is a BatchAPI for tests. Fn answers each call (nil = every
+// resource gets an empty response); Calls records them.
+type FakeBatch struct {
+	mu    sync.Mutex
+	Fn    func(b Batch) (map[string]BatchResult, error)
+	Calls []Batch
+}
+
+func (f *FakeBatch) QueryBatch(_ context.Context, b Batch) (map[string]BatchResult, error) {
+	f.mu.Lock()
+	f.Calls = append(f.Calls, b)
+	fn := f.Fn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(b)
+	}
+	out := map[string]BatchResult{}
+	for _, r := range b.Resources {
+		out[strings.ToLower(r)] = BatchResult{}
+	}
+	return out, nil
+}
+
+// Count returns how many calls were made.
+func (f *FakeBatch) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.Calls) }
