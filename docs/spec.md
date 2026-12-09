@@ -165,7 +165,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
      | `?` | Command fly-out | Always |
      | `q`, `ctrl+c` | Quit | Always |
    - Decided (#54): the `?` fly-out lists one key per line in six groups, ordered by how often they're used: **time** (`1-6` ranges, `← →` previous / next range, drag zoom in, `esc` zoom out, `r` refresh), **panes** (`[ ]` previous / next pane (#150), `enter` full screen, `esc` back, `↑ ↓ j k` scroll, `pgup pgdn` page, `g G` top / bottom), **table** (`o O` sort / reverse, click sort by column), **line** (click a legend name, show one series; `f` next series), **history** (`u U` undo / redo, `h` versions; #161 replaced the agent group), **view** (`c` theme, `i` inspect on / off, `d` disco, `.` key hints) and **app** (`p` parameters, `?` this panel, `q` quit). One blank row sits between each group title and its keys, and one separates groups (#146 restored #16's blank row under each title, which #54 had dropped). The header hints use the same keys (`] next pane`, `c theme: ember 1/9`). `b` stays hidden.
-   - Open: switching dashboards, a command palette with search, pane-number shortcuts.
+   - Open: switching dashboards, pane-number shortcuts. (A command palette was considered and dropped, #147.)
 
 2. **Time & zoom**
    - Explored: a global time range shared by all panes; drag to select a window, which zooms every pane together; a zoom stack where `esc` steps back one level; an instant preview, then a refetch at a finer grain.
@@ -571,7 +571,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
       5. Config writes are confined to the dashboard file being edited, schema-validated, diffed, shown to the user and versioned, so any change can be undone.
       6. A local audit log of every outbound request (method and URL).
       Decided (#34, #39): workspace and Application Insights queries and the parameter lists use endpoints already on the list (the resource-centric and `/v1/workspaces/{id}/query` POSTs, ARM GETs), so the list doesn't change; tests prove those paths pass and that `api.applicationinsights.io`, other verbs on the query paths, and PUT or DELETE on subscription and resource-group paths are blocked.
-      8. Least privilege as the backstop: recommend a Reader-only identity, and warn at startup when the identity has write roles.
+      8. Least privilege as the backstop: recommend a Reader-only identity. (A startup warning about write roles was considered and dropped, #3: the guard is the guarantee.)
 
 ## Build order
 
