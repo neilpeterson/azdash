@@ -147,9 +147,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.noHints = !m.noHints
 	case "s":
 		m.cycleStyle()
-	case "shift+tab":
+	case "[":
 		m.moveSel(-1)
-	case "tab":
+	case "]":
 		m.moveSel(1)
 	case "enter":
 		m.toggleFull()

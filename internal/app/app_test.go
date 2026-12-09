@@ -253,17 +253,17 @@ func TestTooSmall(t *testing.T) {
 func TestSelectionAndFullScreen(t *testing.T) {
 	m := newModel(t, 160, 50, 120)
 	plain(m)
-	key(m, "tab")
+	key(m, "]")
 	if !m.sel.on || m.sel.pos != 0 {
-		t.Fatal("first tab selects pane 1")
+		t.Fatal("first ] selects pane 1")
 	}
-	key(m, "shift+tab")
+	key(m, "[")
 	if m.sel.pos != len(m.ps)-1 {
-		t.Fatalf("shift+tab wraps to the last pane, pos %d", m.sel.pos)
+		t.Fatalf("[ wraps to the last pane, pos %d", m.sel.pos)
 	}
-	key(m, "tab")
-	key(m, "tab")
-	key(m, "tab")
+	key(m, "]")
+	key(m, "]")
+	key(m, "]")
 	if m.sel.pos != 2 {
 		t.Fatalf("table should be third, pos %d", m.sel.pos)
 	}
@@ -282,9 +282,9 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	if !m.sel.full || !strings.Contains(out, "›  apim requests · apim") || strings.Contains(out, "RequestCount (sum)") {
 		t.Errorf("full screen should show only the table with a breadcrumb\n%s", out)
 	}
-	key(m, "tab") // flips panes while full screen
+	key(m, "]") // flips panes while full screen
 	if out = plain(m); !strings.Contains(out, "RequestCount (sum)") {
-		t.Error("tab in full screen should wrap to the first chart")
+		t.Error("] in full screen should wrap to the first chart")
 	}
 	key(m, "esc")
 	if m.sel.full || !m.sel.on {
@@ -661,8 +661,8 @@ func TestDiscoBallPinned(t *testing.T) {
 	if first < 0 || m.ps[first].spec.Type != "line" {
 		t.Fatalf("ball pane %d", first)
 	}
-	key(m, "tab")
-	key(m, "tab")
+	key(m, "]")
+	key(m, "]")
 	key(m, "enter")
 	if m.ballPane() != first {
 		t.Errorf("ball moved to %d with the selection", m.ballPane())
