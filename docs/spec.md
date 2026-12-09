@@ -163,9 +163,15 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
      | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
      | `.` | Key hints in the header on / off (off at start, #151) | Dashboard |
      | `p` | Dashboard parameters: pick a value (#39) | Dashboard, when it has parameters |
+     | `l`, click the dashboard name in the header | Dashboard picker: switch to another dashboard (#141) | Dashboard |
      | `?` | Command fly-out | Always |
      | `q`, `ctrl+c` | Quit | Always |
-   - Decided (#54): the `?` fly-out lists one key per line in six groups, ordered by how often they're used: **time** (`1-6` ranges, `← →` previous / next range, drag zoom in, `esc` zoom out, `r` refresh), **panes** (`[ ]` previous / next pane (#150), `enter` full screen, `esc` back, `↑ ↓ j k` scroll, `pgup pgdn` page, `g G` top / bottom), **table** (`o O` sort / reverse, click sort by column), **line** (click a legend name, show one series; `f` next series), **history** (`u U` undo / redo, `h` versions; #161 replaced the agent group), **view** (`c` theme, `i` inspect on / off, `d` disco, `.` key hints) and **app** (`p` parameters, `?` this panel, `q` quit). One blank row sits between each group title and its keys, and one separates groups (#146 restored #16's blank row under each title, which #54 had dropped). The header hints use the same keys (`] next pane`, `c theme: ember 1/9`). `b` stays hidden.
+   - Decided (#54): the `?` fly-out lists one key per line in six groups, ordered by how often they're used: **time** (`1-6` ranges, `← →` previous / next range, drag zoom in, `esc` zoom out, `r` refresh), **panes** (`[ ]` previous / next pane (#150), `enter` full screen, `esc` back, `↑ ↓ j k` scroll, `pgup pgdn` page, `g G` top / bottom), **table** (`o O` sort / reverse, click sort by column), **line** (click a legend name, show one series; `f` next series), **history** (`u U` undo / redo, `h` versions; #161 replaced the agent group), **view** (`c` theme, `i` inspect on / off, `d` disco, `.` key hints) and **app** (`l` dashboards, `p` parameters, `?` this panel, `q` quit). One blank row sits between each group title and its keys, and one separates groups (#146 restored #16's blank row under each title, which #54 had dropped). The header hints use the same keys (`] next pane`, `c theme: ember 1/9`). `b` stays hidden.
+   - Decided (#141): the dashboard picker switches dashboards without leaving termetry. `l` opens it, and so does a click on the dashboard's name in the header.
+     - It lists what `termetry list` finds (this folder first, then the dashboards folder, alphabetical); in demo mode, the samples. The open dashboard is marked `open`. A file that fails to load is listed dim with `can't open`, and choosing it shows its error in the panel instead of switching.
+     - Typing filters (every word must be in the name, case ignored); `↑↓` (also `tab`, `ctrl+n`/`ctrl+p`), `pgup`/`pgdn`, `home`/`end` and the wheel move the cursor; `backspace` edits the filter; `enter` opens; `esc` closes. Letters go to the filter, so `j`/`k` and `q` don't act while it's open. It's modal: clicks outside it do nothing. A long list scrolls and shows `n/total`.
+     - On a switch: the range is kept; zoom, selection, isolated series, scroll and the `c` theme reset; the theme is the new file's; a parameter with the same name keeps its value when the new dashboard accepts it. Undo history, the file watch and the dashboard's own `connections:` follow the new file. Only the dashboard on screen refreshes; going back paints from the cache at once, then refreshes.
+     - Later, its own issue: a playlist or kiosk mode that cycles dashboards on a timer.
    - Open: switching dashboards, pane-number shortcuts. (A command palette was considered and dropped, #147.)
 
 2. **Time & zoom**
@@ -495,6 +501,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
 10. **Command line**
     - Decided commands:
       - `termetry <name or path>`: open a dashboard.
+      - Decided (#141): `termetry` with no name, in a terminal, opens the dashboard picker over an empty screen (`esc` clears its filter and never quits; `ctrl+c` quits). Not in a terminal, it prints usage and exits 2. `termetry help` prints usage and exits 0. `-param` needs a dashboard name.
       - `termetry list`: show the dashboards it can find (current folder and config folder), with where each lives.
       - `termetry validate <name or path>`: check a file against the schema and exit non-zero on errors, without opening the dashboard (for CI).
       - `termetry new <name>`: write a starter dashboard file in the current folder (with placeholder resource IDs).

@@ -77,5 +77,6 @@ Hidden series stay in the legend, dimmed. It's only for this session: the file d
 | Key | What it does |
 |---|---|
 | `p` | Dashboard parameters (when the file has them): pick a parameter, `enter` opens its choices, type to filter, `enter` applies, `esc` backs out. Choices last for this session; the file keeps its defaults |
+| `l` | Switch dashboards: the ones `termetry list` finds (the samples, in demo mode). Type to filter, `↑` `↓` pick, `enter` opens, `esc` closes. Clicking the dashboard's name in the header opens it too, and `termetry` with no name starts with it open. The range carries over; zoom, selection and the `c` theme reset; a parameter with the same name keeps its value when the new dashboard accepts it. A file that can't load is listed, and choosing it shows why |
 | `?` | The key list (scrolls with `↑` `↓` when it doesn't fit) |
 | `q`, `ctrl+c` | Quit |

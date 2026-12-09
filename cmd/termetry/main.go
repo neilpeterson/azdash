@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mattn/go-isatty"
 	"github.com/neilpeterson/termetry/examples"
 	"github.com/neilpeterson/termetry/internal/app"
 	"github.com/neilpeterson/termetry/internal/catalog"
@@ -53,6 +54,7 @@ func moveOldFolders(stderr io.Writer) {
 }
 
 const usage = `usage:
+  termetry                          pick a dashboard to open
   termetry [flags] <name or path>   open a dashboard
   termetry list                     show the dashboards termetry can find
   termetry validate <name or path>  check a dashboard file (non-zero exit on errors)
@@ -61,6 +63,7 @@ const usage = `usage:
   termetry audit                    print the path of the request audit log
   termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
   termetry version                  print the version, commit and build date (also -version)
+  termetry help                     print this help
 
 flags (when opening):
 `
@@ -136,8 +139,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if len(rest) == 0 {
-		fs.Usage()
-		return 2
+		if !isatty.IsTerminal(os.Stdout.Fd()) {
+			fs.Usage()
+			return 2
+		}
+		if code := checkFlags(f, stderr); code != 0 {
+			return code
+		}
+		return open("", f, stderr) // the dashboard picker (#141)
+	}
+	if rest[0] == "help" {
+		fmt.Fprint(stdout, usage)
+		fs.SetOutput(stdout)
+		fs.PrintDefaults()
+		return 0
 	}
 	switch rest[0] {
 	case "list":
@@ -322,20 +337,20 @@ func edit(name string, stderr io.Writer) int {
 }
 
 func open(name string, f flags, stderr io.Writer) int {
-	path, err := config.Find(name)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	d, err := config.Parse(raw)
-	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", filepath.Base(path), err)
-		return 1
+	var (
+		path string
+		raw  []byte
+		d    = &config.Dashboard{} // bare termetry: nothing open until picked
+		err  error
+	)
+	if name != "" {
+		if path, raw, d, err = load(name); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	} else if len(f.params) > 0 {
+		fmt.Fprintln(stderr, "-param needs a dashboard name")
+		return 2
 	}
 	params, err := startParams(d, f.params)
 	if err != nil {
@@ -353,8 +368,8 @@ func open(name string, f flags, stderr io.Writer) int {
 
 	cs := catalog.Connectors()
 	conns := openDefault(cs) // on failure panes show the error; the dashboard still opens
-	hist := history.Default()
-	hist.SaveBytes(path, raw, history.ByStart, "opened")
+	s := &session{hist: history.Default()}
+	defer s.stopWatch()
 
 	comp := compositor(f)
 	m := app.New(app.Options{
@@ -365,25 +380,93 @@ func open(name string, f flags, stderr io.Writer) int {
 		Loader:      data.NewLoader(filepath.Join(config.CacheDir(), "data")),
 		Range:       f.rng,
 		Pixels:      comp,
-		History:     hist,
+		History:     s.hist,
 		Params:      params,
+		Dashboards:  choices,
+		Open:        s.open,
+		Pick:        name == "",
 	})
-	prog := program(m, comp)
+	s.prog = program(m, comp)
+	if path != "" {
+		s.watch(path, raw, d)
+	}
+	return runProgram(s.prog, comp, stderr)
+}
 
+// load finds, reads and parses the dashboard called name (or at a path).
+func load(name string) (string, []byte, *config.Dashboard, error) {
+	path, err := config.Find(name)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	d, err := config.Parse(raw)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return path, raw, d, nil
+}
+
+// choices are the dashboards the picker offers (#141): the ones `termetry
+// list` finds, each with its load error if it has one.
+func choices() []app.Choice {
+	var out []app.Choice
+	for _, e := range config.List() {
+		c := app.Choice{Name: e.Name, Path: e.Path}
+		if _, _, _, err := load(e.Path); err != nil {
+			c.Err = err
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// session is the open dashboard's file: its history and the watch that
+// reloads it. The picker moves both to the dashboard it opens.
+type session struct {
+	hist *history.Store
+	prog *tea.Program
+	stop func()
+}
+
+// open loads a dashboard the picker chose and watches it instead.
+func (s *session) open(c app.Choice) (string, *config.Dashboard, error) {
+	path, raw, d, err := load(c.Path)
+	if err != nil {
+		return "", nil, err
+	}
+	s.watch(path, raw, d)
+	return path, d, nil
+}
+
+// watch records path's opening in history and reloads it when it changes,
+// ending the watch on the file before it.
+func (s *session) watch(path string, raw []byte, d *config.Dashboard) {
+	s.stopWatch()
+	s.hist.SaveBytes(path, raw, history.ByStart, "opened")
 	prev := d
 	stop, err := config.Watch(path, func(nd *config.Dashboard, raw []byte, err error) {
 		if err != nil {
-			prog.Send(app.ReloadMsg{Err: err})
+			s.prog.Send(app.ReloadMsg{Err: err})
 			return
 		}
-		hist.SaveBytes(path, raw, history.ByFile, history.Summarize(prev, nd))
+		s.hist.SaveBytes(path, raw, history.ByFile, history.Summarize(prev, nd))
 		prev = nd
-		prog.Send(app.ReloadMsg{Dashboard: nd})
+		s.prog.Send(app.ReloadMsg{Dashboard: nd})
 	})
 	if err == nil {
-		defer stop()
+		s.stop = stop
 	}
-	return runProgram(prog, comp, stderr)
+}
+
+func (s *session) stopWatch() {
+	if s.stop != nil {
+		s.stop()
+		s.stop = nil
+	}
 }
 
 // compositor is the pixels compositor the -pixels flag asks for.
