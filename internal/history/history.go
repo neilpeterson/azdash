@@ -496,9 +496,6 @@ func Summarize(a, b *config.Dashboard) string {
 	if a.Theme != b.Theme {
 		parts = append(parts, "theme "+b.Theme)
 	}
-	if a.Style != b.Style {
-		parts = append(parts, "style "+b.Style)
-	}
 	var conns []string
 	for n := range a.Connections {
 		conns = append(conns, n)

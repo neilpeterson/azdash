@@ -77,7 +77,7 @@ func latency(i, b int) any {
 }
 
 func ctxFor(w data.Window) widgets.DrawContext {
-	return widgets.DrawContext{Window: w, Theme: theme.Named[0], Style: "braille", Hover: -1, Hotkey: 1, Now: now}
+	return widgets.DrawContext{Window: w, Theme: theme.Named[0], Hover: -1, Hotkey: 1, Now: now}
 }
 
 func draw(t *testing.T, spec config.Pane, w data.Window, fs []frame.Frame, cw, ch int, ctx widgets.DrawContext) (*Pane, *render.Canvas) {
@@ -459,7 +459,7 @@ func TestRasterize(t *testing.T) {
 	w := data.PresetWindow("4h", now)
 	px := pixels.New(true, 8, 16)
 	ctx := ctxFor(w)
-	ctx.Style, ctx.Pixels, ctx.OnScreen = "pixels", px, true
+	ctx.Pixels, ctx.OnScreen = px, true
 	p, c := draw(t, config.Pane{Type: "heatmap"}, w, []frame.Frame{long(w, []any{0.0, 100.0}, latency)}, 60, 14, ctx)
 	if strings.Contains(c.Plain(), "▀") || p.graph.Empty() {
 		t.Errorf("pixels drew text cells:\n%s", c.Plain())

@@ -58,7 +58,6 @@ func (dm *demoMode) options(f flags) app.Options {
 		Dashboard: dm.dash,
 		Demo:      dm.conn,
 		Loader:    data.NewLoader(""),
-		Style:     f.style,
 		Range:     f.rng,
 		History:   dm.hist,
 	}

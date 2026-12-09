@@ -42,7 +42,7 @@ func newPane(t *testing.T, spec config.Pane) *Pane {
 }
 
 func ctx(th theme.Theme) widgets.DrawContext {
-	return widgets.DrawContext{Window: data.PresetWindow("4h", now), Theme: th, Style: "blocks", Hover: -1, Inspect: true, Hotkey: 1,
+	return widgets.DrawContext{Window: data.PresetWindow("4h", now), Theme: th, Hover: -1, Inspect: true, Hotkey: 1,
 		Now: now, Desc: []connect.Description{{Name: "apim", Caption: "logs · ApiManagementGatewayLogs"}}}
 }
 
@@ -415,7 +415,7 @@ func TestStates(t *testing.T) {
 func TestPixels(t *testing.T) {
 	p := newPane(t, config.Pane{})
 	c := ctx(theme.Default)
-	c.Style, c.OnScreen = "pixels", true
+	c.OnScreen = true
 	c.Pixels = pixels.New(true, 8, 16)
 	cv := draw(p, status, 60, 16, c)
 	if halfBlocks(cv) > 0 || !strings.Contains(cv.Plain(), "9.6k") || !strings.Contains(cv.Plain(), "2xx") {

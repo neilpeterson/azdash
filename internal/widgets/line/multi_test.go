@@ -74,7 +74,7 @@ func TestCombineGrid(t *testing.T) {
 	if s, _, _ := p.series(widgets.DrawContext{Window: w}); s.Unit != "ms" {
 		t.Errorf("first series' unit: %q", s.Unit)
 	}
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1})
 	if !strings.Contains(out, " ms") {
 		t.Errorf("axis labeled in ms:\n%s", out)
 	}
@@ -103,7 +103,7 @@ func TestCollisions(t *testing.T) {
 	// one query with a label
 	p = New(config.Pane{Type: "line", Query: ptr(query("a", "Gateway"))})
 	p.SetData(w, one(), nil)
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1})
 	if !strings.Contains(out, "━━ Gateway") {
 		t.Errorf("a single labeled query:\n%s", out)
 	}
@@ -171,14 +171,14 @@ func thresholdPane(crit float64) (*Pane, data.Window) {
 func TestThresholds(t *testing.T) {
 	plain := func(p *Pane, w data.Window, style string) (*render.Canvas, string) {
 		c := render.NewCanvas(90, 20)
-		p.Draw(c, render.Rect{W: 90, H: 20}, widgets.DrawContext{Window: w, Style: style, Theme: theme.Default, Hover: -1, Now: now.Add(time.Hour),
+		p.Draw(c, render.Rect{W: 90, H: 20}, widgets.DrawContext{Window: w, Theme: theme.Default, Hover: -1, Now: now.Add(time.Hour),
 			Desc: []connect.Description{{Name: "apim", Caption: "Latency (avg)"}}})
 		return c, c.Plain()
 	}
 	p, w := thresholdPane(5000)
 	np := New(config.Pane{Title: "latency", Type: "line"})
 	np.SetData(w, p.results[w.Key].Frames, nil)
-	for _, st := range chart.Names {
+	for _, st := range []string{"blocks"} {
 		c, out := plain(p, w, st)
 		_, base := plain(np, w, st)
 		if axis(out) != axis(base) {

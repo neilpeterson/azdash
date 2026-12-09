@@ -111,7 +111,6 @@ func (m *Model) View() string {
 			Window:   w0,
 			Parent:   m.parent(),
 			Theme:    m.themeFor(i),
-			Style:    m.styleFor(i),
 			Pixels:   m.o.Pixels,
 			OnScreen: sr.H > 0,
 			Occlude: func(o render.Rect) {
@@ -324,7 +323,6 @@ func (m *Model) hints() []widgets.Hint {
 	if len(m.params) > 0 {
 		hs = append(hs, widgets.Hint{Key: "p", Desc: "parameters"})
 	}
-	hs = append(hs, widgets.Hint{Key: "s", Desc: "style: " + m.styleLabel()})
 	if !m.disco {
 		t := m.baseTheme()
 		hs = append(hs, widgets.Hint{Key: "c", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
@@ -348,7 +346,7 @@ var helpSections = []struct {
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"agent", [][2]string{{"/", "chat"}, {"ctrl+f", "chat full screen"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo"}, {"h", "history"}}},
-	{"view", [][2]string{{"s", "chart style"}, {"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
+	{"view", [][2]string{{"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
 	{"app", [][2]string{{"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
 }
 

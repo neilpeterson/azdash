@@ -586,16 +586,6 @@
               }
             ]
           },
-          "style": {
-            "enum": [
-              "pixels",
-              "blocks",
-              "hd",
-              "glow",
-              "braille",
-              "sextant"
-            ]
-          },
           "theme": {
             "enum": [
               "ember",

@@ -1,5 +1,6 @@
 // Package line is the line chart widget: time series, optionally split by
-// a label, from one or more queries, drawn in any chart style.
+// a label, from one or more queries, drawn as pixels where the terminal
+// shows images, else as text.
 package line
 
 import (
@@ -455,13 +456,8 @@ func shorts(ctx widgets.DrawContext) []string {
 
 // Draw renders the legend, chart, tags, axes and hover overlay.
 func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
-	style := ctx.Style
-	pixels := style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled
-	title := style
-	if style == "pixels" && !pixels {
-		title = "pixels (no kitty graphics → blocks)"
-	}
-	in := c.Box(r, ctx.Hotkey, widgets.Title(title, p.spec.Title, ctx.Name()), p.caption(ctx))
+	pixels := ctx.Pixels != nil && ctx.Pixels.Enabled
+	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx))
 	widgets.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 
@@ -572,7 +568,6 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		tops, drawn = ctx.Pixels.Draw(c, ctx.ID, gr, lines, sc, ctx.OnScreen)
 	}
 	if !drawn {
-		st := chart.ByName(style)
 		grown := make([]chart.Line, len(lines))
 		copy(grown, lines)
 		if at, ok := p.arrived[ctx.Window.Key]; ok && !pixels {
@@ -580,7 +575,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 				grown[i].Vals = chart.Grow(grown[i].Vals, sc.Lo, ctx.Now.Sub(at))
 			}
 		}
-		tops = st.Draw(c, gr, grown, sc)
+		tops = chart.Draw(c, gr, grown, sc)
 	}
 	rules := thresholdRules(s, lines, unit, ctx.Theme)
 	chart.Rules(c, gr, sc, rules, tops)

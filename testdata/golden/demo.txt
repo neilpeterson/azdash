@@ -60,7 +60,7 @@
  │                                                                                                                                                                │
  ╰─ logs · AppRequests · demo data ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
- ╭─ ¹⁰blocks · latency · front-door-profile ────────╮  ╭─ ¹¹blocks · cpu · app-service-plan ───────────────╮  ╭─ ¹²blocks · requests by region · cosmos-account ──╮
+ ╭─ ¹⁰latency · front-door-profile ─────────────────╮  ╭─ ¹¹cpu · app-service-plan ────────────────────────╮  ╭─ ¹²requests by region · cosmos-account ───────────╮
  │                                                  │  │                                                   │  │                                                   │
  │                                                  │  │                                                   │  │                                                   │
  │   ━━ standby 200 ms                peak 448 ms   │  │   ━━ CpuPercentage 45.3%             peak 57.8%   │  │   ━━ East US 44.3k                    peak 2.4k   │

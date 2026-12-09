@@ -73,7 +73,6 @@ See [agent.md](agent.md).
 
 | Key | What it does |
 |---|---|
-| `s` | Cycle chart styles: as set, mixed, then each style everywhere |
 | `c` | Next theme, across the whole dashboard (doesn't change the file) |
 | hover over a chart | Crosshair across every chart, markers and a tooltip with exact values |
 | `i` | Inspect on / off |

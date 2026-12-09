@@ -267,7 +267,6 @@ func paneSchema() obj {
 		"type":    enum(types),
 		"width":   obj{"enum": config.Widths, "description": "The pane's share of a row; default 1/2. Panes pack left to right in file order: a row closes when the next pane would overflow it, and a row that isn't full stretches its panes to fill it. full is a row of its own. Three in a row is three consecutive 1/3 panes; narrow screens widen panes that would be too small."},
 		"height":  obj{"type": "integer", "minimum": minH, "description": "Fixed height in rows, at least the widget's minimum (line and table 16); omit to share the screen."},
-		"style":   enum(config.Styles),
 		"theme":   enum(config.Themes),
 		"query":   querySchema(),
 		"queries": obj{"type": "array", "minItems": 1, "items": querySchema()},
@@ -311,7 +310,6 @@ func Schema() []byte {
 			"name":    obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
 			"range":   obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
 			"theme":   enum(config.Themes),
-			"style":   enum(config.Styles),
 			"parameters": obj{"type": "array", "description": "Values chosen at run time with p or -param, used as ${name} in queries, connection settings and pane titles ($${ is a literal ${). A parameter may use only earlier ones.", "items": obj{
 				"type": "object", "additionalProperties": false, "required": []string{"name", "type"},
 				"properties": obj{

@@ -74,7 +74,7 @@ func sampleModel(t *testing.T, name string, raw []byte) (*demoMode, *app.Model) 
 		t.Fatal(err)
 	}
 	dm.conn.Now = func() time.Time { return demoNow }
-	o := dm.options(flags{style: "blocks", rng: "4h"})
+	o := dm.options(flags{rng: "4h"})
 	o.Now = func() time.Time { return demoNow }
 	m := app.New(o)
 	m.Update(tea.WindowSizeMsg{Width: demoW, Height: demoH})

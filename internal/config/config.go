@@ -25,7 +25,6 @@ type Dashboard struct {
 	Name    string `yaml:"name" json:"name"`
 	Range   string `yaml:"range,omitempty" json:"range,omitempty"`
 	Theme   string `yaml:"theme,omitempty" json:"theme,omitempty"`
-	Style   string `yaml:"style,omitempty" json:"style,omitempty"`
 	// Parameters are the dashboard's parameters, in order (#39).
 	Parameters  []Parameter           `yaml:"parameters,omitempty" json:"parameters,omitempty"`
 	Connections map[string]Connection `yaml:"connections,omitempty" json:"connections,omitempty"`
@@ -67,7 +66,6 @@ type Pane struct {
 	Type   string `yaml:"type" json:"type"`
 	Width  string `yaml:"width,omitempty" json:"width,omitempty"`
 	Height int    `yaml:"height,omitempty" json:"height,omitempty"`
-	Style  string `yaml:"style,omitempty" json:"style,omitempty"`
 	Theme  string `yaml:"theme,omitempty" json:"theme,omitempty"`
 	// Query is a pane's one query; Queries is the list form. A pane has
 	// one or the other.
@@ -200,7 +198,6 @@ func (f *Fields) For(name string) FieldConfig {
 var (
 	Ranges = []string{"15m", "1h", "4h", "1d", "7d", "30d"}
 	Units  = []string{"count", "ms", "seconds", "percent", "ratio", "bytes", "bytes/s", "count/s"}
-	Styles = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
 	// Widths are a pane's widths as a fraction of a row; no width is 1/2.
 	Widths = []string{"1/4", "1/3", "1/2", "2/3", "3/4", "full"}
 	// Displays are a field's display settings; auto infers from the data.
@@ -435,9 +432,6 @@ func validate(d *Dashboard) []error {
 	if d.Theme != "" && !oneOf(strings.ToLower(d.Theme), Themes) {
 		add("theme %q: use one of %s", d.Theme, strings.Join(Themes, ", "))
 	}
-	if d.Style != "" && !oneOf(d.Style, Styles) {
-		add("style %q: use one of %s", d.Style, strings.Join(Styles, ", "))
-	}
 	errs = append(errs, checkConnections(d.Connections)...)
 	if len(d.Panes) == 0 {
 		add("panes: add at least one pane")
@@ -449,9 +443,6 @@ func validate(d *Dashboard) []error {
 		}
 		if p.Width != "" && !oneOf(p.Width, Widths) {
 			pe("width %q: use one of %s", p.Width, strings.Join(Widths, ", "))
-		}
-		if p.Style != "" && !oneOf(p.Style, Styles) {
-			pe("style %q: use one of %s", p.Style, strings.Join(Styles, ", "))
 		}
 		if p.Theme != "" && !oneOf(strings.ToLower(p.Theme), Themes) {
 			pe("theme %q: use one of %s", p.Theme, strings.Join(Themes, ", "))

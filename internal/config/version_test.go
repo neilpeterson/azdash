@@ -68,8 +68,10 @@ func TestVersionRules(t *testing.T) {
 		old      bool
 	}{
 		{src: body},                  // no key: the current format, not rewritten
-		{src: "version: 1\n" + body}, // the current version
-		{src: "version: 2\n" + body, err: "this file is version 2; this termetry reads up to version 1: upgrade termetry"},
+		{src: "version: 2\n" + body}, // the current version
+		{src: "version: 1\n" + body, old: true},
+		{src: "style: glow\n" + body, old: true}, // no key, but version 1's style key (#154)
+		{src: "version: 3\n" + body, err: "this file is version 3; this termetry reads up to version 2: upgrade termetry"},
 		{src: "version: 0\n" + body, err: "0 isn't a version"},
 		{src: "version: two\n" + body, err: "use a whole number"},
 		{src: "version: -1\n" + body, err: "use a whole number"},
@@ -84,12 +86,12 @@ func TestVersionRules(t *testing.T) {
 		case c.err == "" && d.Version != Version:
 			t.Errorf("%q: Version %d in memory, want %d", c.src, d.Version, Version)
 		}
-		if IsOld([]byte(c.src)) {
-			t.Errorf("%q: reads as old", c.src)
+		if IsOld([]byte(c.src)) != c.old {
+			t.Errorf("%q: reads as old %v, want %v", c.src, !c.old, c.old)
 		}
 	}
 	out, _ := Marshal(&Dashboard{Name: "x"})
-	if !strings.HasPrefix(string(out), "version: 1\n") {
+	if !strings.HasPrefix(string(out), "version: 2\n") {
 		t.Errorf("Marshal writes the version first:\n%s", out)
 	}
 }

@@ -1,0 +1,22 @@
+version: 1
+name: styled
+theme: tide
+style: glow
+panes:
+  - title: requests
+    type: line
+    style: braille
+    width: full
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: RequestCount
+      aggregation: sum
+  - title: latency
+    type: line
+    style: pixels
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: TotalLatency
+      aggregation: avg

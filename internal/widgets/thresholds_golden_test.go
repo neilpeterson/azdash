@@ -10,7 +10,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
@@ -38,13 +37,13 @@ func TestGoldenThresholds(t *testing.T) {
 	warn, crit := 400.0, 2000.0
 	spec := config.Pane{Title: "latency", Type: "line", Queries: []config.Query{q("<east>", "East"), q("<west>", "West")},
 		Fields: &config.Fields{Defaults: config.FieldConfig{Thresholds: &config.Thresholds{Warn: &warn, Critical: &crit}}}}
-	for _, st := range chart.Names {
+	for _, st := range []string{"pixels", "blocks"} {
 		p, err := line.Type.New(spec)
 		if err != nil {
 			t.Fatal(err)
 		}
 		p.SetData(w, append(lat(250, 60), lat(120, 30)...), nil)
-		ctx := widgets.DrawContext{Window: w, Style: st, Theme: theme.ByName("tide"), Hover: -1, Hotkey: 2, Now: now.Add(time.Hour),
+		ctx := widgets.DrawContext{Window: w, Theme: theme.ByName("tide"), Hover: -1, Hotkey: 2, Now: now.Add(time.Hour),
 			Desc: []connect.Description{{Name: "east", Caption: "Latency (avg)"}, {Name: "west", Caption: "Latency (avg)"}}}
 		if st == "pixels" {
 			ctx.Pixels, ctx.OnScreen = pixels.New(true, 8, 16), true

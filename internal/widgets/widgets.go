@@ -129,10 +129,8 @@ type DrawContext struct {
 	// until the zoom's own fetch lands. Nil when not zoomed.
 	Parent *data.Window
 	Theme  theme.Theme
-	// Style is the chart style name, already resolved (pane, dashboard, flag,
-	// `s` cycling, default).
-	Style string
-	// Pixels draws the pixels style; nil or disabled = fall back to blocks.
+	// Pixels draws charts as images (#154: the one style); nil or disabled
+	// = the terminal can't show them, so widgets draw text (blocks).
 	Pixels *pixels.Compositor
 	// OnScreen false skips image work for panes scrolled out of view.
 	OnScreen bool

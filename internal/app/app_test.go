@@ -175,7 +175,7 @@ func TestSampleDashboard(t *testing.T) {
 	m := newModel(t, 160, 50, 40)
 	out := plain(m)
 	for _, want := range []string{"termetry  ›  sample", "front door", "apim requests", "RequestCount (sum)", "Requests (sum) by GatewayResponseCodeCategory",
-		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated", "blocks · front door"} {
+		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -197,15 +197,15 @@ func TestSampleDashboard(t *testing.T) {
 func TestHintsToggle(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	header := func() string { return strings.SplitN(plain(m), "\n", 2)[0] }
-	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
+	if h := header(); strings.Contains(h, "theme:") || !strings.Contains(h, "? commands") {
 		t.Fatalf("hidden by default: %q", h)
 	}
 	key(m, ".")
-	if !strings.Contains(header(), "style:") {
+	if !strings.Contains(header(), "theme:") {
 		t.Errorf("shown: %q", header())
 	}
 	key(m, ".")
-	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
+	if h := header(); strings.Contains(h, "theme:") || !strings.Contains(h, "? commands") {
 		t.Errorf("hidden again: %q", h)
 	}
 }
@@ -297,7 +297,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	}
 }
 
-func TestRangesStylesThemes(t *testing.T) {
+func TestRangesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	key(m, ".") // show the header hints
 	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
@@ -334,16 +334,9 @@ func TestRangesStylesThemes(t *testing.T) {
 	if m.Window().Key != "30d" {
 		t.Errorf("← wraps: %s", m.Window().Key)
 	}
-	if got := m.styleFor(0); got != "blocks" {
-		t.Errorf("default style without pixels: %s", got)
-	}
-	key(m, "s")
-	if m.styleLabel() != "mixed" || m.styleFor(1) != "blocks" || m.styleFor(0) != "pixels" {
-		t.Errorf("mixed: %s %s", m.styleFor(0), m.styleFor(1))
-	}
-	key(m, "s")
-	if m.styleFor(2) != "pixels" {
-		t.Error("then each style everywhere")
+	key(m, "s") // no longer a key: charts have one style (#154)
+	if out := plain(m); strings.Contains(out, "style:") || strings.Contains(out, "mixed") {
+		t.Error("s shows no style")
 	}
 	key(m, "c")
 	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "c theme: tide 2/9") {
