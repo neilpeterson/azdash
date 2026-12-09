@@ -87,7 +87,7 @@ Unknown keys are errors, here and everywhere in the file.
 
 | Key | Meaning |
 |---|---|
-| `title` | Shown in the pane's top border. Required. Keep titles unique: the agent finds panes by title. |
+| `title` | Shown in the pane's top border. Required. Keep titles unique. |
 | `type` | The widget: `line`, `table`, `stat`, `bar`, `pie`, `heatmap` or `text`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
@@ -224,7 +224,7 @@ panes:
       kql: AppServiceHTTPLogs | project TimeGenerated, CsUriStem, ScStatus, TimeTaken | sort by TimeGenerated desc
 ```
 
-On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
+On a narrow screen, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
 
 Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `heatmap`, `text`) keeps its own height instead of sharing the screen: 9 rows for stat tiles, 12 for bars, pies and heatmaps, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
 ### Line charts from KQL
@@ -705,11 +705,10 @@ panes:
 - **Picking.** The header shows each parameter as a chip (`env prod`), left of the range tabs; when the header is short of room, chips are clipped first. Press `p` to open the parameter panel: `↑` `↓` pick a parameter, `enter` opens its choices, type to filter, `enter` applies, `esc` backs out. The panes that use it reload, keeping the zoom, and show cached data at once when there is some.
 - **Starting values.** `termetry <name> -param env=staging -param rg=rg-web-2` opens with those values. An unknown name, a value outside a `choice`'s list or a value the rule below refuses is an error.
 - **Only for this session.** What you pick is never written to the file, and each value is cached on its own, so switching back is instant.
-- **Values** are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-` (subscription IDs and Azure names), so a value can never become KQL or part of another path, whether it comes from the file, `-param`, the panel or the agent.
+- **Values** are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-` (subscription IDs and Azure names), so a value can never become KQL or part of another path, whether it comes from the file, `-param` or the panel.
 - **Subscriptions and resource groups** are listed through the connection with two Azure reads (the subscriptions you can see, and a subscription's resource groups). When the list can't be read, the parameter shows `!` and keeps its default, and you can still type a value. A default missing from the list is allowed.
 - **Order matters.** A parameter may use earlier ones (`subscription: ${sub}`, `default: rg-web-${env}`), not later ones. An unknown `${x}` is an error when the file loads. Write `$${` for a literal `${`.
 - Placeholders are checked, and titles must be unique, after the values are filled in.
-- The agent can add, change and remove parameters (a parameter still in use can't be removed), and reads the current values, but never changes what you picked.
 
 ## Placeholders
 
@@ -723,7 +722,7 @@ A file's `version:` says which format it's written in. termetry reads every olde
 this file is version 2; this termetry reads up to version 1: upgrade termetry
 ```
 
-The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change termetry saves (an agent edit, undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
+The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change termetry saves (undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
 
 ### Version 0
 

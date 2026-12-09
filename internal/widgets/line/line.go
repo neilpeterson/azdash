@@ -34,7 +34,6 @@ type Options struct{}
 // Type declares the line widget.
 var Type = widgets.Type{
 	Name:      "line",
-	Summary:   "line: time series from metrics queries, or logs queries that bin time by _grain, on one chart; a split draws one line per value (status classes colored 2xx/4xx/5xx); several queries (each with an optional label) share one chart, and fields thresholds draw as warn/critical rules",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	Prepare:   prepare.Series,

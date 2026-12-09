@@ -6,8 +6,6 @@
 //	termetry new [-from <sample>] <name>  write a starter dashboard here
 //	termetry edit <name>         open the file in $EDITOR
 //	termetry audit               print the audit log's path
-//	termetry login               sign the Copilot agent in
-//	termetry mcp <name>          serve the config tools over MCP on stdio
 //	termetry demo [sample]       open the demo dashboard on built-in data
 //	termetry version             print the version (also -version)
 package main
@@ -27,7 +25,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/termetry/examples"
-	"github.com/neilpeterson/termetry/internal/agent/copilot"
 	"github.com/neilpeterson/termetry/internal/app"
 	"github.com/neilpeterson/termetry/internal/catalog"
 	"github.com/neilpeterson/termetry/internal/config"
@@ -62,8 +59,6 @@ const usage = `usage:
   termetry new [-from <sample>] <name>  write a starter dashboard in this folder
   termetry edit <name or path>      open a dashboard file in $EDITOR
   termetry audit                    print the path of the request audit log
-  termetry login                     sign termetry's Copilot agent in (its own Copilot home)
-  termetry mcp <name or path>       serve the dashboard's config tools over MCP on stdio
   termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
   termetry version                  print the version, commit and build date (also -version)
 
@@ -71,9 +66,9 @@ flags (when opening):
 `
 
 type flags struct {
-	pixels, rng, model string
-	params             paramFlag
-	version            bool
+	pixels, rng string
+	params      paramFlag
+	version     bool
 }
 
 // paramFlag is -param name=value, repeatable.
@@ -126,7 +121,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var f flags
 	fs.StringVar(&f.pixels, "pixels", "auto", "Kitty graphics for charts: auto, on or off (off draws text blocks)")
 	fs.StringVar(&f.rng, "range", "", "time range: "+strings.Join(config.Ranges, ", ")+" (default: the file's)")
-	fs.StringVar(&f.model, "model", "", "agent model (default: settings file, else Copilot's default)")
 	fs.Var(&f.params, "param", "a dashboard parameter's starting value, name=value (repeatable)")
 	fs.BoolVar(&f.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
@@ -154,14 +148,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return newCommand(rest[1:], stdout, stderr)
 	case "edit":
 		return need(rest, stderr, func(n string) int { return edit(n, stderr) })
-	case "login":
-		if err := copilot.Login(os.Stdin, stdout, stderr); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-		return 0
-	case "mcp":
-		return need(rest, stderr, func(n string) int { return serveMCP(n, stderr) })
 	case "audit":
 		fmt.Fprintln(stdout, guard.AuditPath())
 		return 0
@@ -361,8 +347,8 @@ func open(name string, f flags, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if f.model != "" {
-		settings.Agent.Model = f.model
+	for _, n := range settings.Notes {
+		fmt.Fprintln(stderr, n)
 	}
 
 	cs := catalog.Connectors()
@@ -371,8 +357,6 @@ func open(name string, f flags, stderr io.Writer) int {
 	hist.SaveBytes(path, raw, history.ByStart, "opened")
 
 	comp := compositor(f)
-	live := &liveParams{vals: params}
-	chatPanel, bindChat := newChat(path, hist, settings, conns, live)
 	m := app.New(app.Options{
 		Path:        path,
 		Dashboard:   d,
@@ -382,11 +366,9 @@ func open(name string, f flags, stderr io.Writer) int {
 		Range:       f.rng,
 		Pixels:      comp,
 		History:     hist,
-		Chat:        chatPanel,
 		Params:      params,
-		OnParams:    live.set,
 	})
-	prog := program(m, comp, bindChat)
+	prog := program(m, comp)
 
 	prev := d
 	stop, err := config.Watch(path, func(nd *config.Dashboard, raw []byte, err error) {
@@ -411,12 +393,10 @@ func compositor(f flags) *pixels.Compositor {
 	return pixels.New(on, cw, ch)
 }
 
-// program is the full-screen program for m, wired to the compositor and
-// the chat.
-func program(m tea.Model, comp *pixels.Compositor, bindChat func(*tea.Program)) *tea.Program {
+// program is the full-screen program for m, wired to the compositor.
+func program(m tea.Model, comp *pixels.Compositor) *tea.Program {
 	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
 	comp.Send = prog.Send
-	bindChat(prog)
 	return prog
 }
 

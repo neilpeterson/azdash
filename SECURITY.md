@@ -18,12 +18,12 @@ Please keep the problem private until the advisory is published.
 
 termetry makes two promises, and anything that breaks either is a security issue:
 
-- **Read-only.** termetry, its agent included, never changes the systems it reads, whatever the signed-in user's role allows. A way to make it write, delete or run an action against Azure (or any other source) is in scope. So is a way to make the agent run a tool other than termetry's own.
+- **Read-only.** termetry never changes the systems it reads, whatever the signed-in user's role allows. A way to make it write, delete or run an action against Azure (or any other source) is in scope.
 - **No credentials.** termetry never asks for, stores, caches or logs a password, key, token or connection string; sign-in belongs to other tools (`az login` and the like). A way to make termetry leak or persist one, in the dashboard file, settings, the cache, the history or the audit log, is in scope.
 
-Also in scope: a dashboard file or query result that makes termetry run code or read files it shouldn't, and the agent's MCP server (`termetry mcp`) being reachable by anything but the process that started it.
+Also in scope: a dashboard file or query result that makes termetry run code or read files it shouldn't.
 
-Out of scope: problems in Azure, the Azure CLI, GitHub Copilot or other tools termetry relies on (report those to their owners), and what a signed-in user can already see with their own access.
+Out of scope: problems in Azure, the Azure CLI or other tools termetry relies on (report those to their owners), and what a signed-in user can already see with their own access.
 
 ## Verifying a release
 

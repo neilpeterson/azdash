@@ -41,8 +41,7 @@ type Widget interface {
 
 // Type declares one type of widget, named by a pane's `type:`.
 type Type struct {
-	Name    string // the pane's `type:`
-	Summary string // one line, for the agent's instructions
+	Name string // the pane's `type:`
 	// Options returns a pointer to the widget's options struct; `options:`
 	// is decoded into it strictly. Schema is its JSON Schema (a test keeps
 	// them in step).

@@ -55,19 +55,12 @@ Hidden series stay in the legend, dimmed. It's only for this session: the file d
 |---|---|
 | cmd-click or ctrl-click a link | Your terminal opens it; termetry never opens URLs. termetry captures the mouse, so some terminals need shift-click too. Only `https:` links are links, and each shows its host. |
 
-## Agent
-
-See [agent.md](agent.md).
+## History
 
 | Key | What it does |
 |---|---|
-| `/` | Open the chat |
-| `ctrl+f` | Chat full screen / side panel |
-| drag | Select and copy chat text |
-| `ctrl+y` | Copy the agent's last reply |
 | `u` `U` | Undo / redo a change (as many steps as you like) |
 | `h` | History: go back to any earlier version |
-| `esc` | Stop the agent, then leave the chat |
 
 ## View
 

@@ -158,7 +158,7 @@ func (c *Compositor) Image(cv *render.Canvas, id int, gr render.Rect, key uint64
 	}
 	cv.Fill(gr, render.Bg)
 	if p.w != W || p.h != H {
-		// The last image is another size (full screen, chat, resize): placing
+		// The last image is another size (full screen, resize): placing
 		// it would stretch it, so the area stays blank until the new one
 		// lands. A same-size image with older data or colors is still shown.
 		return true

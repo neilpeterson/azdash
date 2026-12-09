@@ -36,7 +36,7 @@ type Error struct {
 	Kind Kind
 	Msg  string
 	// Detail is Azure's own explanation of a bad request (for example where
-	// KQL failed to parse); panes show Msg, the agent's tools add Detail.
+	// KQL failed to parse); panes show Msg.
 	Detail     string
 	RetryAfter time.Duration
 	Err        error

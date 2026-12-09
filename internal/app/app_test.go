@@ -11,10 +11,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/neilpeterson/termetry/examples"
-	"github.com/neilpeterson/termetry/internal/agent/fake"
-	"github.com/neilpeterson/termetry/internal/agent/tools"
-	"github.com/neilpeterson/termetry/internal/app/chat"
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
@@ -133,13 +129,6 @@ func run(m *Model, cmd tea.Cmd) {
 	case data.Msg, ReloadMsg, ApplyMsg, choicesMsg:
 		_, next := m.Update(msg)
 		run(m, next)
-	}
-}
-
-// settle runs animation ticks until the slides finish (at most 30).
-func settle(m *Model) {
-	for i := 0; i < 30; i++ {
-		m.Update(animMsg{})
 	}
 }
 
@@ -499,95 +488,6 @@ func TestUndoHistory(t *testing.T) {
 	}
 	if vs, _, _ := st.List(path); len(vs) != 3 {
 		t.Errorf("restore saves a new version: %d", len(vs))
-	}
-}
-
-// runAll feeds every message back in except animation ticks.
-func runAll(t *testing.T, m *Model, cmd tea.Cmd) {
-	for i := 0; cmd != nil && i < 500; i++ {
-		msg := cmd()
-		switch msg := msg.(type) {
-		case tea.BatchMsg:
-			for _, c := range msg {
-				runAll(t, m, c)
-			}
-			return
-		case animMsg, nil:
-			return
-		default:
-			_, cmd = m.Update(msg)
-		}
-	}
-}
-
-func TestChatAppliesAgentChange(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "d.yaml")
-	os.WriteFile(path, examples.Sample, 0o644)
-	var applied []ApplyMsg
-	ed := &tools.Editor{Path: path, History: &history.Store{Dir: filepath.Join(dir, "h")},
-		OnChange: func(d *config.Dashboard, c tools.Change) {
-			applied = append(applied, ApplyMsg{Dashboard: d, Note: c.Summary})
-		}}
-	prov := &fake.Provider{Turns: [][]fake.Step{{
-		{Tool: "set_theme", Args: `{"theme":"lagoon","pane":"apim requests"}`},
-		{Text: "Done."},
-	}}}
-	panel := chat.New(prov, tools.Config(ed))
-	d, _ := config.Load(path)
-	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), Chat: panel})
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
-	run(m, m.load())
-
-	key(m, "/")
-	if !panel.IsOpen() || !panel.Focused() {
-		t.Fatal("/ did not open the chat")
-	}
-	settle(m)
-	out := plain(m)
-	if !strings.Contains(out, "Describe a change") || m.frame.screen[0].X+m.frame.screen[0].W > 120 {
-		t.Fatalf("chat not drawn beside a narrowed dashboard: %+v", m.frame.screen)
-	}
-	for _, r := range "theme the apim pane" {
-		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	runAll(t, m, cmd)
-	if len(applied) != 1 {
-		t.Fatalf("applied %d", len(applied))
-	}
-	_, cmd = m.Update(applied[0])
-	runAll(t, m, cmd)
-	if m.dash.Panes[2].Theme != "lagoon" {
-		t.Fatal("change not on screen")
-	}
-	if _, ok := m.flash[2]; !ok {
-		t.Fatal("changed pane not flashed")
-	}
-	if _, ok := m.flash[0]; ok || len(m.flash) != 1 {
-		t.Fatal("unchanged pane flashed")
-	}
-	if out := plain(m); !strings.Contains(out, "Done.") || !strings.Contains(out, "lagoon") {
-		t.Fatal("reply or diff missing")
-	}
-	// full screen covers the dashboard, which keeps its narrowed layout, and
-	// pixel charts are cut out under it
-	narrowed := m.frame.screen[0]
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
-	settle(m)
-	out = plain(m)
-	if !strings.Contains(out, "full screen · ctrl+f side panel") || m.frame.screen[0] != narrowed {
-		t.Fatalf("full screen: %+v", m.frame.screen[0])
-	}
-	if occ := m.frame.occ; len(occ) == 0 || occ[len(occ)-1] != (render.Rect{X: 0, Y: 2, W: 160, H: 48}) {
-		t.Fatalf("chat not an occluder: %+v", occ)
-	}
-	if !strings.Contains(strings.SplitN(out, "\n", 2)[0], "ctrl+f side panel") {
-		t.Fatal("header hint should offer the side panel")
-	}
-	key(m, "esc")
-	if panel.IsOpen() || panel.Full() {
-		t.Fatal("esc did not close the chat")
 	}
 }
 

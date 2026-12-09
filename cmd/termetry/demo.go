@@ -8,8 +8,6 @@ import (
 	"github.com/neilpeterson/termetry/examples"
 	"github.com/neilpeterson/termetry/internal/app"
 	"github.com/neilpeterson/termetry/internal/config"
-	"github.com/neilpeterson/termetry/internal/connect"
-	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
 	"github.com/neilpeterson/termetry/internal/connect/demo"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/history"
@@ -39,15 +37,8 @@ func newDemo(name string, raw []byte) (*demoMode, error) {
 	if _, _, err := dm.hist.SaveBytes(dm.path, raw, history.ByStart, "opened"); err != nil {
 		return nil, err
 	}
-	// the agent keeps the azure lookups' names and schemas; each answers
-	// "not in demo"
-	dm.conn = demo.New(connazure.Offline().Lookups(connect.LookupOptions{}))
+	dm.conn = demo.New()
 	return dm, nil
-}
-
-// conns are the connections the agent's lookups come from.
-func (dm *demoMode) conns() map[string]connect.Connection {
-	return map[string]connect.Connection{config.DefaultConnection: dm.conn}
 }
 
 // options are the app's options in demo mode: the demo connection, a
@@ -89,18 +80,8 @@ func openDemo(name string, f flags, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	settings, err := config.LoadSettings()
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	if f.model != "" {
-		settings.Agent.Model = f.model
-	}
 	comp := compositor(f)
-	live := &liveParams{vals: params}
-	chatPanel, bindChat := newChat(dm.path, dm.hist, settings, dm.conns(), live)
 	o := dm.options(f)
-	o.Pixels, o.Chat, o.Params, o.OnParams = comp, chatPanel, params, live.set
-	return runProgram(program(app.New(o), comp, bindChat), comp, stderr)
+	o.Pixels, o.Params = comp, params
+	return runProgram(program(app.New(o), comp), comp, stderr)
 }

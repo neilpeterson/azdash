@@ -30,12 +30,12 @@ func writeSettings(t *testing.T, body string) {
 // TestSharedConnections: settings.yaml's connections are known to every
 // dashboard, and the dashboard file wins on a name clash.
 func TestSharedConnections(t *testing.T) {
-	writeSettings(t, "connections:\n  ops-logs: {type: azure, workspace: "+guidA+"}\n  team-logs: {type: azure, workspace: "+guidB+"}\nagent: {model: m}\n")
+	writeSettings(t, "connections:\n  ops-logs: {type: azure, workspace: "+guidA+"}\n  team-logs: {type: azure, workspace: "+guidB+"}\n")
 	s, err := config.LoadSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Connections) != 2 || s.Agent.Model != "m" {
+	if len(s.Connections) != 2 || len(s.Notes) > 0 {
 		t.Fatalf("%+v", s)
 	}
 	const file = "name: x\nconnections:\n  ops-logs: {type: azure, workspace: " + wsARM + "}\npanes:\n" +
@@ -117,12 +117,25 @@ func TestLogsWorkspaceValidation(t *testing.T) {
 // TestSettingsVersion: settings.yaml takes an optional version and
 // refuses a newer one.
 func TestSettingsVersion(t *testing.T) {
-	writeSettings(t, "version: 1\nagent: {model: m}\n")
+	writeSettings(t, "version: 1\n")
 	if _, err := config.LoadSettings(); err != nil {
 		t.Fatal(err)
 	}
 	writeSettings(t, "version: 2\n")
 	if _, err := config.LoadSettings(); err == nil || !strings.Contains(err.Error(), "is version 2; this termetry reads up to version 1: upgrade termetry") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestSettingsAgentRemoved: an old settings file with the removed agent:
+// section still loads, with a note to delete it (#161).
+func TestSettingsAgentRemoved(t *testing.T) {
+	writeSettings(t, "agent: {model: m, sendData: true}\n")
+	s, err := config.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Notes) != 1 || !strings.Contains(s.Notes[0], config.AgentRemoved) {
+		t.Fatalf("notes %q", s.Notes)
 	}
 }

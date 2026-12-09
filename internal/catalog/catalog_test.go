@@ -72,11 +72,6 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	if got, want := props(pane), keys(reflect.TypeOf(config.Pane{})); !reflect.DeepEqual(got, want) {
 		t.Errorf("pane: schema %v, Go %v", got, want)
 	}
-	var p map[string]any
-	json.Unmarshal(catalog.PaneSchema(), &p)
-	if got, want := props(p), keys(reflect.TypeOf(config.Pane{}), "metric"); !reflect.DeepEqual(got, want) {
-		t.Errorf("agent pane: schema %v, Go %v (the old metric key is the file's only)", got, want)
-	}
 	if !reflect.DeepEqual(config.Themes, theme.Names()) {
 		t.Errorf("theme names out of step: config %v, theme %v", config.Themes, theme.Names())
 	}
@@ -103,9 +98,6 @@ func TestTypes(t *testing.T) {
 		sort.Strings(want)
 		if len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
 			t.Errorf("%s options: schema %v, Go %v", k.Name, got, want)
-		}
-		if k.Summary == "" || !strings.Contains(catalog.Guidance(), k.Summary) {
-			t.Errorf("%s: summary missing from the agent's guidance", k.Name)
 		}
 	}
 	two := []frame.Frame{{}, {}}
@@ -147,8 +139,9 @@ func TestTypeSizes(t *testing.T) {
 // TestFieldSchema: the schema's field-setting keys are FieldConfig's, and
 // thresholds' are Thresholds'.
 func TestFieldSchema(t *testing.T) {
-	var s map[string]any
-	json.Unmarshal(catalog.PaneSchema(), &s)
+	var file map[string]any
+	json.Unmarshal(catalog.Schema(), &file)
+	s := file["properties"].(map[string]any)["panes"].(map[string]any)["items"].(map[string]any)
 	props := func(v any) []string {
 		var out []string
 		for k := range v.(map[string]any)["properties"].(map[string]any) {
@@ -197,14 +190,11 @@ func TestTextPaneChecks(t *testing.T) {
 	}
 }
 
-// TestQueryLabelSchema: queries take label in the file's schema and the
-// agent's pane schema.
+// TestQueryLabelSchema: queries take label in the file's schema.
 func TestQueryLabelSchema(t *testing.T) {
-	for name, b := range map[string][]byte{"file": catalog.Schema(), "agent": catalog.PaneSchema()} {
-		var c bytes.Buffer
-		json.Compact(&c, b)
-		if !strings.Contains(c.String(), `"label":{"description":"names this query's series`) {
-			t.Errorf("%s schema has no query label", name)
-		}
+	var c bytes.Buffer
+	json.Compact(&c, catalog.Schema())
+	if !strings.Contains(c.String(), `"label":{"description":"names this query's series`) {
+		t.Error("the schema has no query label")
 	}
 }

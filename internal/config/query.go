@@ -202,7 +202,7 @@ func (q Query) MarshalYAML() (any, error) {
 	return n, nil
 }
 
-// ---------- JSON (the agent's tools) ----------
+// ---------- JSON ----------
 
 func (q Query) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer

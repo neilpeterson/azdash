@@ -9,8 +9,8 @@ Status: **draft**, written before the rebuild. Change it when a boundary turns o
 - **One module** at the repo root: `github.com/neilpeterson/termetry`, Go 1.27.
 - **Dependencies point one way** (see the diagram). Rendering knows nothing about Azure; data knows nothing about drawing; only `app` sees everything.
 - **Every Azure request goes through the read-only guard.** No package builds its own HTTP client or Azure client outside `internal/azure`.
-- **The UI never blocks.** Fetches, rasterizing and agent turns run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
-- **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history, themes and the agent framework never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/termetry` wiring do. A test checks the import graph. This is the path to the long-term product, Grafana in the terminal for any source (spec, Direction); new core code must not add Azure assumptions.
+- **The UI never blocks.** Fetches and rasterizing run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
+- **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history and themes never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/termetry` wiring do. A test checks the import graph. This is the path to the long-term product, Grafana in the terminal for any source (spec, Direction); new core code must not add Azure assumptions.
 - **Each task owns folders.** Two tasks never edit the same file; shared types live in packages owned by the foundation task and change only through a small, reviewed edit.
 
 ## Packages
@@ -24,9 +24,9 @@ internal/history/           saved versions of a dashboard: undo, redo, history l
 internal/guard/             read-only request policy, audit log
 internal/azure/             credential and guarded Azure clients (metrics, logs, Resource Graph, metric definitions)
 internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
-internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, SignIn, a fake for tests
+internal/connect/           Connector, Connection, Query, Source, Describer, SignIn, a fake for tests
 internal/connect/connecttest/ the conformance test every connector runs (docs/connectors.md)
-internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
+internal/connect/azure/     the azure connector: metrics and logs queries, parameter choices
 internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/prepare/           frames prepared for a widget (#109): series-long pivoted for widgets that want a series; later, pane-level transforms
@@ -37,14 +37,8 @@ internal/theme/             named themes, disco generator
 internal/widgets/           Widget, Type, the capability interfaces, DrawContext, shared helpers (states, border, field settings)
 internal/widgets/line/      the line chart widget (reads time-series frames, from one or more queries)
 internal/widgets/table/     the table widget (reads one frame as rows)
-internal/catalog/           the lists of widgets and connectors; validation, the file's JSON Schema, the agent's pane schema and guidance built from them
+internal/catalog/           the lists of widgets and connectors; validation and the file's JSON Schema built from them
 internal/app/               Bubble Tea model: panes (sources, connections, data), layout, header, keys, selection, full screen, scroll, zoom, help, disco, style cycling
-internal/app/chat/          the agent chat panel (UI only)
-internal/agent/             provider interface, events, the agent loop glue
-internal/agent/tools/       the typed tools: config tools, and connections' lookups as tools
-internal/agent/mcp/         the tools served over MCP on stdio
-internal/agent/copilot/     the Copilot provider (Microsoft Copilot SDK v2, github.com/microsoft/copilot-sdk/go/v2)
-internal/agent/fake/        a scripted provider for tests
 schema/dashboard.schema.json
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
 ```
@@ -55,7 +49,6 @@ cmd/termetry ─► app ─► catalog ─► widgets/* ─► render/*, data, f
               │         │           └► theme
               │         └► connect/azure ─► azure ─► guard
               ├► config, history  (config validates through the catalog: cmd/termetry calls config.SetCatalog)
-              ├► app/chat ─► agent ─► agent/tools ─► config, history, (connections' lookups)
               └► data (fetch, cache) ◄─ connect (a source is a connection and a query)
 ```
 
@@ -180,38 +173,6 @@ See Widgets and data connections below for `Widget`, `Type` and the capability i
 
 New pane types (stat, bar, heatmap…) are new packages under `internal/widgets/` that declare a `widgets.Type`, plus one line in `internal/catalog`; nothing else changes.
 
-### Agent (`internal/agent`)
-
-```go
-type Provider interface {
-    Name() string
-    Start(ctx context.Context, tools []tools.Tool) (Session, error)
-}
-
-type Session interface {
-    Send(ctx context.Context, text string) (<-chan Event, error)
-    Stop()                                   // esc while a turn runs
-}
-
-type Event struct {
-    Kind  EventKind // Thinking, ToolStart, ToolDone, Text, Change, Done, Error
-    Text  string
-    Tool  string
-    Diff  []string  // for Change
-    Err   error
-}
-```
-
-```go
-type Tool struct {
-    Name   string
-    Schema json.RawMessage                // input JSON Schema
-    Run    func(ctx context.Context, args json.RawMessage) (any, error)
-}
-```
-
-Config tools validate, write through `history` (which saves a version) and return the diff. `add_pane` and `update_pane` take only the new file form, with the pane schema from `catalog.PaneSchema()`; `update_pane` merges a query key by key in its file order, replaces it whole when the change sets `kind`, and replaces lists whole. The instructions add `catalog.Guidance()`: one line per widget kind and each connector's paragraph. The lookup tools (`find_resources`, `list_metrics`, `list_tables`, `test_query`) are each connection's `Discoverer` lookups, turned into tools by `tools.Lookups`; the azure connector implements them on the guarded clients. The Copilot provider registers these tools with the SDK (v2, locked-down session options, its own Copilot home) and denies every other tool in the pre-tool-use hook. `agent/mcp` serves the same `[]Tool` on stdio for later providers.
-
 ### History (`internal/history`)
 
 ```go
@@ -267,7 +228,6 @@ type Connector interface {
     QuerySchema() json.RawMessage      // one query's fields
     CheckConfig(cfg json.RawMessage) error   // a connection's settings, when a file loads
     CheckQuery(fields json.RawMessage) error // a query's fields, when a file loads
-    Guidance() string                  // a paragraph for the agent: how to write its queries
     Open(name string, cfg json.RawMessage, env Env) (Connection, error) // env: empty today; later guarded HTTP and the audit log for connectors that make their own calls
 }
 type Connection interface {
@@ -281,12 +241,6 @@ type Query struct {
 // Optional, found by type assertion:
 type Describer interface {   // a query's title name, caption, source and empty message (connect.Describe falls back to the kind)
     Describe(q Query) Description
-}
-type Validator interface {   // checks a query before it's saved (the agent's test_query)
-    Validate(ctx context.Context, q Query, w data.Window, o LookupOptions) (map[string]any, error)
-}
-type Discoverer interface {  // lookups the agent can call (find_resources, list_metrics…)
-    Lookups(o LookupOptions) []Lookup // Lookup{Name, Description, Schema, Run}; tools.Lookups adapts them
 }
 type Keyer interface {       // a connection's type and a hash of its resolved settings (SettingsKey); part of Source.ID, the cache key
     Key() string
@@ -311,7 +265,6 @@ type Widget interface {
 }
 type Type struct {                   // "kind" is only a query's kind:, never a widget's
     Name    string                   // the pane's `type:`
-    Summary string                   // one line, for the agent
     Options func() any               // a pointer to the options struct, decoded from `options:`
     Schema  json.RawMessage          // options schema; a test checks it against Options
     Prepare prepare.Want             // raw (unset) or series: series-long frames pivoted before Accepts (#109)
@@ -345,14 +298,14 @@ type Animator interface {    // draws new data in: the app redraws while it anim
 Rules:
 - **Explicit lists, no self-registration.** `catalog.Types()` and `catalog.Connectors()` are plain lists in one file. Adding a connector or widget is a new package plus one line. No `init()` registration and no Go `plugin` package: the binary stays static and the set is visible in one place.
 - **The app runs queries, widgets draw.** The app opens the file's connections through their connectors (reopening one whose settings change), resolves each pane's queries through them (with parameters, #39), fetches through `data` (cache, refresh, backoff), keeps each query's last good frames, and once every query of a pane has answered, prepares the frames for the widget (`prepare.Frames` with `Type.Prepare`: series-long pivoted for a widget that wants a series; the previous window too), checks `Type.Accepts` on the prepared frames in query order and hands them to `Widget.SetData`. The cache keeps frames as the connection returned them. Frames a widget can't take, or that fail to pivot, show `this <type> pane can't show this data: <reason>`. A pane with a `<placeholder>` fetches nothing. A widget never fetches and never reads connector keys such as `resource`.
-- **One schema source.** `schema/dashboard.schema.json` and the agent's pane schema are built by `internal/catalog` from `Type.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Type.Options`). Tests keep the schema file and each options schema in step.
+- **One schema source.** `schema/dashboard.schema.json` is built by `internal/catalog` from `Type.Schema`, `ConfigSchema` and `QuerySchema`; `config.Validate` checks through the same lists (`CheckQuery`, `CheckConfig`, options decoded strictly into `Type.Options`). Tests keep the schema file and each options schema in step.
 - **Field settings are applied by shared code** in `internal/widgets` (`Settings`: a field's overrides over the defaults, the unit falling back to the connection's; the name inference behind `display: auto`; the `http-status` colors; `Format` by unit and decimals, `LevelOf` and `LevelColor` for thresholds in the theme's `Warn`/`Crit`, `Scale` for min and max; `Categorical` and `Other`, the palette for categories), so every widget formats and colors the same way.
 - **The connector contract (#99)** is docs/connectors.md: frames declare their kind (`Meta.Type`), the window reaches query languages as `_start`, `_end` and `_grain`, no data is a typed frame with no rows, a sign-in error implements `connect.SignIn`. `connect.Source.Fetch` runs `frame.CheckAll` on every result, so a bad frame is a pane error, never a wrong drawing. Each connector has a conformance test through `internal/connect/connecttest`.
 - **Read-only per connector.** A connector that makes HTTP calls does so through a policy it declares and the audit log; the Azure connector keeps using `internal/azure` and the guard. When its clients can't be built (no Azure CLI), the azure connection still opens and every query fails with that error, so the dashboard opens and panes show it.
 
 ## Testing
 
-- **Fakes, not Azure.** Widgets, the app and the agent are tested against `connect.Fake`, a connection that returns frames (and can describe its queries). The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
+- **Fakes, not Azure.** Widgets and the app are tested against `connect.Fake`, a connection that returns frames (and can describe its queries). The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
 - **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/termetry` (tests included) imports `internal/azure`.
 - **Schema.** `internal/catalog` generates `schema/dashboard.schema.json`; a test fails when the file is out of date, and `go test ./internal/catalog -update` rewrites it.
 - **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/keys.md (`internal/app`), and every command and flag in the README (`cmd/termetry`).

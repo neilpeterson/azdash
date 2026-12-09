@@ -19,17 +19,16 @@ type Settings struct {
 	// dashboard file's connections:. A dashboard that declares the same
 	// name wins.
 	Connections map[string]Connection `yaml:"connections,omitempty"`
-	Agent       AgentSettings         `yaml:"agent"`
+	// Agent is the removed built-in agent's section (#161): still read, so
+	// an old file loads, and otherwise ignored.
+	Agent yaml.Node `yaml:"agent,omitempty"`
+	// Notes are things the user should fix in the file that don't stop it
+	// loading.
+	Notes []string `yaml:"-"`
 }
 
-// AgentSettings configure the chat agent.
-type AgentSettings struct {
-	// Model picks a Copilot model; empty uses Copilot's default.
-	Model string `yaml:"model,omitempty"`
-	// SendData allows metric values and log rows to be sent to the model.
-	// Off by default: only the dashboard file and tool results are sent.
-	SendData bool `yaml:"sendData,omitempty"`
-}
+// AgentRemoved is the note for a settings file with an agent: section.
+const AgentRemoved = "agent: is no longer used (termetry has no built-in agent since v0.3.0); delete it"
 
 // SettingsPath is the user settings file.
 func SettingsPath() string { return filepath.Join(ConfigDir(), "settings.yaml") }
@@ -59,6 +58,9 @@ func LoadSettings() (Settings, error) {
 	}
 	if errs := checkConnections(s.Connections); len(errs) > 0 {
 		return s, fmt.Errorf("%s: %w", SettingsPath(), errors.Join(errs...))
+	}
+	if !s.Agent.IsZero() {
+		s.Notes = append(s.Notes, SettingsPath()+": "+AgentRemoved)
 	}
 	return s, nil
 }

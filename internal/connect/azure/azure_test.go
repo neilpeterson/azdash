@@ -141,14 +141,11 @@ func TestQueryErrors(t *testing.T) {
 	}
 }
 
-// TestAggregation maps every file aggregation to Azure's name and back.
+// TestAggregation maps every file aggregation to Azure's name.
 func TestAggregation(t *testing.T) {
 	for file, want := range map[string]string{"sum": "Total", "avg": "Average", "min": "Minimum", "max": "Maximum", "count": "Count", "": "Total"} {
 		if got := azureAggregation(file); got != want {
 			t.Errorf("%q: %s, want %s", file, got, want)
-		}
-		if file != "" && aggName(want) != file {
-			t.Errorf("%s back: %s", want, aggName(want))
 		}
 	}
 	bad, _ := json.Marshal(map[string]string{"kind": "metrics", "resource": "r", "metric": "M", "extra": "x"})

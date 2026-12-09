@@ -39,7 +39,6 @@ func (o *Options) Check() error {
 // Type declares the text widget.
 var Type = widgets.Type{
 	Name:    "text",
-	Summary: "text: Markdown notes with no query (options.content): # headings, paragraphs, **bold**, `code`, lists, > quotes, --- rules and [links](https://…); for section headers, runbook and on-call notes",
 	Options: func() any { return &Options{} },
 	Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["content"],"properties":{` +
 		`"content":{"type":"string","minLength":1,"description":"Markdown: #, ##, ### headings; paragraphs; **bold**, *italic*, ` + "`code`" + `; -, * and 1. lists (one level of nesting); > quotes; --- rules; [text](https://…) links. Anything else shows as written."}}}`),
