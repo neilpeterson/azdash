@@ -1,0 +1,24 @@
+# The eval world's API Management service (see world.go): a request chart
+# and a table of recent requests from its diagnostic logs.
+name: apim
+range: 4h
+panes:
+  - title: apim traffic
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-demo/providers/Microsoft.ApiManagement/service/apim-demo
+      metric: Requests
+      aggregation: sum
+      split: GatewayResponseCodeCategory
+
+  - title: apim requests
+    type: table
+    width: full
+    query:
+      kind: logs
+      resource: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-demo/providers/Microsoft.ApiManagement/service/apim-demo
+      kql: |
+        AzureDiagnostics
+        | project TimeGenerated, method_s, url_s, responseCode_d, DurationMs
+        | sort by TimeGenerated desc

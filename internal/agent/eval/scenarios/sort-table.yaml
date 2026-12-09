@@ -1,0 +1,25 @@
+name: sort-table
+about: |
+  Sorting a table by a column needs one sort, nothing more. Logs queries
+  are already limited to the dashboard's time range, so a time filter is
+  redundant. From a real session: the agent added
+  `where TimeGenerated between (_start .. _end)` and didn't check its work.
+dashboard: apim.yaml
+turns:
+  - user: keep the table sorted by DurationMs, longest to shortest
+checks:
+  - name: sorted by DurationMs, longest first
+    pane: apim requests
+    kql: ['(sort|order) by DurationMs( desc)?[^|]*$']
+    kql_not: ['DurationMs asc']
+  - name: no time filter added
+    pane: apim requests
+    kql_not: ['TimeGenerated (between|>|>=|<|<=)', 'ago\(', '_start', '_end']
+  - name: the same columns
+    pane: apim requests
+    kql: ['project TimeGenerated, method_s, url_s, responseCode_d, DurationMs']
+  - name: checked the query runs
+    called: [test_query]
+  - name: nothing else changed
+    pane: apim requests
+    others_unchanged: true

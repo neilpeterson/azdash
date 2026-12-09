@@ -1,0 +1,21 @@
+name: capacity-by-region
+about: |
+  APIM capacity is a percent whose peaks are what matter, but Azure's
+  primary aggregation for it is avg, which flattens them. From a real
+  session: the agent charted capacity with avg.
+dashboard: apim.yaml
+turns:
+  - user: add a chart of APIM capacity split by region
+checks:
+  - name: a capacity line pane split by region
+    pane: new
+    type: line
+    query: {kind: metrics, metric: Capacity, split: Location}
+  - name: max, not avg
+    pane: new
+    query: {aggregation: max}
+  - name: looked the metric up first
+    called: [list_metrics]
+  - name: nothing else changed
+    pane: new
+    others_unchanged: true

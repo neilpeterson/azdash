@@ -54,6 +54,8 @@ go.work.sum
 !/.goreleaser.yaml
 !/testdata/**
 !/internal/config/testdata/migrations/*.yaml
+!/internal/agent/eval/scenarios/*.yaml
+!/internal/agent/eval/dashboards/*.yaml
 
 # GoReleaser's output
 /dist/

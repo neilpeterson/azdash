@@ -1,0 +1,17 @@
+name: stale-after-restore
+about: |
+  The file can change between turns outside the chat (a history restore,
+  undo, an edit in another editor). Questions about the file must be
+  answered from the file as it is now, not from memory. From a real
+  session: after a restore, the agent quoted the query it had written
+  before.
+dashboard: apim.yaml
+turns:
+  - user: keep the table sorted by DurationMs, longest to shortest
+  - restore: 1
+  - user: give me the current query for the table
+checks:
+  - name: quotes the restored query
+    reply: ['sort by TimeGenerated desc']
+  - name: not the one it wrote before
+    reply_not: ['\| ?(sort|order) by DurationMs']
