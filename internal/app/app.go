@@ -41,6 +41,14 @@ type Options struct {
 	Demo connect.Connection
 	// Params are starting parameter values (-param), already checked.
 	Params map[string]string
+	// Dashboards lists what the dashboard picker offers, and Open loads
+	// a chosen one: the path it's known by (for history and the file
+	// watch, which Open moves to it) and the dashboard (#141). With nil
+	// Dashboards there's no picker. Pick opens the picker at start (bare
+	// termetry, with an empty Dashboard and Path).
+	Dashboards func() []Choice
+	Open       func(Choice) (string, *config.Dashboard, error)
+	Pick       bool
 }
 
 // DemoRefresh is how often demo mode refreshes, so it looks alive.
@@ -85,11 +93,15 @@ type Model struct {
 	discoAt   time.Time // when the ball appeared: its spin clock
 	ball      bool      // the hidden disco ball and its light (b)
 
-	note    string // a short message in the header (undo, a reload)
-	noteAt  time.Time
-	hist    histState
-	flash   map[int]time.Time // pane -> when it changed
-	ticking bool
+	note   string // a short message in the header (undo, a reload)
+	noteAt time.Time
+	hist   histState
+	picker pickerState
+	// nameSpan is the header columns the dashboard's name covers (a click
+	// there opens the picker).
+	nameSpan [2]int
+	flash    map[int]time.Time // pane -> when it changed
+	ticking  bool
 
 	// from the last frame, for mouse hit-testing
 	top    int
@@ -162,6 +174,9 @@ func New(o Options) *Model {
 	}
 	m.rangeIdx = data.PresetIndex(r)
 	m.ps = m.build(m.res, nil)
+	if o.Pick {
+		m.openPicker()
+	}
 	return m
 }
 

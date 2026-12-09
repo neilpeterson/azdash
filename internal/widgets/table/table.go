@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -62,11 +63,45 @@ type Pane struct {
 	maxRows  int // max scroll
 	heads    []render.Rect
 	body     render.Rect
+
+	// Column widths for the session (#123), by column name: set by dragging
+	// a header's edge, or one column expanded by a double-click. They're
+	// for the columns in cols, and reset when the columns change.
+	cols     string
+	userW    map[string]int
+	resized  string // the column dragged last: columns right of it give up room
+	expanded string
+	edges    []render.Rect // the gap after each header: drag it to resize
+	hoverE   int           // the edge under the pointer, or -1
+	names    []string      // the shown columns' names, this frame
+	shownW   []int         // their widths, this frame
+	fullW    []int         // their longest values' widths, this frame
+	lastEdge struct {      // the last press on an edge, to tell a double-click
+		at  time.Time
+		col string
+	}
+	drag struct {
+		on    bool
+		col   string
+		x0, w int
+	}
+	lastHead struct { // the last header click, to tell a double-click
+		at       time.Time
+		col      int
+		sortCol  int
+		sortDesc bool
+	}
 }
+
+// minCol is the narrowest a resized or squeezed column gets (#123).
+const minCol = 4
+
+// now is the clock for telling a double-click (tests replace it).
+var now = time.Now
 
 // New builds a table widget.
 func New(spec config.Pane) *Pane {
-	return &Pane{spec: spec, results: widgets.Results{}, conv: map[string]converted{}}
+	return &Pane{spec: spec, results: widgets.Results{}, conv: map[string]converted{}, hoverE: -1}
 }
 
 // Column is a table column: its name, type and resolved field settings.
@@ -177,17 +212,42 @@ func (p *Pane) Key(k string) bool {
 }
 
 // Mouse: wheel scrolls rows (passing to the page at the ends); a header
-// click sorts.
+// click sorts and a double-click expands the column; dragging the gap after
+// a header resizes its column (#123).
 func (p *Pane) Mouse(m tea.MouseMsg) bool {
+	if m.Action == tea.MouseActionMotion && !p.drag.on {
+		p.hoverE = -1
+		for i, e := range p.edges {
+			if e.Contains(m.X, m.Y) {
+				p.hoverE = i
+			}
+		}
+	}
 	switch {
+	case p.drag.on && m.Action == tea.MouseActionMotion:
+		if p.userW == nil {
+			p.userW = map[string]int{}
+		}
+		p.userW[p.drag.col] = max(minCol, p.drag.w+m.X-p.drag.x0)
+		p.resized, p.expanded = p.drag.col, ""
+		return true
+	case p.drag.on && m.Action == tea.MouseActionRelease:
+		p.drag.on = false
+		return true
 	case m.Button == tea.MouseButtonWheelUp && p.body.Contains(m.X, m.Y):
 		return p.scrollBy(-3)
 	case m.Button == tea.MouseButtonWheelDown && p.body.Contains(m.X, m.Y):
 		return p.scrollBy(3)
 	case m.Button == tea.MouseButtonLeft && m.Action == tea.MouseActionPress:
+		for i, e := range p.edges {
+			if e.Contains(m.X, m.Y) {
+				p.edgePress(i, m.X)
+				return true
+			}
+		}
 		for i, h := range p.heads {
 			if h.Contains(m.X, m.Y) {
-				p.sortBy(i)
+				p.headClick(i)
 				return true
 			}
 		}
@@ -195,15 +255,94 @@ func (p *Pane) Mouse(m tea.MouseMsg) bool {
 	return false
 }
 
-// Hit reports whether (x, y) is on a column header (widgets.HitTester: a
-// header click sorts, never a drag or a double-click to full screen).
+// edgePress starts a resize drag on the edge after column i; a second
+// press within 400ms is a double-click instead, fitting the column to its
+// longest value (#123).
+func (p *Pane) edgePress(i, x int) {
+	t, name := now(), p.names[i]
+	if l := &p.lastEdge; l.col == name && !l.at.IsZero() && t.Sub(l.at) < 400*time.Millisecond {
+		l.at = time.Time{}
+		if p.userW == nil {
+			p.userW = map[string]int{}
+		}
+		p.userW[name] = max(minCol, p.fullW[i])
+		p.resized, p.expanded, p.drag.on = name, "", false
+		return
+	}
+	p.lastEdge.at, p.lastEdge.col = t, name
+	p.drag.on, p.drag.col, p.drag.x0, p.drag.w = true, name, x, p.shownW[i]
+}
+
+// headClick sorts by column i; a second click on it within 400ms is a
+// double-click instead: the first click's sort is undone and the column
+// expands to its longest value, or back (#123).
+func (p *Pane) headClick(i int) {
+	t := now()
+	l := &p.lastHead
+	if l.col == i && !l.at.IsZero() && t.Sub(l.at) < 400*time.Millisecond {
+		p.sortCol, p.sortDesc = l.sortCol, l.sortDesc
+		l.at = time.Time{}
+		if name := p.names[i]; p.expanded == name {
+			p.expanded = ""
+		} else {
+			p.expanded = name
+		}
+		return
+	}
+	l.at, l.col, l.sortCol, l.sortDesc = t, i, p.sortCol, p.sortDesc
+	p.sortBy(i)
+}
+
+// Hit reports whether (x, y) is on a column header or the edge after one
+// (widgets.HitTester: these sort, expand and resize, never a pane drag or a
+// double-click to full screen).
 func (p *Pane) Hit(x, y int) bool {
-	for _, h := range p.heads {
+	for _, h := range append(p.heads[:len(p.heads):len(p.heads)], p.edges...) {
 		if h.Contains(x, y) {
 			return true
 		}
 	}
 	return false
+}
+
+// sessionWidths applies the session's column widths to the layout's
+// (#123): the expanded column gets its longest value (full) up to the whole
+// width w, the others squeezed to minCol; otherwise resized columns take
+// their width, and the columns right of the one resized last give up room
+// first, down to minCol. The widths reset when the columns change.
+func (p *Pane) sessionWidths(cols []Column, widths, full []int, w int) {
+	names := make([]string, len(cols))
+	for i, c := range cols {
+		names[i] = c.Name
+	}
+	if key := strings.Join(names, "\x00"); key != p.cols {
+		p.cols, p.userW, p.resized, p.expanded = key, nil, "", ""
+	}
+	if e := slices.Index(names, p.expanded); e >= 0 {
+		others := 0
+		for i := range widths {
+			if i != e {
+				widths[i] = min(widths[i], minCol)
+				others += widths[i] + gap
+			}
+		}
+		widths[e] = max(minCol, min(full[e], w-others))
+		return
+	}
+	for i, n := range names {
+		if v, ok := p.userW[n]; ok {
+			widths[i] = max(minCol, v)
+		}
+	}
+	over := -gap - w
+	for _, v := range widths {
+		over += v + gap
+	}
+	for i := slices.Index(names, p.resized) + 1; over > 0 && i > 0 && i < len(widths); i++ {
+		give := min(over, max(0, widths[i]-minCol))
+		widths[i] -= give
+		over -= give
+	}
 }
 
 func (p *Pane) scrollBy(d int) bool {
@@ -443,6 +582,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		}
 		fixed += widths[i] + gap
 	}
+	full := slices.Clone(widths) // each column's longest value
 	if nText > 0 {
 		each := max(8, (inner.W-fixed)/nText)
 		for i, k := range kinds {
@@ -451,6 +591,8 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			}
 		}
 	}
+
+	p.sessionWidths(t.Cols, widths, full, inner.W)
 
 	// columns that don't fit are left out (a text column is cut to the room
 	// left), so nothing draws past the border
@@ -468,6 +610,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 
 	// header row
 	x := inner.X
+	p.edges, p.names, p.shownW, p.fullW = p.edges[:0], p.names[:0], p.shownW[:0], p.fullW[:0]
 	for i, col := range t.Cols[:shown] {
 		h, hc := Header(col.Name), render.Dim
 		if i == p.sortCol-1 {
@@ -481,13 +624,25 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if kinds[i] == Text || kinds[i] == Time {
 			c.Text(x, inner.Y, render.Clip(h, widths[i]), hc, true)
 		} else {
-			c.RightText(x+widths[i], inner.Y, h, hc, true)
+			c.RightText(x+widths[i], inner.Y, render.Clip(h, widths[i]), hc, true)
 		}
-		p.heads = append(p.heads, render.Rect{X: x, Y: inner.Y, W: widths[i] + gap, H: 1})
+		p.heads = append(p.heads, render.Rect{X: x, Y: inner.Y, W: widths[i], H: 1})
+		p.edges = append(p.edges, render.Rect{X: x + widths[i], Y: inner.Y, W: gap, H: 1})
+		p.names, p.shownW, p.fullW = append(p.names, col.Name), append(p.shownW, widths[i]), append(p.fullW, full[i])
 		x += widths[i] + gap
 	}
 	for xx := in.X; xx < in.X+in.W; xx++ {
 		c.Set(xx, inner.Y+1, '─', render.Grid, false)
+	}
+	// a hairline in the gap after each header: the handle to drag (#123),
+	// brighter under the pointer or while dragging
+	for i, e := range p.edges {
+		col := render.Lerp(render.Grid, render.Dim, 0.5)
+		if i == p.hoverE || p.drag.on && p.names[i] == p.drag.col {
+			col = th.G[1]
+		}
+		c.Set(e.X+1, e.Y, '│', col, false)
+		c.Set(e.X+1, inner.Y+1, '┴', render.Grid, false)
 	}
 
 	y0 := inner.Y + 2
@@ -518,14 +673,20 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			s, w := CellFor(row[i], col, kinds[i], long), widths[i]
 			switch kinds[i] {
 			case Time:
-				c.Text(x, y, s, render.Dim, false)
+				c.Text(x, y, render.Clip(s, w), render.Dim, false)
 			case Text:
 				c.Text(x, y, render.Clip(s, w), render.Text, false)
 			case Status:
 				f, _ := num(row[i])
-				c.RightText(x+w, y, s, widgets.HTTPStatus(f), true)
+				c.RightText(x+w, y, render.Clip(s, w), widgets.HTTPStatus(f), true)
 			case Duration:
-				if f, ok := num(row[i]); ok { // blank when the log has no duration
+				if f, ok := num(row[i]); ok && w < 1+meterW+render.Width(s) { // squeezed: the value alone
+					fg := render.Title
+					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+						fg = lc
+					}
+					c.RightText(x+w, y, render.Clip(s, w), fg, false)
+				} else if ok { // blank when the log has no duration
 					vw := w - 1 - meterW
 					fg, g := render.Title, th.G
 					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
@@ -539,7 +700,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 				if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
 					fg = lc
 				}
-				c.RightText(x+w, y, s, fg, false)
+				c.RightText(x+w, y, render.Clip(s, w), fg, false)
 			}
 			x += w + gap
 		}

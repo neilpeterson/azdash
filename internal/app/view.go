@@ -162,6 +162,9 @@ func (m *Model) View() string {
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
+	if pr := m.drawPicker(c, view); !pr.Empty() {
+		occluders = append(occluders, pr)
+	}
 	m.frame.occ = occluders
 	m.o.Pixels.Place(c, dy, view, occluders)
 	return c.String()
@@ -335,6 +338,7 @@ func (m *Model) headerLeft(c *render.Canvas, limit int) int {
 	}
 	x := c.Text(2, 0, config.Name, render.Title, true)
 	x = c.Text(x, 0, headerSep, render.Dim, false)
+	m.nameSpan = [2]int{x, x + render.Width(name)}
 	x = c.Text(x, 0, name, render.Text, false)
 	if m.o.Demo != nil { // demo mode: built-in data, nothing saved
 		x += 2
@@ -420,7 +424,7 @@ var helpSections = []struct {
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"history", [][2]string{{"u U", "undo / redo"}, {"h", "versions"}}},
 	{"view", [][2]string{{"t", "theme"}, {"i", "inspect on / off"}, {".", "key hints"}}},
-	{"app", [][2]string{{"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
+	{"app", [][2]string{{"l", "dashboards"}, {"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
 }
 
 // drawHelp renders the fly-out at its slide position.

@@ -51,7 +51,33 @@ func (dm *demoMode) options(f flags) app.Options {
 		Loader:    data.NewLoader(""),
 		Range:     f.rng,
 		History:   dm.hist,
+		// the picker lists the samples (#141)
+		Dashboards: func() []app.Choice {
+			var out []app.Choice
+			for _, s := range examples.Samples {
+				out = append(out, app.Choice{Name: s.Name, Path: s.Name + ".yaml"})
+			}
+			return out
+		},
+		Open: dm.open,
 	}
+}
+
+// open puts a sample the picker chose in the in-memory file it's known by.
+func (dm *demoMode) open(c app.Choice) (string, *config.Dashboard, error) {
+	s, ok := examples.Find(strings.TrimSuffix(c.Path, ".yaml"))
+	if !ok {
+		return "", nil, fmt.Errorf("no sample named %q", c.Name)
+	}
+	d, err := config.Parse(s.YAML)
+	if err != nil {
+		return "", nil, fmt.Errorf("%s: %w", c.Name, err)
+	}
+	if err := dm.hist.WriteFile(c.Path, s.YAML); err != nil {
+		return "", nil, err
+	}
+	dm.hist.SaveBytes(c.Path, s.YAML, history.ByStart, "opened")
+	return c.Path, d, nil
 }
 
 // findSample finds the sample called name; an unknown name lists the
