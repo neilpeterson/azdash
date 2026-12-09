@@ -192,20 +192,21 @@ func TestSampleDashboard(t *testing.T) {
 	}
 }
 
-// TestHintsToggle: . hides the header hints down to "? commands" and back.
+// TestHintsToggle: the header starts with only "? commands"; . shows the
+// hints and hides them again (#151).
 func TestHintsToggle(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	header := func() string { return strings.SplitN(plain(m), "\n", 2)[0] }
+	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
+		t.Fatalf("hidden by default: %q", h)
+	}
+	key(m, ".")
 	if !strings.Contains(header(), "style:") {
-		t.Fatalf("hints shown by default: %q", header())
+		t.Errorf("shown: %q", header())
 	}
 	key(m, ".")
 	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
-		t.Errorf("hidden: %q", h)
-	}
-	key(m, ".")
-	if !strings.Contains(header(), "style:") {
-		t.Errorf("shown again: %q", header())
+		t.Errorf("hidden again: %q", h)
 	}
 }
 
@@ -298,6 +299,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 
 func TestRangesStylesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
+	key(m, ".") // show the header hints
 	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
 	n := f.Count()
 	key(m, "1")
@@ -805,6 +807,7 @@ func TestDiscoBallLinePane(t *testing.T) {
 // it clears the selection.
 func TestLegendIsolate(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
+	key(m, ".") // show the header hints
 	plain(m)
 	pi := -1
 	for i, p := range m.ps {

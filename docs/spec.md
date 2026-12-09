@@ -129,7 +129,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
    - Explored: time-range presets `1h 4h 1d 7d 30d` (4h by default) via `1-5` and `←→`, `r` refresh, `q` quit.
    - Decided (#26): a 15-minute range, `15m`, comes first. The presets are `15m 1h 4h 1d 7d 30d` on keys `1`–`6`, in the same order as the header's range tabs and the `←→` cycle (so every other range moves up one key). 4h stays the default. `15m` uses a 1-minute grain (15 points; 1 minute is the finest Azure Monitor metric grain) and the same 60s auto-refresh as every live range. It is accepted wherever a range is named: the file's `range:`, `-range`, and the agent's `set_range` and `test_query`. The `?` fly-out shows `1-6  15m 1h 4h 1d 7d 30d`.
    - Explored: key hints moved from a footer into the header, showing only `? commands` plus hints that apply right now (`y/n` for a pending change, `esc` when zoomed or full screen, `u` after a change, `↑↓` when the view scrolls); hints are clipped so they never run into the status or range tabs.
-   - Decided (#15): `.` hides the header's key hints, leaving only `? commands`, and shows them again. The chat and the history list keep their own hints while they have focus. It lasts for the session (not saved, no YAML key) and starts with the hints shown. The `?` fly-out lists it in the app group as `. key hints on / off`.
+   - Decided (#15): `.` hides the header's key hints, leaving only `? commands`, and shows them again. The chat and the history list keep their own hints while they have focus. It lasts for the session (not saved, no YAML key). Decided (#151): it starts with the hints hidden, so a fresh start shows only `? commands`; `.` shows them. The `?` fly-out lists it in the app group as `. key hints on / off`.
    - Explored: a command fly-out (`?`) that slides in from the right and lists every key by group (groups decided in #54, below); `?` or `esc` closes it.
    - Decided (#16, revised by #54): in the fly-out, a blank row separates groups. Decided (#27): when the groups don't fit the height, the panel scrolls instead of leaving groups off, so every key is reachable at the minimum size (100x18). While it's open, `↑↓`/`j k`, `pgup`/`pgdn`/space, `g`/`G`/`home`/`end` and the wheel over it scroll the panel (not the page or a selected table); the spacing stays. `↑ N more` (keys above) sits right-aligned in the blank row under the panel title, `↓ N more` (keys below) in the blank row above the footer, and the footer reads `↑↓ scroll · ? or esc to close`. Reopening starts at the top. Decided (#146): the fly-out is 52 columns wide, keys in bold accent at column 5 and descriptions in the bright title color at column 21. Key descriptions fit the panel (29 columns) and are clipped, never drawn over the border; `s` reads `cycle chart styles`.
    - Explored: vertical scrolling (`↑↓`/`j k`, mouse wheel, `pgup`/`pgdn`, `g`/`G`) with a scrollbar on the right edge.
@@ -168,7 +168,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
      | `c` | Next named theme (whole dashboard; doesn't change the file); also turns disco and the ball off | Always |
      | `i` | Inspection UI on/off | Always |
      | `d` | Disco: reroll random themes every 625ms (toggle) | Always |
-     | `.` | Key hints in the header on / off | Dashboard |
+     | `.` | Key hints in the header on / off (off at start, #151) | Dashboard |
      | `p` | Dashboard parameters: pick a value (#39) | Dashboard, when it has parameters |
      | `?` | Command fly-out | Always |
      | `q`, `ctrl+c` | Quit | `ctrl+c` always; `q` when the chat isn't focused |
@@ -191,7 +191,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
      - The same states: loading, no data, error, and a failed refresh that keeps the last good data.
      - Selection with `]` / `[` or a click (the border lights in the theme's mid color), full screen with `enter` or double-click, `esc` back.
      - A color theme from the dashboard's themes.
-     - Its own keys only while it's selected (for example a table's `o` sort and row scrolling); the header hints show them.
+     - Its own keys only while it's selected (for example a table's `o` sort and row scrolling); the header hints show them (once `.` turns them on, #151).
    - **Widget types** (decided, #44): `line` (Chart styles), `table` (Table pane), `stat`, `text`, `bar`, `pie` and `heatmap` (below). The pane's `type:` picks the widget and `options:` holds its own settings (decided in #57); field settings (`fields:`) are shared by every widget (Configuration).
    - **Planned later**: gauges, sparklines as their own widget, aggregated top-N tables, tables with inline sparklines.
    - Open: whether a pane can mix types (for example a stat strip above a chart).
