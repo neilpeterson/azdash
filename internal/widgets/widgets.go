@@ -161,10 +161,16 @@ type DrawContext struct {
 	// Slow is the pane's last full fetch duration when it was slow (#112),
 	// shown in the caption; 0 otherwise.
 	Slow time.Duration
+	// Subtitle and CaptionText are the pane's overrides of Name and the
+	// connection's caption (#143); nil keeps the connection's, "" hides.
+	Subtitle, CaptionText *string
 }
 
 // Name is the data's short name for the title (the first query's).
 func (ctx DrawContext) Name() string {
+	if ctx.Subtitle != nil {
+		return *ctx.Subtitle
+	}
 	if len(ctx.Desc) == 0 {
 		return ""
 	}
@@ -175,9 +181,13 @@ func (ctx DrawContext) Name() string {
 // "slow (43s)" when the last full fetch was slow.
 func (ctx DrawContext) Caption() string {
 	var parts []string
-	for _, d := range ctx.Desc {
-		if !slices.Contains(parts, d.Caption) {
-			parts = append(parts, d.Caption)
+	if ctx.CaptionText != nil {
+		parts = append(parts, *ctx.CaptionText)
+	} else {
+		for _, d := range ctx.Desc {
+			if !slices.Contains(parts, d.Caption) {
+				parts = append(parts, d.Caption)
+			}
 		}
 	}
 	if ctx.Slow > 0 {
@@ -192,6 +202,15 @@ func (ctx DrawContext) From() string {
 		return "the data source"
 	}
 	return ctx.Desc[0].From
+}
+
+// Suffix adds a widget's note to a caption, after a space ("" caption: the
+// note alone).
+func Suffix(caption, note string) string {
+	if caption == "" {
+		return note
+	}
+	return caption + " " + note
 }
 
 // Title joins a box title's parts, leaving out empty ones.

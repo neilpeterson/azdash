@@ -88,6 +88,8 @@ Unknown keys are errors, here and everywhere in the file.
 | Key | Meaning |
 |---|---|
 | `title` | Shown in the pane's top border. Required. Keep titles unique. |
+| `subtitle` | Replaces the source name after the title (for azure, the resource, workspace or component name). `subtitle: ""` hides it. |
+| `caption` | Replaces the caption in the bottom border (for azure, the metric and aggregation, or `logs · <table>`). `caption: ""` hides it. Notes the pane adds, such as `(truncated)`, a table's row count or `slow (43s)`, still show. |
 | `type` | The widget: `line`, `table`, `stat`, `bar`, `pie`, `heatmap` or `text`. Required. |
 | `query` | The pane's query. A pane has `query:` or `queries:` (a list), not both. A `text` pane has neither. |
 | `queries` | Several queries (see [Several queries](#several-queries)). |
@@ -96,6 +98,31 @@ Unknown keys are errors, here and everywhere in the file.
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
 | `height` | A fixed height in rows, borders and padding included, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, `pie` and `heatmap`, 3 for `text`; the error names both). Every pane keeps a blank row under its title and above its caption, so a stat pane needs `height: 11` for big digits. Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `theme` | Override the dashboard's for this pane. |
+
+A pane's border reads `<title> · <source name>` on top and the connection's caption below. To say it your way, set `subtitle` and `caption`:
+
+```yaml
+name: gateway
+panes:
+  - title: requests
+    subtitle: prod gateway        # instead of the resource name
+    caption: all regions, 5-minute sums
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Requests
+      aggregation: sum
+  - title: capacity
+    subtitle: ""                  # hide the source name
+    caption: ""                   # and the caption
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Capacity
+      aggregation: avg
+```
 
 ## Queries on the azure connection
 

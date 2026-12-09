@@ -222,6 +222,7 @@ func (p *pane) slow(k string) time.Duration {
 func (p *pane) context(ctx widgets.DrawContext) widgets.DrawContext {
 	ctx.Slow = p.slow(ctx.Window.Key)
 	ctx.Desc = p.desc
+	ctx.Subtitle, ctx.CaptionText = p.spec.Subtitle, p.spec.Caption
 	ctx.Placeholder = p.placeholder
 	ctx.Rejected = p.rejected[ctx.Window.Key]
 	return ctx
@@ -230,7 +231,9 @@ func (p *pane) context(ctx widgets.DrawContext) widgets.DrawContext {
 // name is the pane's title with its data's short name, for the header.
 func (p *pane) name() string {
 	n := ""
-	if len(p.desc) > 0 {
+	if p.spec.Subtitle != nil {
+		n = *p.spec.Subtitle
+	} else if len(p.desc) > 0 {
 		n = p.desc[0].Name
 	}
 	return widgets.Title(p.spec.Title, n)

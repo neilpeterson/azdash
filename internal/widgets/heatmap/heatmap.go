@@ -558,7 +558,7 @@ func (p *Pane) caption(ctx widgets.DrawContext) string {
 	}
 	for _, f := range p.results[key].Frames {
 		if f.Meta.Capped > 0 {
-			return s + " (truncated)"
+			return widgets.Suffix(s, "(truncated)")
 		}
 	}
 	return s
