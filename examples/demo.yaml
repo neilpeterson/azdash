@@ -1,194 +1,55 @@
-# Demo dashboard: every widget type but text, with realistic variants, on built-in
-# data. Run it with: termetry demo (no Azure, no sign-in, nothing saved).
-# Every widget's PR adds its examples here and its entry to the README's
-# Widget types section.
+# Demo dashboard: an API platform (edge, gateway, availability tests,
+# capacity and a request log) on built-in data. Run it with: termetry demo
+# (no Azure, no sign-in, nothing saved). Every resource is a placeholder.
 name: demo
 range: 4h
 theme: ember
 panes:
-  # ---------- stat ----------
-  # Stat tiles in one row: two quarters and a half.
-  - title: edge requests
-    type: stat
-    width: 1/4
-    height: 11
+  - title: edge
+    type: line
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
       metric: RequestCount
       aggregation: sum
-
-  - title: p95 latency
-    type: stat
-    width: 1/4
-    height: 11
-    theme: lagoon
-    fields:
-      defaults:
-        unit: ms
-        thresholds: { warn: 250, critical: 500 }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize p95_ms = percentile(DurationMs, 95)
-
-  - title: regions
-    type: stat
-    width: 1/2
-    height: 11
+  - title: gateway
+    type: line
     query:
       kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
-      metric: TotalRequests
-      aggregation: count
-      split: Region
-
-  # ---------- bar ----------
-  # Three in a row.
-  - title: requests by api
-    type: bar
-    width: 1/3
-    options: { limit: 5 }
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Requests
+      aggregation: sum
+      split: GatewayResponseCodeCategory
+  - title: availability
+    type: line
+    theme: lagoon
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      metric: availabilityResults/availabilityPercentage
+      aggregation: avg
+      split: availabilityResult/name
+    fields:
+      defaults:
+        unit: percent
+  - title: gateway capacity
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Capacity
+      aggregation: avg
+      split: Location
+    fields:
+      defaults:
+        unit: percent
+  - title: gateway requests
+    type: table
+    width: full
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |
-        ApiManagementGatewayLogs
-        | summarize requests = count() by ApiId
-
-  - title: cosmos requests by region
-    type: bar
-    width: 1/3
-    theme: lagoon
-    query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
-      metric: TotalRequests
-      aggregation: count
-      split: Region
-
-  - title: p95 by operation
-    type: bar
-    width: 1/3
-    fields:
-      defaults: { unit: ms, thresholds: { warn: 300, critical: 600 } }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize p95_ms = percentile(DurationMs, 95) by OperationName
-
-  # ---------- pie ----------
-  # Share by status class as a donut, beside a full pie.
-  - title: status mix
-    type: pie
-    width: 1/2
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
-
-  - title: cosmos share by region
-    type: pie
-    width: 1/2
-    theme: lagoon
-    options: { shape: pie }
-    query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
-      metric: TotalRequests
-      aggregation: count
-      split: Region
-
-  # ---------- heatmap ----------
-  - title: latency distribution
-    type: heatmap
-    width: full
-    height: 21
-    fields:
-      overrides:
-        - { match: bucket, unit: ms }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
-
-  # ---------- line ----------
-  # Three in a row; two labeled resources on one chart, against a latency SLO.
-  - title: latency
-    type: line
-    width: 1/3
-    fields:
-      defaults:
-        thresholds: { warn: 300, critical: 600 }
-    queries:
-      - kind: metrics
-        label: primary
-        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
-        metric: TotalLatency
-        aggregation: avg
-      - kind: metrics
-        label: standby
-        resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-standby>
-        metric: TotalLatency
-        aggregation: avg
-
-  - title: cpu
-    type: line
-    width: 1/3
-    query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<app-service-plan>
-      metric: CpuPercentage
-      aggregation: avg
-
-  - title: requests by region
-    type: line
-    width: 1/3
-    query:
-      kind: metrics
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
-      metric: TotalRequests
-      aggregation: count
-      split: Region
-
-  # ---------- table ----------
-  # Two tables side by side.
-  - title: slowest operations
-    type: table
-    width: 1/2
-    theme: lagoon
-    fields:
-      overrides:
-        - { match: avg_ms, unit: ms }
-        - { match: p95_ms, display: meter }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
-      kql: |
-        AppRequests
-        | summarize requests = count(), avg_ms = avg(DurationMs), p95_ms = percentile(DurationMs, 95) by OperationName
-        | sort by p95_ms desc
-
-  - title: edge cache
-    type: table
-    width: 1/2
-    fields:
-      overrides:
-        - { match: status, mapping: http-status }
-        - { match: bytes, unit: bytes }
-        - { match: cacheHitRatio, unit: ratio, display: meter, max: 1, thresholds: { good: high, warn: 0.8, critical: 0.65 } }
-    query:
-      kind: logs
-      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
-      kql: |
         AzureDiagnostics
-        | project TimeGenerated, status = httpStatusCode_d, bytes = responseBytes_d, cacheHitRatio
-        | take 30
+        | project TimeGenerated, method_s, url_s, responseCode_d, DurationMs
+        | sort by TimeGenerated desc

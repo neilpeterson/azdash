@@ -17,7 +17,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/history"
-	"gopkg.in/yaml.v3"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/golden/demo.txt")
@@ -158,26 +157,10 @@ func TestDemoGolden(t *testing.T) {
 	}
 }
 
-// TestDemoCoverage: every widget type in the catalog but text is on the demo
-// dashboard, and no demo pane shows an error, a placeholder, a loading or
+// TestDemoScreen: no demo pane shows an error, a placeholder, a loading or
 // empty state, or data its widget can't show.
-func TestDemoCoverage(t *testing.T) {
+func TestDemoScreen(t *testing.T) {
 	catalog.Use()
-	var file struct {
-		Panes []struct{ Type string } `yaml:"panes"`
-	}
-	if err := yaml.Unmarshal(examples.Demo, &file); err != nil {
-		t.Fatal(err)
-	}
-	types := map[string]int{}
-	for _, p := range file.Panes {
-		types[p.Type]++
-	}
-	for _, k := range catalog.Types() {
-		if k.Name != "text" && types[k.Name] == 0 {
-			t.Errorf("examples/demo.yaml has no %s pane: every widget type but text needs demo examples", k.Name)
-		}
-	}
 	isolate(t)
 	dm, m := demoModel(t)
 	out := screen(m)

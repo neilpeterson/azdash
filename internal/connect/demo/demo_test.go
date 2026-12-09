@@ -441,3 +441,34 @@ func TestKubernetesAndExceptionColumns(t *testing.T) {
 	f = fetch(t, logsQ("ContainerLogV2 | summarize lines = count() by PodNamespace"), data.PresetWindow("4h", now))
 	in("PodNamespace", namespaces)
 }
+
+// TestAvailabilityAndCapacity: an availability metric reads near 100% and
+// splits by made-up test names; capacity is a percentage, split by region.
+func TestAvailabilityAndCapacity(t *testing.T) {
+	w := data.PresetWindow("1d", now)
+	f := fetch(t, q(map[string]string{"kind": "metrics", "resource": res, "metric": "availabilityResults/availabilityPercentage", "aggregation": "avg", "split": "availabilityResult/name"}), w)
+	if len(f.Fields) != 4 || f.Fields[1].Labels["availabilityResult/name"] == "a" {
+		t.Fatalf("availability fields %v", names(f))
+	}
+	for _, fl := range f.Fields[1:] {
+		lo, sum := 100.0, 0.0
+		for i := range fl.Values {
+			v, _ := fl.Float(i)
+			lo, sum = min(lo, v), sum+v
+		}
+		if mean := sum / float64(len(fl.Values)); fl.Config.Unit != "Percent" || mean < 97 || mean > 100 || lo < 0 {
+			t.Errorf("%v: unit %q, mean %.2f, min %.2f", fl.Labels, fl.Config.Unit, mean, lo)
+		}
+	}
+	c := fetch(t, q(map[string]string{"kind": "metrics", "resource": res, "metric": "Capacity", "aggregation": "avg", "split": "Location"}), w)
+	if len(c.Fields) != 4 || c.Fields[1].Config.Unit != "Percent" || c.Fields[1].Labels["Location"] != "East US" {
+		t.Fatalf("capacity %v %+v", names(c), c.Fields[1].Config)
+	}
+	for _, fl := range c.Fields[1:] {
+		for i := range fl.Values {
+			if v, _ := fl.Float(i); v < 0 || v > 100 {
+				t.Fatalf("capacity %v = %v", fl.Labels, v)
+			}
+		}
+	}
+}

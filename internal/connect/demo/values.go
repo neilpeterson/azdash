@@ -66,20 +66,23 @@ func spike(s uint64, t time.Time) float64 {
 type shape int
 
 const (
-	shapeCount   shape = iota // events per minute, daily cycle and spikes
-	shapeBytes                // bytes per minute
-	shapePercent              // 0–100
-	shapeMs                   // latency in ms, a long tail
-	shapeRatio                // 0–1
+	shapeCount        shape = iota // events per minute, daily cycle and spikes
+	shapeBytes                     // bytes per minute
+	shapePercent                   // 0–100
+	shapeMs                        // latency in ms, a long tail
+	shapeRatio                     // 0–1
+	shapeAvailability              // 0–100, near 100 with rare dips
 )
 
 // metricShape picks a metric's shape from its name.
 func metricShape(name string) shape {
 	n := strings.ToLower(name)
 	switch {
+	case has(n, "availability", "uptime"):
+		return shapeAvailability
 	case has(n, "bytes", "size", "workingset", "bandwidth"):
 		return shapeBytes
-	case has(n, "percent", "pct", "cpu", "memory", "utilization", "dtu", "usage"):
+	case has(n, "percent", "pct", "cpu", "memory", "utilization", "dtu", "usage", "capacity"):
 		return shapePercent
 	case has(n, "latency", "duration", "responsetime", "time") || strings.HasSuffix(n, "ms"):
 		return shapeMs
@@ -94,7 +97,7 @@ func (s shape) unit() string {
 	switch s {
 	case shapeBytes:
 		return "Bytes"
-	case shapePercent:
+	case shapePercent, shapeAvailability:
 		return "Percent"
 	case shapeMs:
 		return "MilliSeconds"
@@ -138,6 +141,15 @@ func rate(sh shape, s uint64, t time.Time) float64 {
 		return v * math.Sqrt(spike(s, t))
 	case shapeRatio:
 		return math.Max(0, math.Min(1, 0.92+0.04*smooth(s, t)+0.02*jitter-0.1*(spike(s, t)-1)))
+	case shapeAvailability:
+		v := 99.95 - 0.1*math.Abs(smooth(s, t)) - 0.05*math.Abs(jitter)
+		if u := u01(s^0xa7a1, t.Unix()/60); u > 0.985 { // a failed test run
+			v -= 5 + 40*(u-0.985)/0.015
+		}
+		if spike(s, t) > 1 {
+			v -= 8
+		}
+		return math.Max(0, math.Min(100, v))
 	}
 	base := 40 + 400*u01(s, -1)
 	return base * daily(t) * (1 + 0.18*smooth(s, t) + 0.12*jitter) * spike(s, t)
@@ -178,6 +190,9 @@ func bucket(sh shape, s uint64, t time.Time, grain time.Duration, agg string, sh
 // statusShares are the status classes and their share of traffic.
 var statusShares = []float64{0.90, 0.05, 0.04, 0.01}
 
+// availabilityTests are an availability test split's values (made up).
+var availabilityTests = []string{"home page", "checkout api", "sign-in"}
+
 // regions are a region split's values.
 var regions = []string{"East US", "West Europe", "Southeast Asia"}
 
@@ -189,6 +204,8 @@ func splitValues(split string) ([]string, []float64) {
 		return []string{"2xx", "3xx", "4xx", "5xx"}, statusShares
 	case has(n, "region", "location", "geo"):
 		return regions, []float64{0.5, 0.3, 0.2}
+	case has(n, "availability", "testname"):
+		return availabilityTests, []float64{0.4, 0.3, 0.3}
 	}
 	return []string{"a", "b", "c"}, []float64{0.5, 0.3, 0.2}
 }

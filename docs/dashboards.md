@@ -23,7 +23,7 @@ Start one from a sample with `termetry new [-from <sample>] <name>`. The samples
 | `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; a failed-requests table |
 | `aks` | AKS node CPU and memory, pod count, log volume by namespace and a container log table |
 | `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
-| `demo` | Every widget type (the demo dashboard) |
+| `demo` | An API platform: edge, gateway, availability tests, capacity and a request log (the demo dashboard) |
 
 `termetry demo <sample>` opens one on built-in data, so you can see it before filling it in. `termetry edit <name>` opens it in `$EDITOR`, and a dashboard that's open reloads as soon as you save. If a save leaves the file invalid, the last good dashboard stays on screen and the header shows the error. `termetry validate <name>` checks a file without opening it and exits non-zero on errors, so you can run it in CI. Plain `termetry demo` opens a dashboard with every chart and table widget on built-in data, without Azure, so you can see what each pane looks like before writing your own.
 
