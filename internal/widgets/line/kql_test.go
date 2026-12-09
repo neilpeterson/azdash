@@ -73,7 +73,7 @@ func TestKQLSplit(t *testing.T) {
 	if v := s.Dims["eastus"]; v[0] != 15 || v[1] != 0 || v[3] != 2 {
 		t.Errorf("eastus %v", v)
 	}
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1, Desc: []connect.Description{{Name: "shop-app", Caption: "logs · AppRequests"}}})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Desc: []connect.Description{{Name: "shop-app", Caption: "logs · AppRequests"}}})
 	for _, want := range []string{"eastus", "westus", "17", "logs · AppRequests"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q\n%s", want, out)
@@ -144,7 +144,7 @@ func TestKQLAggregation(t *testing.T) {
 	if sc := scale(s.Agg, "", 900, 950); sc.Lo == 0 {
 		t.Errorf("last shouldn't force 0: %+v", sc)
 	}
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1})
 	if !strings.Contains(out, "930") || strings.Contains(out, "2.8k") {
 		t.Errorf("legend should show the last value\n%s", out)
 	}
@@ -167,13 +167,13 @@ func TestKQLRejected(t *testing.T) {
 	f = kqlRows(w, []frame.Field{tcol, count}, []any{0, 1.0}, []any{1, 2.0})
 	f.Meta.Capped = 10000
 	fetch(t, p, w, f)
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1}); !strings.Contains(out, "(truncated)") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1}); !strings.Contains(out, "(truncated)") {
 		t.Errorf("caption\n%s", out)
 	}
 	// zero rows: no data
 	p = New(config.Pane{Title: "api", Type: "line"})
 	fetch(t, p, w, kqlRows(w, []frame.Field{tcol, count}))
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1}); !strings.Contains(out, "no data for this range") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1}); !strings.Contains(out, "no data for this range") {
 		t.Errorf("empty\n%s", out)
 	}
 }

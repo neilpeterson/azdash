@@ -1,6 +1,6 @@
-// Package chart draws line charts into a render.Canvas in several styles.
-// All styles share the data path (monotone interpolation, a min/max
-// envelope when points are dense) and differ in how pixels become cells.
+// Package chart draws line charts into a render.Canvas as text (blocks and
+// braille), with the shared data path (monotone interpolation, a min/max
+// envelope when points are dense) that the pixels renderer uses too.
 package chart
 
 import (
@@ -29,63 +29,16 @@ func (s Scale) Frac(v float64) float64 {
 	return (v - s.Lo) / (s.Top - s.Lo)
 }
 
-// Style draws lines into the graph area gr. It returns each line's top dot
-// row (0..gr.H*4-1, braille resolution) per dot column (gr.W*2), which the
-// hover markers and value tags use whatever the style.
-type Style interface {
-	Name() string
-	Draw(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int
-}
-
-type style struct {
-	name string
-	draw func(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int
-}
-
-func (s style) Name() string { return s.name }
-func (s style) Draw(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
+// Draw draws lines into the graph area gr as text: filled series as an
+// eighth-block area, others as braille lines on top (#154: the only text
+// style; pixels, in render/pixels, falls back to it). It returns each line's
+// top dot row (0..gr.H*4-1, braille resolution) per dot column (gr.W*2),
+// which the hover markers and value tags use whatever draws the chart.
+func Draw(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
 	if gr.W <= 0 || gr.H <= 0 || len(lines) == 0 {
 		return make([][]int, len(lines))
 	}
-	return s.draw(c, gr, lines, sc)
-}
-
-// The text styles. Pixels (Kitty graphics) lives in render/pixels and falls
-// back to Blocks where the terminal can't show images.
-var (
-	Blocks  Style = style{"blocks", drawBlocks}
-	HD      Style = style{"hd", drawHD}
-	Glow    Style = style{"glow", drawGlow}
-	Braille Style = style{"braille", drawBraille}
-	Sextant Style = style{"sextant", drawSextant}
-)
-
-// Names lists every style in the order the s key cycles them.
-var Names = []string{"pixels", "blocks", "hd", "glow", "braille", "sextant"}
-
-// ByName returns a text style; "pixels" and unknown names give Blocks.
-func ByName(name string) Style {
-	switch name {
-	case "hd":
-		return HD
-	case "glow":
-		return Glow
-	case "braille":
-		return Braille
-	case "sextant":
-		return Sextant
-	}
-	return Blocks
-}
-
-// Valid reports whether name is a known style.
-func Valid(name string) bool {
-	for _, n := range Names {
-		if n == name {
-			return true
-		}
-	}
-	return false
+	return drawBlocks(c, gr, lines, sc)
 }
 
 // ---------- shared data path ----------
@@ -179,7 +132,7 @@ func abs(x int) int {
 	return x
 }
 
-// ---------- braille / sextant ----------
+// ---------- braille ----------
 
 var (
 	leftBits  = [4]rune{0x01, 0x02, 0x04, 0x40} // braille dot rows, top → bottom
@@ -198,38 +151,6 @@ func drawBraille(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]i
 			}
 		}
 		return 0x2800 + bits
-	})
-}
-
-func drawSextant(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
-	return drawSub(c, gr, lines, sc, 3, func(on [2][4]bool) rune {
-		n := 0
-		for r := 0; r < 3; r++ {
-			if on[0][r] {
-				n |= 1 << (r * 2)
-			}
-			if on[1][r] {
-				n |= 1 << (r*2 + 1)
-			}
-		}
-		switch n {
-		case 0:
-			return ' '
-		case 21:
-			return '▌'
-		case 42:
-			return '▐'
-		case 63:
-			return '█'
-		}
-		i := n - 1
-		if n > 21 {
-			i--
-		}
-		if n > 42 {
-			i--
-		}
-		return rune(0x1FB00 + i)
 	})
 }
 
@@ -340,35 +261,6 @@ func drawSub(c *render.Canvas, gr render.Rect, lines []Line, sc Scale, sub int, 
 	return tops
 }
 
-// ---------- glow ----------
-
-// drawGlow is braille with a soft halo whose strength falls off with the
-// distance from each cell to the line (a Gaussian).
-func drawGlow(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
-	tops := drawBraille(c, gr, lines, sc)
-	for li, l := range lines {
-		strength := 0.10
-		if l.Fill || li == 0 {
-			strength = 0.20
-		}
-		mid, _, _ := ToDots(l.Vals, gr.W*2)
-		for cx := 0; cx < gr.W; cx++ {
-			ly := sc.Frac((mid[cx*2]+mid[cx*2+1])/2) * float64(gr.H*4-1)
-			for row := 0; row < gr.H; row++ {
-				d := math.Abs(float64(row*4)+1.5-ly) / 4
-				a := strength * math.Exp(-d*d/0.9)
-				if a < 0.01 {
-					continue
-				}
-				if p := c.At(gr.X+cx, gr.Y+gr.H-1-row); p != nil {
-					p.BG = render.Lerp(p.BG, l.G.At(ly/float64(gr.H*4)), a)
-				}
-			}
-		}
-	}
-	return tops
-}
-
 // ---------- blocks ----------
 
 var eighths = []rune(" ▁▂▃▄▅▆▇█")
@@ -410,102 +302,6 @@ func drawBlocks(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]in
 	}
 	if len(rest) > 0 {
 		drawBraille(c, gr, rest, sc)
-	}
-	return LineTops(gr, lines, sc)
-}
-
-// ---------- hd: anti-aliased half-block pixels ----------
-
-// drawHD rasterizes at 4×4 supersampling into one column by two rows of
-// pixels per cell, then emits ▀ cells (fg = top pixel, bg = bottom pixel).
-func drawHD(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
-	const S = 4
-	pw, ph := gr.W, gr.H*2
-	hw, hh := pw*S, ph*S
-	px := make([]render.RGB, pw*ph) // row 0 = bottom
-	for i := range px {
-		px[i] = render.Bg
-	}
-	for k := 0; k <= 4; k++ { // hairline grid on pixel rows
-		y := int(math.Round(float64(k) / 4 * float64(ph-1)))
-		col := render.Lerp(render.Bg, render.Grid, 0.55)
-		if k == 0 {
-			col = render.Lerp(render.Grid, render.Border, 0.5)
-		}
-		for x := 0; x < pw; x++ {
-			px[y*pw+x] = col
-		}
-	}
-	cov := make([]float64, pw*ph)
-	accum := func(x, y int, a float64) {
-		if x >= 0 && y >= 0 && x < hw && y < hh {
-			cov[(y/S)*pw+x/S] += a / (S * S)
-		}
-	}
-	for _, l := range lines {
-		ys := Monotone(l.Vals, hw)
-		if len(l.Vals) > hw/S {
-			mid, _, _ := ToDots(l.Vals, hw/S)
-			ys = Monotone(mid, hw)
-		}
-		for i := range ys {
-			ys[i] = math.Max(0, sc.Frac(ys[i])) * float64(hh-1)
-		}
-		lineAt := make([]float64, pw)
-		for x := 0; x < pw; x++ {
-			lineAt[x] = ys[x*S+S/2] / S
-		}
-		if l.Fill {
-			for x := 0; x < hw; x++ {
-				for y := 0; y <= int(ys[x]); y++ {
-					accum(x, y, 1)
-				}
-			}
-			for i, a := range cov {
-				if a > 0 {
-					y, x := i/pw, i%pw
-					near := (float64(y) + 0.5) / math.Max(1, lineAt[x])
-					col := l.G.At(float64(y) / float64(ph))
-					px[i] = render.Lerp(px[i], col, math.Min(1, a)*(0.05+0.30*near*near))
-				}
-				cov[i] = 0
-			}
-		}
-		for _, pass := range []struct{ r, a float64 }{{2.2 * S, 0.22}, {0.55 * S, 1}} {
-			for x := 0; x < hw; x++ {
-				a, b := ys[x], ys[max(0, x-1)]
-				lo, hi := math.Min(a, b)-pass.r, math.Max(a, b)+pass.r
-				for y := int(math.Floor(lo)); y <= int(math.Ceil(hi)); y++ {
-					w := 1.0
-					if fy := float64(y); fy < lo {
-						w = 1 - (lo - fy)
-					} else if fy > hi {
-						w = 1 - (fy - hi)
-					}
-					if pass.r > S {
-						d := math.Max(0, math.Max(lo+pass.r-float64(y), float64(y)-(hi-pass.r)))
-						w *= 1 - d/pass.r
-					}
-					if w > 0 {
-						accum(x, y, w)
-					}
-				}
-			}
-			for i, a := range cov {
-				if a > 0 {
-					px[i] = render.Lerp(px[i], l.G.At(float64(i/pw)/float64(ph)), math.Min(1, a)*pass.a)
-				}
-				cov[i] = 0
-			}
-		}
-	}
-	for row := 0; row < gr.H; row++ {
-		for x := 0; x < pw; x++ {
-			lo, hi := px[(row*2)*pw+x], px[(row*2+1)*pw+x]
-			y := gr.Y + gr.H - 1 - row
-			c.Set(gr.X+x, y, '▀', hi, false)
-			c.Paint(gr.X+x, y, lo)
-		}
 	}
 	return LineTops(gr, lines, sc)
 }

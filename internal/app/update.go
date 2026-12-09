@@ -145,8 +145,6 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.noInspect = !m.noInspect
 	case ".":
 		m.noHints = !m.noHints
-	case "s":
-		m.cycleStyle()
 	case "shift+tab":
 		m.moveSel(-1)
 	case "tab":

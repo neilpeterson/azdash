@@ -34,7 +34,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/guard"
 	"github.com/neilpeterson/termetry/internal/history"
-	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 )
 
@@ -72,9 +71,9 @@ flags (when opening):
 `
 
 type flags struct {
-	style, pixels, rng, model string
-	params                    paramFlag
-	version                   bool
+	pixels, rng, model string
+	params             paramFlag
+	version            bool
 }
 
 // paramFlag is -param name=value, repeatable.
@@ -125,8 +124,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(config.Name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var f flags
-	fs.StringVar(&f.style, "style", "", "chart style: "+strings.Join(chart.Names, ", ")+" (default pixels where supported, else blocks)")
-	fs.StringVar(&f.pixels, "pixels", "auto", "Kitty graphics for the pixels style: auto, on or off")
+	fs.StringVar(&f.pixels, "pixels", "auto", "Kitty graphics for charts: auto, on or off (off draws text blocks)")
 	fs.StringVar(&f.rng, "range", "", "time range: "+strings.Join(config.Ranges, ", ")+" (default: the file's)")
 	fs.StringVar(&f.model, "model", "", "agent model (default: settings file, else Copilot's default)")
 	fs.Var(&f.params, "param", "a dashboard parameter's starting value, name=value (repeatable)")
@@ -193,10 +191,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // checkFlags checks the flags for opening a dashboard.
 func checkFlags(f flags, stderr io.Writer) int {
-	if f.style != "" && !chart.Valid(f.style) {
-		fmt.Fprintf(stderr, "-style %q: use one of %s\n", f.style, strings.Join(chart.Names, ", "))
-		return 2
-	}
 	if f.rng != "" && indexOf(config.Ranges, f.rng) < 0 {
 		fmt.Fprintf(stderr, "-range %q: use one of %s\n", f.rng, strings.Join(config.Ranges, ", "))
 		return 2
@@ -385,7 +379,6 @@ func open(name string, f flags, stderr io.Writer) int {
 		Connectors:  cs,
 		Connections: conns,
 		Loader:      data.NewLoader(filepath.Join(config.CacheDir(), "data")),
-		Style:       f.style,
 		Range:       f.rng,
 		Pixels:      comp,
 		History:     hist,

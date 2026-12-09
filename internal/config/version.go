@@ -12,18 +12,19 @@ import (
 // it only for a breaking change (a key renamed or removed, or its meaning
 // changed), and add the migration from the previous version to migrations.
 // New optional keys don't raise it.
-const Version = 1
+const Version = 2
 
 // migrations[n] turns a version n file into version n+1, on the raw YAML
 // before it's decoded, so a step can read keys the current Go types no
 // longer have. len(migrations) is always Version (a test checks).
 var migrations = []func(root *yaml.Node) error{
 	migrate0to1,
+	migrate1to2,
 }
 
 // fileVersion reads a file's version: its version key, or for a file
-// without one, 0 when it's in the first format (detected by shape) and 1
-// otherwise.
+// without one, detected by shape: 0 in the first format, 1 when it still
+// has a style key, else the current version.
 func fileVersion(root *yaml.Node) (int, error) {
 	if root == nil || root.Kind != yaml.MappingNode {
 		return Version, nil // not a mapping: decoding reports it
@@ -44,7 +45,10 @@ func fileVersion(root *yaml.Node) (int, error) {
 	if isFirstFormat(root) {
 		return 0, nil
 	}
-	return 1, nil
+	if hasStyle(root) {
+		return 1, nil
+	}
+	return Version, nil
 }
 
 // migrate runs every migration from version v up to Version and sets the
@@ -61,6 +65,33 @@ func migrate(root *yaml.Node, v int) (bool, error) {
 	}
 	set(root, "version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(Version)})
 	return true, errors.Join(errs...)
+}
+
+// ---------- 1 → 2 (#154) ----------
+
+// hasStyle reports whether a file sets a chart style, on the dashboard or a
+// pane: version 1's style key, removed in version 2.
+func hasStyle(root *yaml.Node) bool {
+	if get(root, "style") != nil {
+		return true
+	}
+	for _, p := range panes(root) {
+		if get(p, "style") != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// migrate1to2 drops the style key from the dashboard and every pane: charts
+// draw as pixels where the terminal supports it, else blocks, with no
+// choice (#154).
+func migrate1to2(root *yaml.Node) error {
+	del(root, "style")
+	for _, p := range panes(root) {
+		del(p, "style")
+	}
+	return nil
 }
 
 // ---------- 0 → 1 ----------

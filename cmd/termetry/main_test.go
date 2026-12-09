@@ -48,8 +48,8 @@ func TestCommands(t *testing.T) {
 	if !strings.Contains(out.String(), "edge") || !strings.Contains(out.String(), "bad") || !strings.Contains(out.String(), "old") {
 		t.Errorf("list: %s", out.String())
 	}
-	if code := run([]string{"-style", "nope", "edge"}, &out, &errb); code != 2 {
-		t.Error("bad style flag")
+	if code := run([]string{"-style", "blocks", "edge"}, &out, &errb); code != 2 {
+		t.Error("-style is gone (#154)")
 	}
 	if code := run([]string{"-range", "2h", "edge"}, &out, &errb); code != 2 {
 		t.Error("bad range flag")

@@ -30,7 +30,6 @@ type Options struct {
 	// connection opened up front).
 	Connections map[string]connect.Connection
 	Loader      *data.Loader
-	Style       string // -style flag ("" = default)
 	Range       string // -range flag ("" = the file's)
 	Pixels      *pixels.Compositor
 	// Chat is the agent panel; nil = no agent.
@@ -83,7 +82,6 @@ type Model struct {
 	noHints           bool // header shows only "? commands" (toggled with .)
 	help              helpState
 
-	styleMode int // 0 = as configured, 1 = mixed, 2+ = chart.Names[mode-2] everywhere
 	themeIdx  int // -1 = as configured; else theme.Named[themeIdx] everywhere
 	disco     bool
 	discoGen  int
@@ -381,47 +379,6 @@ func (m *Model) cycleTheme() {
 	}
 	m.themeIdx = (m.themeIdx + 1) % len(theme.Named)
 }
-
-// DefaultStyle is pixels where the terminal shows images, else blocks.
-func (m *Model) DefaultStyle() string {
-	if m.o.Pixels.Enabled {
-		return "pixels"
-	}
-	return "blocks"
-}
-
-// styleFor resolves pane i's style: `s` cycling, then the pane's, the
-// dashboard's, the -style flag, then the default.
-func (m *Model) styleFor(i int) string {
-	switch {
-	case m.styleMode == 1:
-		return chart.Names[i%len(chart.Names)]
-	case m.styleMode >= 2:
-		return chart.Names[m.styleMode-2]
-	}
-	if i < len(m.dash.Panes) && m.dash.Panes[i].Style != "" {
-		return m.dash.Panes[i].Style
-	}
-	if m.dash.Style != "" {
-		return m.dash.Style
-	}
-	if m.o.Style != "" {
-		return m.o.Style
-	}
-	return m.DefaultStyle()
-}
-
-func (m *Model) styleLabel() string {
-	switch {
-	case m.styleMode == 1:
-		return "mixed"
-	case m.styleMode >= 2:
-		return chart.Names[m.styleMode-2]
-	}
-	return "as set"
-}
-
-func (m *Model) cycleStyle() { m.styleMode = (m.styleMode + 1) % (len(chart.Names) + 2) }
 
 // ---------- disco ----------
 

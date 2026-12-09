@@ -266,7 +266,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		leg.fit(area.X+area.W-lx, lh)
 		hover = p.hovered(ctx, leg, lx, ly)
 		drawn := false
-		if ctx.Style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled {
+		if ctx.Pixels != nil && ctx.Pixels.Enabled {
 			drawn = p.image(c, ctx, circle, turns, looks, hover)
 		}
 		if !drawn {
@@ -280,7 +280,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		caption = widgets.Title(caption, fmt.Sprintf("+%d more", hidden))
 	}
 	if hover >= 0 {
-		if box := p.tooltip(c, in, hover); ctx.Style == "pixels" && ctx.Occlude != nil && !box.Empty() {
+		if box := p.tooltip(c, in, hover); ctx.Pixels != nil && ctx.Pixels.Enabled && ctx.Occlude != nil && !box.Empty() {
 			ctx.Occlude(box)
 		}
 	}

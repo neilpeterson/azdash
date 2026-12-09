@@ -36,7 +36,7 @@ func peakOf(out string) string {
 // Back (esc) shows all.
 func TestIsolate(t *testing.T) {
 	p, w := fake(true, "")
-	ctx := widgets.DrawContext{Window: w, Style: "braille", Hover: -1}
+	ctx := widgets.DrawContext{Window: w, Hover: -1}
 	all := draw(p, ctx)
 	if got := strings.Join(p.keys, ","); got != "2xx,4xx" {
 		t.Fatalf("legend keys %q", got)
@@ -107,7 +107,7 @@ func TestIsolate(t *testing.T) {
 // TestIsolateOneSeries: a single series has nothing to isolate.
 func TestIsolateOneSeries(t *testing.T) {
 	p, w := fake(false, "")
-	draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1})
+	draw(p, widgets.DrawContext{Window: w, Hover: -1})
 	if p.Key("f") || p.Hints() != nil {
 		t.Error("f and its hint need two or more series")
 	}

@@ -12,7 +12,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
 )
@@ -94,25 +93,25 @@ func draw(p *Pane, ctx widgets.DrawContext) string {
 	return c.Plain()
 }
 
-func TestStyles(t *testing.T) {
-	for _, st := range chart.Names {
-		p, w := fake(true, "")
-		out := draw(p, widgets.DrawContext{Window: w, Style: st, Hover: -1, Hotkey: 1})
-		want := st
-		if st == "pixels" {
-			want = "pixels (no kitty graphics → blocks)"
+// TestTitle: the title names the pane and source, not a chart style (#154).
+func TestTitle(t *testing.T) {
+	p, w := fake(true, "")
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Hotkey: 1})
+	for _, s := range []string{"¹apim · apim", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "12 PM", "2 PM", "UTC+00:00"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("missing %q\n%s", s, out)
 		}
-		for _, s := range []string{want + " · apim · apim", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "12 PM", "2 PM", "UTC+00:00"} {
-			if !strings.Contains(out, s) {
-				t.Errorf("%s: missing %q\n%s", st, s, out)
-			}
+	}
+	for _, s := range []string{"blocks", "pixels"} {
+		if strings.Contains(out, s) {
+			t.Errorf("the title names a style %q\n%s", s, out)
 		}
 	}
 }
 
 func TestHoverAndZoomPreview(t *testing.T) {
 	p, w := fake(false, "")
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: 0.5, Inspect: true})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: 0.5, Inspect: true})
 	if !strings.Contains(out, "per 5m") {
 		t.Errorf("tooltip missing\n%s", out)
 	}
@@ -121,7 +120,7 @@ func TestHoverAndZoomPreview(t *testing.T) {
 	}
 	tm, ok := p.TimeAt(0.5)
 	z := data.ZoomWindow(tm, tm.Add(time.Hour))
-	out = draw(p, widgets.DrawContext{Window: z, Parent: &w, Style: "blocks", Hover: -1})
+	out = draw(p, widgets.DrawContext{Window: z, Parent: &w, Hover: -1})
 	if !ok || strings.Contains(out, "loading") || !strings.Contains(out, "Requests") {
 		t.Errorf("zoom preview should slice the parent's data\n%s", out)
 	}
@@ -130,23 +129,23 @@ func TestHoverAndZoomPreview(t *testing.T) {
 func TestStates(t *testing.T) {
 	p := New(config.Pane{Title: "fd", Type: "line"})
 	w := data.PresetWindow("1h", now)
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1}); !strings.Contains(out, "loading 1h from Azure Monitor") {
 		t.Error(out)
 	}
 	p.SetData(w, nil, errString("no read access to apim"))
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1}); !strings.Contains(out, "error: no read access to apim") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1}); !strings.Contains(out, "error: no read access to apim") {
 		t.Error(out)
 	}
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1, Placeholder: "<subscription-id>"}); !strings.Contains(out, "fill in this pane's <subscription-id> in the dashboard file") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Placeholder: "<subscription-id>"}); !strings.Contains(out, "fill in this pane's <subscription-id> in the dashboard file") {
 		t.Error(out)
 	}
 	rej := errString("this line pane can't show this data: it isn't a time series")
-	if out := draw(p, widgets.DrawContext{Window: w, Style: "blocks", Hover: -1, Rejected: rej}); !strings.Contains(out, string(rej)) || strings.Contains(out, "error:") {
+	if out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Rejected: rej}); !strings.Contains(out, string(rej)) || strings.Contains(out, "error:") {
 		t.Error(out)
 	}
 	q, w2 := fake(false, "")
 	q.SetData(w2, nil, &data.Delayed{Wait: time.Minute})
-	if out := draw(q, widgets.DrawContext{Window: w2, Style: "blocks", Hover: -1}); !strings.Contains(out, "refresh delayed") || strings.Contains(out, "loading") {
+	if out := draw(q, widgets.DrawContext{Window: w2, Hover: -1}); !strings.Contains(out, "refresh delayed") || strings.Contains(out, "loading") {
 		t.Errorf("throttle should keep data\n%s", out)
 	}
 }
@@ -199,7 +198,7 @@ func TestValueLines(t *testing.T) {
 
 	p, w := fake(false, "sum")
 	p.SetData(w, frames(w, map[string][]float64{"eastus": {5, 6, 7}, "westus": {1, 2, 3}}, "Location"), nil)
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille"})
+	out := draw(p, widgets.DrawContext{Window: w})
 	if !strings.Contains(out, "eastus") || !strings.Contains(out, "westus") || strings.Contains(out, "None") {
 		t.Errorf("legend names the values:\n%s", out)
 	}
@@ -252,7 +251,7 @@ func TestSeveralQueries(t *testing.T) {
 	if s.N() != 3 || len(s.Dims) != 2 || s.Labels["1:total"] != "Requests" || s.Labels["2:total"] != "Errors" || s.Dims["2:total"][2] != 0 {
 		t.Fatalf("%+v", s)
 	}
-	out := draw(p, widgets.DrawContext{Window: w, Style: "braille", Hover: -1, Desc: []connect.Description{{Name: "apim", Caption: "Requests (sum)"}, {Name: "apim", Caption: "Errors (sum)"}}})
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Desc: []connect.Description{{Name: "apim", Caption: "Requests (sum)"}, {Name: "apim", Caption: "Errors (sum)"}}})
 	if !strings.Contains(out, "Requests") || !strings.Contains(out, "Errors") || !strings.Contains(out, "Requests (sum) · Errors (sum)") {
 		t.Errorf("legend and caption name both:\n%s", out)
 	}

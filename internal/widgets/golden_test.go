@@ -16,7 +16,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
 	"github.com/neilpeterson/termetry/internal/widgets/line"
@@ -98,13 +97,10 @@ func TestGoldenNoNewKeys(t *testing.T) {
 	}
 	value := series(w, "Location", regions, keys)
 	ctx := func(style string, th theme.Theme, caption string) widgets.DrawContext {
-		return widgets.DrawContext{Window: w, Style: style, Theme: th, Hover: -1, Hotkey: 1, Now: now.Add(time.Hour),
+		return widgets.DrawContext{Window: w, Theme: th, Hover: -1, Hotkey: 1, Now: now.Add(time.Hour),
 			Desc: []connect.Description{{Name: "apim", Caption: caption, From: "Azure Monitor"}}}
 	}
-	for _, st := range chart.Names {
-		if st == "pixels" {
-			continue // falls back to blocks without a compositor
-		}
+	for _, st := range []string{"blocks"} { // pixels needs a compositor; its goldens are below
 		for _, tc := range []struct {
 			name string
 			fs   []frame.Frame

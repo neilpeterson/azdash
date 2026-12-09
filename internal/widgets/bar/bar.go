@@ -288,7 +288,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		total += math.Abs(b.Value)
 	}
 
-	pix := ctx.Style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled
+	pix := ctx.Pixels != nil && ctx.Pixels.Enabled
 	grown := make([]float64, len(shown))
 	for i, b := range shown {
 		grown[i] = b.Value

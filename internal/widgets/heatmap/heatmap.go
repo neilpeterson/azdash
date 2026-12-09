@@ -257,7 +257,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		c.RightText(gr.X-2, gr.Y+gr.H-1-l.row, render.Clip(l.text, lw), render.Dim, false)
 	}
 
-	pix := ctx.Style == "pixels" && ctx.Pixels != nil && ctx.Pixels.Enabled
+	pix := ctx.Pixels != nil && ctx.Pixels.Enabled
 	drawn := false
 	if pix {
 		drawn = p.image(c, ctx, gr, v, half, lo, hi)
