@@ -88,36 +88,36 @@ func TestOptionsCheck(t *testing.T) {
 // largest first, a blank row between bars when they fit.
 func TestDrawLabelsValues(t *testing.T) {
 	p := newPane(t, config.Pane{Title: "requests by api"})
-	cv := draw(p, table([]string{"orders", "users", "cart"}, []float64{100, 300, 50}), 60, 12, ctx(theme.Default))
+	cv := draw(p, table([]string{"orders", "users", "cart"}, []float64{100, 300, 50}), 60, 14, ctx(theme.Default))
 	ls := lines(cv)
 	if !strings.Contains(ls[0], "requests by api · apim") {
 		t.Errorf("title: %q", ls[0])
 	}
-	if !strings.Contains(ls[11], "logs · ApiManagementGatewayLogs") {
-		t.Errorf("caption: %q", ls[11])
+	if !strings.Contains(ls[13], "logs · ApiManagementGatewayLogs") {
+		t.Errorf("caption: %q", ls[13])
 	}
 	want := []string{"users", "", "orders", "", "cart"}
 	for i, w := range want {
-		l := ls[2+i]
+		l := ls[3+i] // under the padding and the bar's own blank row
 		if w == "" {
 			if strings.TrimSpace(strings.Trim(l, "│")) != "" {
-				t.Errorf("row %d should be blank: %q", 2+i, l)
+				t.Errorf("row %d should be blank: %q", 3+i, l)
 			}
 			continue
 		}
 		if !strings.HasPrefix(strings.TrimLeft(strings.Trim(l, "│"), " "), w) {
-			t.Errorf("row %d: %q, want label %s", 2+i, l, w)
+			t.Errorf("row %d: %q, want label %s", 3+i, l, w)
 		}
 	}
-	if !strings.Contains(ls[2], "300   │") || !strings.Contains(ls[6], "50   │") {
-		t.Errorf("values right-aligned: %q %q", ls[2], ls[6])
+	if !strings.Contains(ls[3], "300   │") || !strings.Contains(ls[7], "50   │") {
+		t.Errorf("values right-aligned: %q %q", ls[3], ls[7])
 	}
 	// longest bar for the largest value; the scale has a nice round top
-	if strings.Count(ls[2], "█") <= strings.Count(ls[4], "█") || !strings.Contains(ls[2], "·") {
-		t.Errorf("largest bar: %q vs %q", ls[2], ls[4])
+	if strings.Count(ls[3], "█") <= strings.Count(ls[5], "█") || !strings.Contains(ls[3], "·") {
+		t.Errorf("largest bar: %q vs %q", ls[3], ls[5])
 	}
-	if !strings.Contains(ls[6], "·") {
-		t.Errorf("a short bar shows the track: %q", ls[6])
+	if !strings.Contains(ls[7], "·") {
+		t.Errorf("a short bar shows the track: %q", ls[7])
 	}
 }
 
@@ -125,7 +125,7 @@ func TestDrawLabelsValues(t *testing.T) {
 // other bar.
 func TestSortLimitOther(t *testing.T) {
 	p := newPane(t, config.Pane{Options: map[string]any{"sort": "name", "limit": 2}})
-	cv := draw(p, table([]string{"b", "a", "c", "d"}, []float64{5, 1, 9, 2}), 50, 14, ctx(theme.Default))
+	cv := draw(p, table([]string{"b", "a", "c", "d"}, []float64{5, 1, 9, 2}), 50, 16, ctx(theme.Default))
 	text := cv.Plain()
 	ia, ib, ic, io := strings.Index(text, " b "), strings.Index(text, " c "), strings.Index(text, " a "), strings.Index(text, "other")
 	if ia < 0 || ib < 0 || ia > ib || io < ib || ic >= 0 {
@@ -157,14 +157,14 @@ func TestOverflowScroll(t *testing.T) {
 	}
 	p := newPane(t, config.Pane{Options: map[string]any{"limit": 20}})
 	c := ctx(theme.Default)
-	cv := draw(p, table(ls, vs), 60, 12, c)
+	cv := draw(p, table(ls, vs), 60, 14, c)
 	out := lines(cv)
 	// 9 rows inside the blank row: 9 bars, no spacing; 11 more
-	if !strings.Contains(out[11], "+11 more") {
-		t.Errorf("caption: %q", out[11])
+	if !strings.Contains(out[13], "+11 more") {
+		t.Errorf("caption: %q", out[13])
 	}
-	if !strings.Contains(out[2], "api-00") || !strings.Contains(out[3], "api-01") {
-		t.Errorf("no spacing when they don't fit: %q %q", out[2], out[3])
+	if !strings.Contains(out[3], "api-00") || !strings.Contains(out[4], "api-01") {
+		t.Errorf("no spacing when they don't fit: %q %q", out[3], out[4])
 	}
 	if h := p.Hints(); len(h) != 1 || h[0].Desc != "bars" {
 		t.Errorf("hints %v", h)
@@ -176,10 +176,10 @@ func TestOverflowScroll(t *testing.T) {
 	if p.Scroll() != 11 {
 		t.Errorf("G: %d", p.Scroll())
 	}
-	cv = render.NewCanvas(60, 12)
-	p.Draw(cv, render.Rect{W: 60, H: 12}, c)
-	if out := lines(cv); !strings.Contains(out[10], "api-19") {
-		t.Errorf("scrolled to the end: %q", out[10])
+	cv = render.NewCanvas(60, 14)
+	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
+	if out := lines(cv); !strings.Contains(out[11], "api-19") {
+		t.Errorf("scrolled to the end: %q", out[11])
 	}
 	if p.Mouse(tea.MouseMsg{X: 10, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress}) {
 		t.Error("the wheel at the end passes to the page")
@@ -193,7 +193,7 @@ func TestOverflowScroll(t *testing.T) {
 	}
 	// no overflow: the keys pass to the page
 	q := newPane(t, config.Pane{})
-	draw(q, table([]string{"a"}, []float64{1}), 60, 12, c)
+	draw(q, table([]string{"a"}, []float64{1}), 60, 14, c)
 	if q.Key("j") || len(q.Hints()) != 0 {
 		t.Error("nothing to scroll")
 	}
@@ -227,7 +227,7 @@ func TestColors(t *testing.T) {
 	th := theme.Default
 	fields := &config.Fields{Defaults: config.FieldConfig{Thresholds: &config.Thresholds{Warn: f64(50), Critical: f64(90)}}}
 	p := newPane(t, config.Pane{Fields: fields})
-	cv := draw(p, table([]string{"hot", "warm", "cool"}, []float64{95, 60, 10}), 60, 12, ctx(th))
+	cv := draw(p, table([]string{"hot", "warm", "cool"}, []float64{95, 60, 12}), 60, 14, ctx(th))
 	for label, want := range map[string]render.RGB{"hot": th.Crit, "warm": th.Warn, "cool": th.G[0]} {
 		if got, ok := barColor(cv, rowOf(t, cv, label)); !ok || got != want {
 			t.Errorf("%s: %v, want %v", label, got, want)
@@ -248,7 +248,7 @@ func TestColors(t *testing.T) {
 		t.Error("a critical bar is flat")
 	}
 	q := newPane(t, config.Pane{})
-	cv = draw(q, table([]string{"2xx", "4xx", "5xx", "3xx"}, []float64{90, 30, 20, 10}), 60, 12, ctx(th))
+	cv = draw(q, table([]string{"2xx", "4xx", "5xx", "3xx"}, []float64{90, 30, 20, 10}), 60, 14, ctx(th))
 	for label, want := range map[string]render.RGB{"2xx": th.G[0], "4xx": th.C4, "5xx": th.C5, "3xx": render.C3xx} {
 		if got, ok := barColor(cv, rowOf(t, cv, label)); !ok || got != want {
 			t.Errorf("status %s: %v, want %v", label, got, want)
@@ -256,7 +256,7 @@ func TestColors(t *testing.T) {
 	}
 	// C and disco: another theme recolors the bars
 	other := theme.ByName("neon")
-	cv = draw(q, table([]string{"2xx", "4xx"}, []float64{90, 30}), 60, 12, ctx(other))
+	cv = draw(q, table([]string{"2xx", "4xx"}, []float64{90, 30}), 60, 14, ctx(other))
 	if got, _ := barColor(cv, rowOf(t, cv, "4xx")); got != other.C4 {
 		t.Errorf("recolor: %v, want %v", got, other.C4)
 	}
@@ -265,7 +265,7 @@ func TestColors(t *testing.T) {
 // TestNegative: negative values grow left from a zero column.
 func TestNegative(t *testing.T) {
 	p := newPane(t, config.Pane{})
-	cv := draw(p, table([]string{"up", "down"}, []float64{40, -40}), 60, 12, ctx(theme.Default))
+	cv := draw(p, table([]string{"up", "down"}, []float64{40, -40}), 60, 14, ctx(theme.Default))
 	up, down := lines(cv)[rowOf(t, cv, "up")], lines(cv)[rowOf(t, cv, "down")]
 	ru, rd := []rune(up), []rune(down)
 	firstU, lastD := -1, -1
@@ -291,25 +291,25 @@ func TestNegative(t *testing.T) {
 func TestHover(t *testing.T) {
 	p := newPane(t, config.Pane{})
 	c := ctx(theme.Default)
-	draw(p, table([]string{"orders", "users"}, []float64{12345, 4115}), 60, 14, c)
-	y := 2 // the first bar
+	draw(p, table([]string{"orders", "users"}, []float64{12345, 4115}), 60, 16, c)
+	y := 3 // the first bar
 	p.Mouse(tea.MouseMsg{X: 20, Y: y, Action: tea.MouseActionMotion})
-	cv := render.NewCanvas(60, 14)
-	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
+	cv := render.NewCanvas(60, 16)
+	p.Draw(cv, render.Rect{W: 60, H: 16}, c)
 	text := cv.Plain()
 	if !strings.Contains(text, "12,345") || !strings.Contains(text, "75.0% of total") {
 		t.Errorf("tooltip:\n%s", text)
 	}
 	c.Inspect = false
-	cv = render.NewCanvas(60, 14)
-	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
+	cv = render.NewCanvas(60, 16)
+	p.Draw(cv, render.Rect{W: 60, H: 16}, c)
 	if strings.Contains(cv.Plain(), "% of total") {
 		t.Error("i turns the tooltip off")
 	}
 	c.Inspect = true
 	p.Mouse(tea.MouseMsg{X: 70, Y: 40, Action: tea.MouseActionMotion})
-	cv = render.NewCanvas(60, 14)
-	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
+	cv = render.NewCanvas(60, 16)
+	p.Draw(cv, render.Rect{W: 60, H: 16}, c)
 	if strings.Contains(cv.Plain(), "% of total") {
 		t.Error("no tooltip off the bars")
 	}
@@ -321,7 +321,7 @@ func TestHover(t *testing.T) {
 // TestNarrow: under 30 columns the labels move onto the track.
 func TestNarrow(t *testing.T) {
 	p := newPane(t, config.Pane{})
-	cv := draw(p, table([]string{"orders", "users"}, []float64{100, 20}), 30, 10, ctx(theme.Default))
+	cv := draw(p, table([]string{"orders", "users"}, []float64{100, 20}), 30, 12, ctx(theme.Default))
 	y := rowOf(t, cv, "orders")
 	l := []rune(lines(cv)[y])
 	x := strings.Index(lines(cv)[y], "orders")
@@ -338,25 +338,25 @@ func TestNarrow(t *testing.T) {
 func TestStates(t *testing.T) {
 	p := newPane(t, config.Pane{})
 	c := ctx(theme.Default)
-	cv := render.NewCanvas(60, 12)
-	p.Draw(cv, render.Rect{W: 60, H: 12}, c)
+	cv := render.NewCanvas(60, 14)
+	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
 	if !strings.Contains(cv.Plain(), "loading") {
 		t.Errorf("loading:\n%s", cv.Plain())
 	}
 	p.SetData(c.Window, nil, fmt.Errorf("boom"))
-	cv = render.NewCanvas(60, 12)
-	p.Draw(cv, render.Rect{W: 60, H: 12}, c)
+	cv = render.NewCanvas(60, 14)
+	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
 	if !strings.Contains(cv.Plain(), "error: boom") {
 		t.Errorf("error:\n%s", cv.Plain())
 	}
-	draw(p, table([]string{"a"}, []float64{1}), 60, 12, c)
+	draw(p, table([]string{"a"}, []float64{1}), 60, 14, c)
 	p.SetData(c.Window, nil, fmt.Errorf("timeout"))
-	cv = render.NewCanvas(60, 12)
-	p.Draw(cv, render.Rect{W: 60, H: 12}, c)
+	cv = render.NewCanvas(60, 14)
+	p.Draw(cv, render.Rect{W: 60, H: 14}, c)
 	if !strings.Contains(cv.Plain(), "refresh failed: timeout") || !strings.Contains(cv.Plain(), "█") {
 		t.Errorf("stale keeps the bars:\n%s", cv.Plain())
 	}
-	cv = draw(newPane(t, config.Pane{}), table(nil, nil), 60, 12, c)
+	cv = draw(newPane(t, config.Pane{}), table(nil, nil), 60, 14, c)
 	if !strings.Contains(cv.Plain(), "no data for this range") {
 		t.Errorf("empty:\n%s", cv.Plain())
 	}
@@ -369,7 +369,7 @@ func TestPixels(t *testing.T) {
 	c := ctx(theme.Default)
 	c.Style, c.OnScreen = "pixels", true
 	c.Pixels = pixels.New(true, 8, 16)
-	cv := draw(p, table([]string{"orders", "users"}, []float64{100, 20}), 60, 12, c)
+	cv := draw(p, table([]string{"orders", "users"}, []float64{100, 20}), 60, 14, c)
 	text := cv.Plain()
 	if strings.Contains(text, "█") || strings.Contains(text, "pixels") {
 		t.Errorf("pixels draws no text bars and no style name:\n%s", text)

@@ -42,6 +42,12 @@ func sizeOf(p config.Pane, kind func(string) (widgets.Type, bool)) paneSize {
 		}
 		s.fit = k.Fit
 	}
+	// A compact widget grows by the box's padding (#144), so the padding
+	// never takes rows from its content. Fit already counts it; panes that
+	// share the screen fill it as before.
+	if s.compact() && s.fit == nil {
+		s.minH += 2 * render.BoxPad
+	}
 	return s
 }
 

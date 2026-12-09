@@ -260,7 +260,7 @@ func TestColor(t *testing.T) {
 	lo, hi := 5.0, 40.0
 	spec := config.Pane{Type: "heatmap", Options: map[string]any{"color": "linear"},
 		Fields: &config.Fields{Overrides: []config.FieldOverride{{Match: "count_", FieldConfig: config.FieldConfig{Min: &lo, Max: &hi}}}}}
-	p, c := draw(t, spec, w, fs, 60, 14, ctxFor(w))
+	p, c := draw(t, spec, w, fs, 60, 16, ctxFor(w))
 	g := p.read(w.Key, fs)
 	if l, h := p.scale(g, g.Fit(24, 40)); l != 5 || h != 40 {
 		t.Errorf("min/max: %v %v", l, h)
@@ -293,7 +293,7 @@ func TestDraw(t *testing.T) {
 	}
 	spec := config.Pane{Title: "latency", Type: "heatmap",
 		Fields: &config.Fields{Overrides: []config.FieldOverride{{Match: "bucket", FieldConfig: config.FieldConfig{Unit: "ms"}}}}}
-	p, c := draw(t, spec, w, []frame.Frame{long(w, bs, latency)}, 80, 20, ctxFor(w))
+	p, c := draw(t, spec, w, []frame.Frame{long(w, bs, latency)}, 80, 22, ctxFor(w))
 	out := c.Plain()
 	for _, want := range []string{"latency", "total", "log", "0ms", "200ms", "UTC"} {
 		if !strings.Contains(out, want) {
@@ -319,11 +319,11 @@ func TestNarrowShort(t *testing.T) {
 	}
 	fs := []frame.Frame{long(w, bs, latency)}
 	spec := config.Pane{Type: "heatmap"}
-	p, c := draw(t, spec, w, fs, 36, 14, ctxFor(w))
+	p, c := draw(t, spec, w, fs, 36, 16, ctxFor(w))
 	if p.graph.X != 4 || strings.Contains(c.Plain(), "100") {
 		t.Errorf("narrow keeps labels:\n%s", c.Plain())
 	}
-	p, c = draw(t, spec, w, fs, 60, 10, ctxFor(w))
+	p, c = draw(t, spec, w, fs, 60, 12, ctxFor(w))
 	if p.graph.H != 6 {
 		t.Fatalf("short graph %+v\n%s", p.graph, c.Plain())
 	}
@@ -332,7 +332,7 @@ func TestNarrowShort(t *testing.T) {
 		t.Errorf("short pane: %d buckets", len(v.Buckets))
 	}
 	spec.Options = map[string]any{"buckets": 6}
-	p, _ = draw(t, spec, w, fs, 60, 20, ctxFor(w))
+	p, _ = draw(t, spec, w, fs, 60, 22, ctxFor(w))
 	if v := p.read(w.Key, fs).Fit(min(p.buckets, 2*p.graph.H), p.graph.W); len(v.Buckets) != 6 {
 		t.Errorf("buckets option: %d", len(v.Buckets))
 	}
@@ -343,27 +343,27 @@ func TestStates(t *testing.T) {
 	w := data.PresetWindow("4h", now)
 	wd, _ := New(config.Pane{Type: "heatmap"})
 	p := wd.(*Pane)
-	c := render.NewCanvas(60, 14)
-	p.Draw(c, render.Rect{W: 60, H: 14}, ctxFor(w))
+	c := render.NewCanvas(60, 16)
+	p.Draw(c, render.Rect{W: 60, H: 16}, ctxFor(w))
 	if !strings.Contains(c.Plain(), "loading") {
 		t.Error("no loading")
 	}
 	p.SetData(w, nil, errors.New("boom"))
-	c = render.NewCanvas(60, 14)
-	p.Draw(c, render.Rect{W: 60, H: 14}, ctxFor(w))
+	c = render.NewCanvas(60, 16)
+	p.Draw(c, render.Rect{W: 60, H: 16}, ctxFor(w))
 	if !strings.Contains(c.Plain(), "error: boom") {
 		t.Error("no error")
 	}
 	p.SetData(w, []frame.Frame{long(w, []any{0.0}, latency)}, nil)
 	p.SetData(w, nil, errors.New("boom"))
-	c = render.NewCanvas(60, 14)
-	p.Draw(c, render.Rect{W: 60, H: 14}, ctxFor(w))
+	c = render.NewCanvas(60, 16)
+	p.Draw(c, render.Rect{W: 60, H: 16}, ctxFor(w))
 	if !strings.Contains(c.Plain(), "refresh failed: boom") || !strings.Contains(c.Plain(), "▀") {
 		t.Errorf("stale:\n%s", c.Plain())
 	}
 	empty := frame.Frame{Meta: frame.Meta{Grain: w.Grain}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time}, {Name: "bucket", Type: frame.Number}, {Name: "count_", Type: frame.Number}}}
-	_, c = draw(t, config.Pane{Type: "heatmap"}, w, []frame.Frame{empty}, 60, 14, ctxFor(w))
+	_, c = draw(t, config.Pane{Type: "heatmap"}, w, []frame.Frame{empty}, 60, 16, ctxFor(w))
 	if !strings.Contains(c.Plain(), "no data for this range") {
 		t.Error("no empty state")
 	}
@@ -484,10 +484,10 @@ func TestOptions(t *testing.T) {
 func TestTheme(t *testing.T) {
 	w := data.PresetWindow("4h", now)
 	fs := []frame.Frame{long(w, []any{0.0, 100.0}, latency)}
-	_, a := draw(t, config.Pane{Type: "heatmap"}, w, fs, 60, 14, ctxFor(w))
+	_, a := draw(t, config.Pane{Type: "heatmap"}, w, fs, 60, 16, ctxFor(w))
 	ctx := ctxFor(w)
 	ctx.Theme = theme.Named[1]
-	_, b := draw(t, config.Pane{Type: "heatmap"}, w, fs, 60, 14, ctx)
+	_, b := draw(t, config.Pane{Type: "heatmap"}, w, fs, 60, 16, ctx)
 	if a.String() == b.String() || a.Plain() != b.Plain() {
 		t.Error("theme didn't recolor only")
 	}

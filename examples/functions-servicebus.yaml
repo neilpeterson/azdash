@@ -8,7 +8,7 @@ panes:
   - title: executions
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<function-app>
@@ -18,7 +18,7 @@ panes:
   - title: errors
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     fields:
       defaults:
         thresholds: { warn: 10, critical: 50 }
@@ -32,7 +32,7 @@ panes:
   - title: active messages
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     theme: lagoon
     query:
       kind: metrics
@@ -43,7 +43,7 @@ panes:
   - title: dead-lettered
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     fields:
       defaults:
         thresholds: { warn: 1, critical: 100 }

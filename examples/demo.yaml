@@ -11,7 +11,7 @@ panes:
   - title: edge requests
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
@@ -21,7 +21,7 @@ panes:
   - title: p95 latency
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     theme: lagoon
     fields:
       defaults:
@@ -37,7 +37,7 @@ panes:
   - title: regions
     type: stat
     width: 1/2
-    height: 9
+    height: 11
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
@@ -109,7 +109,7 @@ panes:
   - title: latency distribution
     type: heatmap
     width: full
-    height: 19
+    height: 21
     fields:
       overrides:
         - { match: bucket, unit: ms }

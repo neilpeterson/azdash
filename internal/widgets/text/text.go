@@ -98,13 +98,9 @@ func options(spec config.Pane) (*Options, error) {
 // contentW is the text width inside a pane of width w.
 func contentW(w int) int { return w - 2 - 2*pad }
 
-// padded reports whether a pane with inner height h and n lines of content
-// gets a blank row above and below the text.
-func padded(h, n int) bool { return n > 1 && (h >= n+2 || h >= 6) }
-
 // Fit is the height the content needs in a pane of width w, borders and
-// padding included: one row of text fits in 3 rows; more get a blank row
-// above and below.
+// the box's padding included: one row of text fits in 3 rows (too short to
+// pad); more get the padding above and below.
 func Fit(spec config.Pane, w int) int {
 	o, err := options(spec)
 	if err != nil {
@@ -114,7 +110,7 @@ func Fit(spec config.Pane, w int) int {
 	if n <= 1 {
 		return 3
 	}
-	return n + 4
+	return n + 2 + 2*render.BoxPad
 }
 
 // SetData: a text pane has no data.
@@ -176,12 +172,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		p.width, p.lines = cw, layout(p.blocks, cw)
 	}
 	n := len(p.lines)
-	inH := r.H - 2
-	top := 0
-	if padded(inH, n) {
-		top = 1
-	}
-	rows := max(0, inH-2*top)
+	rows := max(0, render.Inner(r).H) // the box pads (#144)
 	p.page = max(1, rows-1)
 	p.max = max(0, n-rows)
 	p.scroll = max(0, min(p.scroll, p.max))
@@ -191,16 +182,16 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 	in := c.Box(r, ctx.Hotkey, p.spec.Title, foot)
 	widgets.Border(c, r, ctx)
-	p.body = render.Rect{X: in.X, Y: in.Y + top, W: in.W, H: rows}
+	p.body = render.Rect{X: in.X, Y: in.Y, W: in.W, H: rows}
 	x0, w := in.X+pad, max(0, in.W-2*pad)
 	if w <= 0 {
 		return
 	}
 	for i := 0; i < rows && p.scroll+i < n; i++ {
-		drawLine(c, x0, in.Y+top+i, w, p.lines[p.scroll+i], ctx.Theme)
+		drawLine(c, x0, in.Y+i, w, p.lines[p.scroll+i], ctx.Theme)
 	}
-	if p.scroll > 0 && top > 0 {
-		c.RightText(in.X+in.W-pad, in.Y, fmt.Sprintf("↑ %d more", p.scroll), render.Dim, false)
+	if p.scroll > 0 && in.Y > r.Y+1 { // in the padding row above the text
+		c.RightText(in.X+in.W-pad, in.Y-1, fmt.Sprintf("↑ %d more", p.scroll), render.Dim, false)
 	}
 }
 

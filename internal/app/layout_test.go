@@ -266,32 +266,33 @@ func TestLayoutWidening(t *testing.T) {
 // TestLayoutHeights: compact rows keep their own height, mixed rows center
 // the shorter widget, and shared rows scroll by their largest MinHeight.
 func TestLayoutHeights(t *testing.T) {
-	// a row of stats is 7 tall and doesn't share; the line row takes the rest
+	// a row of stats is 9 tall (MinHeight 7 and the box's padding, #144) and
+	// doesn't share; the line row takes the rest
 	rs, total := lay("stat 1/4, stat 1/4, stat 1/4, stat 1/4, line full", 200, 40)
-	if rs[0].H != 7 || rs[3].H != 7 || rs[4].Y != 8 || rs[4].H != 32 || total != 40 {
+	if rs[0].H != 9 || rs[3].H != 9 || rs[4].Y != 10 || rs[4].H != 30 || total != 40 {
 		t.Errorf("stat row: total %d %+v", total, rs)
 	}
 	// a text pane takes its fitted height at its width; the row takes the
 	// largest, and the shorter one is centered
 	rs, _ = lay("text 1/2, text 1/4, stat 1/4, line full", 140, 40)
-	if rs[1].W >= 40 || rs[1].H != 9 || rs[0].H != 5 || rs[0].Y != 2 || rs[2].H != 7 || rs[2].Y != 1 {
+	if rs[1].W >= 40 || rs[1].H != 9 || rs[0].H != 5 || rs[0].Y != 2 || rs[2].H != 9 || rs[2].Y != 0 {
 		t.Errorf("text row: %+v", rs)
 	}
 	if rs[3].Y != 10 || rs[3].H != 30 {
 		t.Errorf("line under the text row: %+v", rs[3])
 	}
-	// a compact row of bars is 10 tall
-	if rs, _ := lay("bar 1/2, bar 1/2, line full", 200, 40); rs[0].H != 10 || rs[2].Y != 11 {
+	// a compact row of bars is 12 tall (10 and the padding)
+	if rs, _ := lay("bar 1/2, bar 1/2, line full", 200, 40); rs[0].H != 12 || rs[2].Y != 13 {
 		t.Errorf("bar row: %+v", rs)
 	}
-	// a stat beside a line shares the screen and is centered at 7 rows
+	// a stat beside a line shares the screen and is centered at 9 rows
 	rs, _ = lay("line 1/2, stat 1/4, stat 1/4", 200, 40)
-	if rs[0].H != 40 || rs[1].H != 7 || rs[1].Y != (40-7)/2 || rs[2] != (render.Rect{X: rs[2].X, Y: rs[1].Y, W: rs[2].W, H: 7}) {
+	if rs[0].H != 40 || rs[1].H != 9 || rs[1].Y != (40-9)/2 || rs[2] != (render.Rect{X: rs[2].X, Y: rs[1].Y, W: rs[2].W, H: 9}) {
 		t.Errorf("mixed row: %+v", rs)
 	}
 	// a stat with height: keeps it, and so does its row
 	rs, _ = lay("stat 1/2 h12, stat 1/2, line full", 200, 40)
-	if rs[0].H != 12 || rs[1].H != 7 || rs[1].Y != 2 || rs[2].Y != 13 {
+	if rs[0].H != 12 || rs[1].H != 9 || rs[1].Y != 1 || rs[2].Y != 13 {
 		t.Errorf("stat with height: %+v", rs)
 	}
 	// shared rows scroll when the share falls below a row's largest
@@ -306,7 +307,7 @@ func TestLayoutHeights(t *testing.T) {
 	}
 	// compact rows don't count toward the scroll: they keep their height
 	rs, total = lay("stat full, line full, line full", 100, 30)
-	if rs[0].H != 7 || rs[1].H != 16 || total != 7+1+16+1+16 {
+	if rs[0].H != 9 || rs[1].H != 16 || total != 9+1+16+1+16 {
 		t.Errorf("stat then scrolling lines: total %d %+v", total, rs)
 	}
 }
@@ -354,7 +355,7 @@ func TestLayoutStandIns(t *testing.T) {
 		{Title: "b", Type: "stat", Width: "1/2"},
 	}
 	rs, _ := layoutPanes(ps, catalog.Type, 160, 40)
-	if rs[0].H != 20 || rs[1].H != 7 || rs[1].Y != (20-7)/2 {
+	if rs[0].H != 20 || rs[1].H != 9 || rs[1].Y != (20-9)/2 {
 		t.Errorf("text beside stat: %+v", rs)
 	}
 }
