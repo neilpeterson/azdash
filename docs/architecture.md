@@ -41,6 +41,7 @@ internal/catalog/           the lists of widgets and connectors; validation and 
 internal/check/             termetry check (#167): runs each pane's queries through its connections and the widget's prepare and check, and reports what it would show; no cache, no UI
 internal/app/               Bubble Tea model: panes (sources, connections, data), layout, header, keys, selection, full screen, scroll, zoom, help, the disco ball, style cycling
 schema/dashboard.schema.json
+skills/                     the Agent Skill (#168): termetry/SKILL.md and references/, embedded by package skills for `termetry skills install`
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
 ```
 

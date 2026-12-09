@@ -1,0 +1,97 @@
+# The azure connection
+
+An `azure` connection always exists, signs in with the user's `az login` and never takes a key, token or password. A query with no `connection:` key uses it. It has two kinds of query.
+
+## kind: metrics
+
+An Azure Monitor platform metric.
+
+| Key | Meaning |
+|---|---|
+| `resource` | The resource ID |
+| `metric` | The metric's name as Azure Monitor knows it (`Requests`, `RequestCount`, `Http5xx`, `CpuPercentage`) |
+| `aggregation` | `sum` (default), `avg`, `min`, `max` or `count` |
+| `split` | Optional: a dimension, one series per value (`GatewayResponseCodeCategory`, `Location`) |
+
+Values are bucketed at the range's fixed grain, the same as the Azure portal.
+
+**Find metric names, their aggregations and dimensions** (read-only):
+
+```bash
+az monitor metrics list-definitions --resource <resource-id> --query "[].{metric:name.value, unit:unit, aggregations:supportedAggregationTypes, dimensions:dimensions[].value}" -o table
+```
+
+Use a name exactly as listed; a metric's dimensions are the values `split` accepts. Pick an aggregation from its `aggregations`, then confirm with `termetry check`.
+
+## kind: logs
+
+KQL in Log Analytics.
+
+| Key | Meaning |
+|---|---|
+| `resource` | A resource ID: reads that resource's logs (wherever its diagnostic settings send them). An Application Insights component's ID reads its telemetry |
+| `workspace` | Instead of `resource`: a Log Analytics workspace, by resource ID or Workspace ID (GUID); reads every table in it |
+| `kql` | The query, with no time filter (see the time series rules in SKILL.md) |
+
+Give `resource` or `workspace`, not both (or neither, when the connection has a `workspace`).
+
+**Find where a resource's logs go, and in which tables** (read-only):
+
+```bash
+az monitor diagnostic-settings list --resource <resource-id> -o json
+```
+
+No diagnostic setting means no logs for that resource: a logs pane over it returns no rows (`check` says `no data`). Tell the user rather than guessing another table. Common tables: `AppRequests`, `AppDependencies`, `AppExceptions`, `AppTraces` (workspace-based Application Insights), `AppServiceHTTPLogs`, `ApiManagementGatewayLogs`, `ContainerLogV2`, `AzureDiagnostics` (resources in the legacy mode; filter it by `ResourceProvider` or `Category`).
+
+## Connections
+
+Name connections when queries share a workspace, or to tell environments apart:
+
+```yaml
+name: ops
+connections:
+  ops-logs: { type: azure, workspace: <workspace-id> }
+panes:
+  - title: container errors
+    type: table
+    width: full
+    query:
+      connection: ops-logs
+      kind: logs
+      kql: |
+        ContainerLogV2
+        | where LogLevel == "error"
+        | project TimeGenerated, PodName, LogMessage
+```
+
+Connections can also live in the user's settings file (`~/.config/termetry/settings.yaml`, `%APPDATA%\termetry\settings.yaml` on Windows), shared by every dashboard; a dashboard's own connection of the same name wins.
+
+## Parameters
+
+`${name}` in a query, a connection's settings or a pane title is replaced by a value the user picks while the dashboard is open (`p`), or by `-param name=value` (`termetry check` takes it too).
+
+```yaml
+name: web app
+parameters:
+  - name: env
+    type: choice
+    choices: [prod, staging]
+  - name: sub
+    type: subscription
+    default: <subscription-id>
+  - name: rg
+    type: resource-group
+    subscription: ${sub}
+    default: rg-web-${env}
+panes:
+  - title: ${env} requests
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Web/sites/web-${env}
+      metric: Requests
+```
+
+- `type`: `choice` (its first choice is the default), `text`, `subscription` or `resource-group` (both listed from Azure; `default` required).
+- A parameter may use earlier parameters, not later ones. `$${` is a literal `${`.
+- Values are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-`, so a value can never inject KQL.

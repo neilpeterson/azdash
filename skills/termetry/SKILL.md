@@ -1,0 +1,99 @@
+---
+name: termetry
+description: Write and edit termetry dashboards, the YAML files termetry renders as telemetry dashboards in the terminal (line, table, stat, bar, pie, heatmap and text panes over Azure Monitor metrics and Log Analytics KQL). Use when creating, changing, fixing or reviewing a termetry dashboard file, choosing a pane or query for it, or when `termetry check` reports a problem.
+---
+
+# termetry dashboards
+
+termetry renders a dashboard file in the terminal: `termetry <name>` opens it, and an open dashboard reloads every time the file is saved. You edit the file; termetry only reads data (every request is read-only and audited). It never needs a key or token: the azure connection signs in with the user's `az login`.
+
+## The loop: edit, then check
+
+1. Find the file: `termetry list` shows the dashboards termetry can find, and where each lives. `termetry new -from <sample> <name>` writes a starter file (samples: `edge`, `webapp-sql`, `aks`, `functions-servicebus`, `demo`).
+2. Edit the YAML.
+3. **Run `termetry check <name> -json` after every edit**, and read the result before saying the pane works. It runs every pane's queries the way the open dashboard would and reports what each pane would show. Fix every `error`, and every `warn` you didn't intend, then check again.
+4. `termetry validate <name>` checks only the file (offline, no sign-in): use it when the user can't reach Azure.
+
+`check` takes `-range 15m|1h|4h|1d|7d|30d` (default: the file's `range`) and `-param name=value`. It exits 1 on errors, and on warnings too with `-strict`. Per pane, the JSON report gives `status` (`ok`, `warn`, `error`), `rows`, `series`, `took_ms`, `problems` (the pane's own messages) and `queries` (each with `caption`, `rows`, `series`, `first`/`last` time, `capped`, `error`).
+
+| `check` says | What to do |
+|---|---|
+| `error` with Azure's message (`metric "X" isn't defined`, a KQL syntax error) | Fix the query; see [references/azure.md](references/azure.md) for finding metric names, dimensions and tables |
+| `this line pane can't show this data: …` | The data doesn't fit the widget: change the query's shape (the message says how) or the pane's `type` |
+| `no data: the queries returned no rows` | Wrong resource, a metric with no traffic, or (logs) no diagnostic setting sending that table; try a longer `-range` before changing the query |
+| `hit the 200-row cap` (tables) or `10000-row cap` (`_grain` queries) | Summarize, filter or `project` fewer rows; a table shows the first 200 |
+| `slow (Ns)` | Make the query cheaper (see Performance); fine for a 30d pane if it must be |
+| `not run: fill in <placeholder>` | Ask the user for the real value (a resource ID, a workspace); never invent one |
+
+## The file
+
+```yaml
+name: checkout                 # shown in the header; required
+range: 4h                      # 15m, 1h, 4h (default), 1d, 7d, 30d
+theme: ember                   # ember (default), tide, lagoon, dusk: the look only
+panes:
+  - title: requests            # required, unique in the file
+    type: line                 # line, table, stat, bar, pie, heatmap, text
+    width: 1/2                 # 1/4, 1/3, 1/2 (default), 2/3, 3/4, full
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: Requests
+      aggregation: sum
+  - title: failures
+    type: table
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | where Success == false
+        | project TimeGenerated, Name, ResultCode, DurationMs
+        | sort by TimeGenerated desc
+```
+
+- Unknown keys are errors, everywhere in the file. A `version:` key is optional (termetry writes it when it saves); keep the one that's there.
+- A pane has `query:` or `queries:` (a list), not both; a `text` pane has neither.
+- Other pane keys: `subtitle` and `caption` (replace the border text; `""` hides it), `height` (rows, borders included), `theme`, `fields`, `options`.
+- Panes fill rows left to right in file order; `full` takes a row of its own; a row that isn't full stretches its panes.
+- Colors are never set in the file. Status colors (2xx green, 4xx amber, 5xx red), threshold colors and series colors are fixed; `theme` changes only the look.
+- `parameters:` make one file serve several environments: `${env}` in queries, connection settings and titles. See [references/azure.md](references/azure.md#parameters).
+
+## Choosing a pane
+
+| Question the pane answers | `type` | Data it needs |
+|---|---|---|
+| How does it move over time? | `line` | Time series: a metric (with an optional `split`), or KQL binned by `_grain` |
+| What happened, row by row? | `table` | One query's rows |
+| What's the number right now / over the range? | `stat` | A time series or a single row (`summarize` to one row) |
+| Which categories are biggest? | `bar` | A table (text column + number column) or a split time series |
+| What share is each part? | `pie` | Same as `bar`; no negative values |
+| How is it distributed over time (latency)? | `heatmap` | KQL: time by `_grain`, a bucket, a count |
+| Notes, links, a runbook | `text` | `options: {content: "Markdown"}` |
+
+Options, limits and messages for each type: [references/panes.md](references/panes.md).
+
+## Time series from KQL
+
+termetry puts `let _start`, `let _end` (the range, UTC) and `let _grain` (the range's bucket: 1m for 15m and 1h, 5m for 4h, 15m for 1d, 1h for 7d, 6h for 30d) in front of every logs query, and appends `| take 200`, or `| take 10000` when the query uses `_grain`.
+
+- The range is applied for you: don't add a `TimeGenerated > ago(…)` filter.
+- **Bin by `_grain`, never a literal**: `summarize count() by bin(TimeGenerated, _grain), ResultCode`. A literal (`5m`) or `make-series` isn't a time series to termetry.
+- The first datetime column is time; every number column is a series; every text column splits it.
+- **Name aggregates the KQL way** (`count_`, `sum_*`, `avg_*`, `max_*`, `percentile*`): counts and sums then total in the legend and fill gaps with 0, and averages carry forward instead of diving to 0. `requests = count()` shows only its last value.
+
+## Craft
+
+- **Pick the aggregation for the question.** Counts and requests: `sum`. Latency: `avg`, or a percentile in KQL. Capacity, CPU, memory, queue depth, anything with a ceiling: `max` (an average hides the saturation you're looking for), or both `avg` and `max` as two queries.
+- **Units and thresholds** go in `fields:`: `fields: {defaults: {unit: ms, thresholds: {warn: 500, critical: 1000}}}`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. `thresholds: {good: high, …}` for things where lower is worse (availability).
+- **One y-axis per chart**: chart like with like. Requests and latency belong in two panes.
+- **Split for the dimension people ask about** (status class, region, instance). A split shows its five largest values and sums the rest into `other`; a status-class split (`2xx`, `4xx`, `5xx`) is colored by status.
+- **Several resources or metrics on one chart**: `queries:` with a `label:` on each.
+- **Titles say what the pane answers** (`checkout p95 latency`, not `chart 3`); `subtitle`/`caption` only when the generated ones mislead.
+- **Placeholders**: a value in `<angle-brackets>` is a placeholder and the pane fetches nothing until it's filled. Use them in files meant to be shared; ask the user for real IDs, never guess them.
+
+## Performance
+
+- Prefer a metric over a logs query when one exists: metrics are pre-aggregated and fast.
+- In KQL, filter and `project` early; avoid per-row parsing (`parse_url`, `parse_json`, `extract`) over busy tables, the usual cause of `slow`. Use a column the table already has.
+- A refresh fetches only the newest buckets of metrics and of `_grain` logs queries, unless the KQL uses `top`, `take`, `limit`, `make-series`, `serialize`, `prev(`, `next(`, `row_cumsum`, `join` or `union`; those are refetched whole every time. Add `incremental: false` to a query only when its buckets depend on each other in a way that rule misses (a running total).

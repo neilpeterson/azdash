@@ -73,7 +73,7 @@ panes:
 
 | Key | Meaning |
 |---|---|
-| `version` | The file format's version, `1` today. Optional: a file without it reads as the current format. termetry writes it first whenever it saves the file. |
+| `version` | The file format's version, `3` today. Optional: a file without it reads as the current format. termetry writes it first whenever it saves the file. |
 | `name` | Shown in the header. Required. |
 | `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
 | `theme` | `ember` (the default), `tide`, `lagoon` or `dusk`. A theme sets the look; status colors (2xx green, 4xx amber, 5xx red) and the colors of a split's series are the same in every theme. Older files naming `neon`, `steel`, `copper`, `orchid` or `azure` load as the nearest of the four. |
@@ -139,7 +139,7 @@ The `azure` connection reads with your `az login`. It has two kinds of query.
 
 Values are bucketed at a fixed grain per range, the same as the Azure portal (1 minute for 15m and 1h, 5 minutes for 4h, and so on), so they don't change with the window's width.
 
-A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by class: 2xx in the theme's gradient, 4xx and 5xx in the theme's warning colors. Any other split draws its five largest values in shades of the theme, and sums the rest into `other`.
+A split whose values are all status classes (`2xx`, `4XX`, `None`) is colored by class in the fixed status colors: 2xx green, 3xx cyan, 4xx amber, 5xx red (5xx also marked `!` in the legend and its last-value tag). Any other split draws its five largest values in the shared series palette, the same in every theme, and sums the rest into `other`; a series keeps its color while the dashboard is open.
 
 **`kind: logs`** runs KQL in Log Analytics, against one resource's logs or a whole workspace:
 
@@ -366,10 +366,10 @@ How the series are named and drawn:
 - Without a `label`, a name that two series share gets the resource's name added (`Requests · app-east`), then `#2` if it still collides.
 - All series share one time axis: a query whose data starts later or ends sooner is padded, not cut. Each keeps its own aggregation for its legend value (a total for `sum` and `count`, the last value otherwise).
 - A split past five values sums its rest into its own `other` line; series from different queries never merge.
-- A status split (`2xx`, `4xx`, `5xx`) keeps its status colors when it's the chart's only split; otherwise every series takes a shade of the theme.
+- A status split (`2xx`, `4xx`, `5xx`) keeps its status colors when it's the chart's only split; otherwise every series takes a color from the shared palette.
 - There is one y-axis. Series in different units are drawn on it, labeled with the first series' unit, so chart like with like.
 
-**Threshold lines.** Give a line chart's fields `thresholds` and their `warn` and `critical` values draw as dotted rules across the chart, in the theme's warning and critical colors, each with its value tagged in the right margin (`1 s`). They sit behind the lines in every style. Thresholds never stretch the axis: one above it isn't drawn, and its tag sits at the top edge with `↑` (`↑2 s`). When a series' last value is at warning or critical, its legend value and last-value tag turn that color. The same value from `defaults` and an override draws once, and thresholds have no legend entry.
+**Threshold lines.** Give a line chart's fields `thresholds` and their `warn` and `critical` values draw as dotted rules across the chart, in the warning (amber) and critical (red) colors, each with its value tagged in the right margin (`1 s`). They sit behind the lines in every style. Thresholds never stretch the axis: one above it isn't drawn, and its tag sits at the top edge with `↑` (`↑2 s`). When a series' last value is at warning or critical, its legend value and last-value tag turn that color. The same value from `defaults` and an override draws once, and thresholds have no legend entry.
 
 ```yaml
 name: latency-slo
@@ -404,9 +404,9 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 | `mapping` | `http-status`: read values as HTTP status codes or classes and color them by class. |
 | `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
 | `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
-| `thresholds` | `{ good, warn, critical }`: levels that color values in the theme's warning and critical colors. See below. |
+| `thresholds` | `{ good, warn, critical }`: levels that color values in the warning (amber) and critical (red) colors. See below. |
 
-**Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Colors come from the theme; the file never names them.
+**Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Those colors are the same in every theme; the file never names them.
 
 An override's keys apply one by one over `defaults`, except `thresholds`, which an override replaces whole: an override that sets only `warn` has no `critical`, even if `defaults` has one.
 
@@ -414,7 +414,7 @@ Widgets pick these keys up as each one supports them. Today's `line` and `table`
 
 **In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with KQL (`project`, `project-rename`), and `match` takes the column's name as the query returns it.
 - `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.
-- With `thresholds`, a `number` value at warning or critical is drawn in the theme's warning or critical color. A `meter` keeps its gradient while it's fine and turns solid warning or critical at that level. Only the value and its meter are colored, never the row.
+- With `thresholds`, a `number` value at warning or critical is drawn in the warning or critical color. A `meter` keeps its gradient while it's fine and turns solid warning or critical at that level. Only the value and its meter are colored, never the row.
 - A meter fills from `min` (default `0`) to `max` (default the largest value loaded); a value at or below `min` draws an empty track. Each meter column scales on its own.
 - `unit` on a text column, and `thresholds` on a time column, are ignored.
 - Columns that don't fit the pane's width are left out from the right, and the last text column is cut to the room left.
@@ -579,7 +579,7 @@ Several queries' bars are shown together. Data with no number column shows `it h
 | `sort` | `value` | `value` (largest first), `name` (by label), or `query` (the query's own order). |
 | `limit` | `10` | How many bars show, 1 to 50. The rest are added into one muted `other` bar. |
 
-The scale starts at 0 with a round top; `fields:` `min` and `max` fix it, and negative values grow left from 0. With `thresholds`, a bar at warn or critical is drawn flat in the theme's warn or critical color. Categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. When bars don't fit, the bottom border counts them (`+3 more`); select the pane and scroll with `↑↓`, `pgup`/`pgdn`, `g`/`G` or the wheel. Hover a bar for its exact value and share of the total.
+The scale starts at 0 with a round top; `fields:` `min` and `max` fix it, and negative values grow left from 0. With `thresholds`, a bar at warn or critical is drawn flat in the warn or critical color. Categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. When bars don't fit, the bottom border counts them (`+3 more`); select the pane and scroll with `↑↓`, `pgup`/`pgdn`, `g`/`G` or the wheel. Hover a bar for its exact value and share of the total.
 
 ```yaml
 name: bar-example
@@ -606,7 +606,7 @@ A `pie` pane shows shares of a whole: a donut with the total in its center, or a
 | `shape` | `donut` | `donut` (a ring with the total in the center) or `pie` (a full disc). |
 | `limit` | `5` | How many slices show, 2 to 8. The rest are added into one muted `other` slice. |
 
-Slices take the theme's categorical colors; categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. `thresholds` don't apply. A slice under 1% still gets a thin wedge (2°); the legend shows its percent to one significant digit, such as `0.4%`. The legend sits to the right of the circle, or below it in a tall narrow pane; under 40 columns it drops the labels. When the pane is too short for a circle (fewer than 6 rows), it shows a one-row stacked bar with the legend below. Hover a slice or a legend row to light it and see its exact value and share. In the `pixels` style the circle is a real anti-aliased image; in the text styles it is drawn with half-block pixels.
+Slices take the shared series palette, the same in every theme; categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. `thresholds` don't apply. A slice under 1% still gets a thin wedge (2°); the legend shows its percent to one significant digit, such as `0.4%`. The legend sits to the right of the circle, or below it in a tall narrow pane; under 40 columns it drops the labels. When the pane is too short for a circle (fewer than 6 rows), it shows a one-row stacked bar with the legend below. Hover a slice or a legend row to light it and see its exact value and share. In the `pixels` style the circle is a real anti-aliased image; in the text styles it is drawn with half-block pixels.
 
 ```yaml
 name: pie-example
@@ -766,7 +766,7 @@ Any `<name-in-angle-brackets>` left in a query, or in its connection's settings,
 A file's `version:` says which format it's written in. termetry reads every older version and refuses a newer one:
 
 ```
-this file is version 2; this termetry reads up to version 1: upgrade termetry
+this file is version 4; this termetry reads up to version 3: upgrade termetry
 ```
 
 The version only changes when a key is renamed or removed or its meaning changes; new keys don't change it. Older files are migrated in memory when they load: loading never rewrites the file. The next change termetry saves (undo (`u`), redo (`U`) or restoring a version from the history list) writes the current format, with `version:` first.
@@ -788,3 +788,7 @@ panes:
 ```
 
 termetry migrates it to version 1: `metric:` becomes `query: { kind: metrics, … }` (its `name` becomes `metric`), `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs`.
+
+### Versions 1 and 2
+
+Version 1 had a `style:` key on the dashboard and on panes; version 2 dropped it, because charts now draw one way, chosen by the terminal. Version 2 had nine themes; version 3 has four, and the dropped names load as the nearest one: `neon` as `lagoon`, `steel` and `azure` as `tide`, `copper` and `orchid` as `dusk`.

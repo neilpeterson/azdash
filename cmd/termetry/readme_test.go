@@ -21,7 +21,9 @@ func TestReadmeCommands(t *testing.T) {
 	readme := string(b)
 	var out, errb bytes.Buffer
 	run([]string{"-h"}, &out, &errb)
-	run([]string{"new", "-h"}, &out, &errb) // the subcommand's own flags (-from)
+	run([]string{"new", "-h"}, &out, &errb)               // the subcommand's own flags (-from)
+	run([]string{"check", "-h"}, &out, &errb)             // -json, -strict
+	run([]string{"skills", "install", "-h"}, &out, &errb) // -dir
 	help := out.String() + errb.String()
 	for _, m := range regexp.MustCompile(`(?m)^  termetry (\w+) `).FindAllStringSubmatch(usage, -1) {
 		if !strings.Contains(readme, "`termetry "+m[1]) {
