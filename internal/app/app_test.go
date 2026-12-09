@@ -209,24 +209,24 @@ func TestHintsToggle(t *testing.T) {
 	}
 }
 
-// TestHelpSpacing: in the ? fly-out each group title sits right above its
-// keys, and a blank row separates groups.
+// TestHelpSpacing: in the ? fly-out a blank row sits between each group title
+// and its keys, and another separates groups.
 func TestHelpSpacing(t *testing.T) {
 	m := newModel(t, 160, 60, 10)
 	m.help.open, m.help.t = true, 1
-	var panel []string // the fly-out's 44 columns, inside its border
+	var panel []string // the fly-out's 52 columns, inside its border
 	for _, l := range strings.Split(plain(m), "\n") {
 		r := []rune(l)
-		if len(r) < 44 {
+		if len(r) < 52 {
 			panel = append(panel, "")
 			continue
 		}
-		panel = append(panel, strings.TrimSpace(string(r[len(r)-43:len(r)-1])))
+		panel = append(panel, strings.TrimSpace(string(r[len(r)-51:len(r)-1])))
 	}
 	for i, l := range panel[:len(panel)-2] {
 		if l == "time" {
-			if !strings.HasPrefix(panel[i+1], "1-6") {
-				t.Errorf("want 1-6 under the title: %q %q", l, panel[i+1])
+			if panel[i+1] != "" || !strings.HasPrefix(panel[i+2], "1-6") {
+				t.Errorf("want a blank row, then 1-6, under the title: %q %q %q", l, panel[i+1], panel[i+2])
 			}
 			for j := i + 1; j < len(panel); j++ {
 				if panel[j] == "panes" {
@@ -691,8 +691,8 @@ func TestHelpScrollsAtMinimum(t *testing.T) {
 		var out []string
 		for _, l := range strings.Split(plain(m), "\n") {
 			r := []rune(l)
-			if len(r) >= 44 {
-				out = append(out, strings.TrimSpace(string(r[len(r)-43:len(r)-1])))
+			if len(r) >= 52 {
+				out = append(out, strings.TrimSpace(string(r[len(r)-51:len(r)-1])))
 			}
 		}
 		return out
@@ -735,8 +735,8 @@ func TestHelpScrollsAtMinimum(t *testing.T) {
 	}
 	for _, s := range helpSections {
 		for _, k := range s.keys {
-			if n := render.Width(k[1]); n > 44-21 {
-				t.Errorf("%q is %d wide; the panel fits %d", k[1], n, 44-21)
+			if n := render.Width(k[1]); n > 52-23 {
+				t.Errorf("%q is %d wide; the panel fits %d", k[1], n, 52-23)
 			}
 		}
 	}
