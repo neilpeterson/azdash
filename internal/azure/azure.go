@@ -19,7 +19,6 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/monitor/query/azlogs"
 	"github.com/Azure/azure-sdk-for-go/sdk/monitor/query/azmetrics"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
-	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // Timeout bounds each request: the longest a background refresh may run
@@ -130,8 +129,8 @@ func ClientOptions(transport policy.Transporter) policy.ClientOptions {
 	}
 	return policy.ClientOptions{
 		Transport:        transport,
-		PerCallPolicies:  []policy.Policy{guard.Policy()},
-		PerRetryPolicies: []policy.Policy{guard.Policy()},
+		PerCallPolicies:  []policy.Policy{Allowlist.Policy()},
+		PerRetryPolicies: []policy.Policy{Allowlist.Policy()},
 		Retry: policy.RetryOptions{
 			MaxRetries: 2,
 			TryTimeout: Timeout,

@@ -1,7 +1,10 @@
-// Package guard enforces termetry's read-only guarantee against Azure. Every
-// Azure client is built with Policy in its pipeline (see internal/azure); the
-// policy checks each request against a fixed allowlist before it is sent and
-// fails closed. It does not depend on the RBAC of the signed-in identity.
+// Package guard enforces termetry's read-only guarantee (spec component
+// 16). Each HTTP connector declares an allowlist (a List: the methods,
+// hosts and paths its queries need) and sends every request through it:
+// the Azure SDK clients with Policy, plain HTTP clients with Transport. A
+// request the list doesn't allow is refused before it is sent, and every
+// request, allowed or refused, goes to the audit log. It fails closed and
+// does not depend on the rights of the signed-in identity.
 package guard
 
 import (
@@ -23,26 +26,30 @@ import (
 // ErrBlocked is wrapped by every refusal.
 var ErrBlocked = errors.New("blocked by termetry's read-only guard")
 
-const armHost = "management.azure.com"
-
-// Allowed POST endpoints (spec component 16, item 2). Everything else that
-// isn't a GET on ARM is refused.
-var postAllow = []struct {
-	host *regexp.Regexp
-	path *regexp.Regexp
-}{
-	// Log Analytics query, resource-centric and workspace.
-	{regexp.MustCompile(`^api\.loganalytics\.(io|azure\.com)$`), regexp.MustCompile(`(?i)^/v1/subscriptions/[^/]+/resourcegroups/[^/]+/providers/.+/query$`)},
-	{regexp.MustCompile(`^api\.loganalytics\.(io|azure\.com)$`), regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/query$`)},
-	// Metrics batch (listed for later).
-	{regexp.MustCompile(`^[a-z0-9-]+\.metrics\.monitor\.azure\.com$`), regexp.MustCompile(`(?i)^/subscriptions/[^/]+/metrics:getBatch$`)},
+// Rule allows one method on the hosts and paths its patterns match.
+// Patterns are anchored (^…$) by whoever writes them; the path is matched
+// decoded, without the query string.
+type Rule struct {
+	Method string
+	Host   *regexp.Regexp
+	Path   *regexp.Regexp
 }
 
-// Secret-returning operations are refused even as reads (item 3).
-var secretRE = regexp.MustCompile(`(?i)/(listKeys|listSecrets|listCredentials?|listConnectionStrings|listAdminKeys|listQueryKeys|listAccountSas|listServiceSas|regenerateKey|listKeyValue|getKeys|secrets|config/appsettings|config/connectionstrings|config/publishingcredentials|listsecrets|listValue)(/|$)`)
+// List is a connector's allowlist. A request passes only over https, with
+// no dot segments in its path, matching no Deny pattern and matching an
+// Allow rule. An empty list allows nothing.
+type List struct {
+	Name  string           // the connector: "azure", "github"
+	Allow []Rule           // what its queries need
+	Deny  []*regexp.Regexp // paths refused even when a rule allows them (reads that return secrets)
+}
+
+// dotSegment is a "." or ".." path segment, refused everywhere so a path
+// can't climb out of the one a rule allows.
+var dotSegment = regexp.MustCompile(`(^|/)\.\.?(/|$)`)
 
 // Check decides whether a request may be sent.
-func Check(method string, u *url.URL) error {
+func (l List) Check(method string, u *url.URL) error {
 	host := strings.ToLower(u.Hostname())
 	path := u.EscapedPath()
 	if dec, err := url.PathUnescape(path); err == nil {
@@ -51,19 +58,17 @@ func Check(method string, u *url.URL) error {
 	if u.Scheme != "https" {
 		return fmt.Errorf("%w: %s %s (not https)", ErrBlocked, method, redact(u))
 	}
-	if secretRE.MatchString(path) {
-		return fmt.Errorf("%w: %s %s (returns secrets)", ErrBlocked, method, redact(u))
+	if dotSegment.MatchString(path) {
+		return fmt.Errorf("%w: %s %s", ErrBlocked, method, redact(u))
 	}
-	switch method {
-	case http.MethodGet:
-		if host == armHost {
-			return nil
+	for _, d := range l.Deny {
+		if d.MatchString(path) {
+			return fmt.Errorf("%w: %s %s (returns secrets)", ErrBlocked, method, redact(u))
 		}
-	case http.MethodPost:
-		for _, a := range postAllow {
-			if a.host.MatchString(host) && a.path.MatchString(path) {
-				return nil
-			}
+	}
+	for _, r := range l.Allow {
+		if r.Method == method && r.Host.MatchString(host) && r.Path.MatchString(path) {
+			return nil
 		}
 	}
 	return fmt.Errorf("%w: %s %s", ErrBlocked, method, redact(u))
@@ -76,11 +81,11 @@ func redact(u *url.URL) string {
 	return c.String()
 }
 
-type checkPolicy struct{}
+type checkPolicy struct{ l List }
 
-func (checkPolicy) Do(req *policy.Request) (*http.Response, error) {
+func (p checkPolicy) Do(req *policy.Request) (*http.Response, error) {
 	r := req.Raw()
-	err := Check(r.Method, r.URL)
+	err := p.l.Check(r.Method, r.URL)
 	Audit(r.Method, r.URL, err)
 	if err != nil {
 		return nil, err
@@ -88,9 +93,36 @@ func (checkPolicy) Do(req *policy.Request) (*http.Response, error) {
 	return req.Next()
 }
 
-// Policy is the azcore pipeline policy that enforces Check and writes the
-// audit log. internal/azure adds it to every client.
-func Policy() policy.Policy { return checkPolicy{} }
+// Policy is the azcore pipeline policy that enforces l and writes the
+// audit log, for clients built on the Azure SDK.
+func (l List) Policy() policy.Policy { return checkPolicy{l} }
+
+type transport struct {
+	l    List
+	next http.RoundTripper
+}
+
+func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
+	err := t.l.Check(r.Method, r.URL)
+	Audit(r.Method, r.URL, err)
+	if err != nil {
+		if r.Body != nil {
+			r.Body.Close()
+		}
+		return nil, err
+	}
+	return t.next.RoundTrip(r)
+}
+
+// Transport is next (http.DefaultTransport when nil) behind l: each request,
+// redirects included, is checked and audited before it is sent. A plain
+// HTTP connector builds its client on it.
+func (l List) Transport(next http.RoundTripper) http.RoundTripper {
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	return transport{l, next}
+}
 
 // ---------- audit log ----------
 

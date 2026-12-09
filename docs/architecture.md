@@ -8,7 +8,7 @@ Status: **draft**, written before the rebuild. Change it when a boundary turns o
 
 - **One module** at the repo root: `github.com/neilpeterson/termetry`, Go 1.27.
 - **Dependencies point one way** (see the diagram). Rendering knows nothing about Azure; data knows nothing about drawing; only `app` sees everything.
-- **Every Azure request goes through the read-only guard.** No package builds its own HTTP client or Azure client outside `internal/azure`.
+- **Every request goes through the read-only guard.** No package builds an Azure client outside `internal/azure`, and an HTTP connector builds its client only on its own allowlist (`guard.List.Transport`); `connecttest.Guard` checks it.
 - **The UI never blocks.** Fetches and rasterizing run in goroutines and come back to Bubble Tea as messages. `View` only draws from state.
 - **The core knows nothing about Azure** (#44). Frames, connections, widgets, data, rendering, layout, the app, config, history and themes never import `internal/azure`; only the Azure connector (`internal/connect/azure`) and `cmd/termetry` wiring do. A test checks the import graph. This is the path to the long-term product, Grafana in the terminal for any source (spec, Direction); new core code must not add Azure assumptions.
 - **Each task owns folders.** Two tasks never edit the same file; shared types live in packages owned by the foundation task and change only through a small, reviewed edit.
@@ -21,12 +21,13 @@ internal/config/            dashboard schema (Go types), YAML load, lookup paths
 internal/config/version.go  the file format's version and the migration chain
 internal/config/watch.go    hot reload (file watching)
 internal/history/           saved versions of a dashboard: undo, redo, history list
-internal/guard/             read-only request policy, audit log
-internal/azure/             credential and guarded Azure clients (metrics, logs, Resource Graph, metric definitions)
+internal/guard/             read-only allowlists (List: rules per connector), the azcore policy and HTTP transport that apply them, audit log
+internal/azure/             credential, the azure allowlist and guarded Azure clients (metrics, logs, Resource Graph, metric definitions)
 internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape; the disk cache encoding
 internal/connect/           Connector, Connection, Query, Source, Describer, SignIn, a fake for tests
-internal/connect/connecttest/ the conformance test every connector runs (docs/connectors.md)
+internal/connect/connecttest/ the conformance test every connector runs, and the guard check every HTTP connector runs (docs/connectors.md)
 internal/connect/azure/     the azure connector: metrics and logs queries, parameter choices
+internal/connect/github/    the github connector (#96): issues, PRs and Actions runs over the REST API, token from gh auth token, its own allowlist
 internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/prepare/           frames prepared for a widget (#109): series-long pivoted for widgets that want a series; later, pane-level transforms
@@ -141,7 +142,7 @@ func ZoomWindow(start, end time.Time) Window           // finest grain with ≤ 
 
 ```go
 func NewCredential() (azcore.TokenCredential, error)  // Azure CLI credential
-func ClientOptions() *policy.ClientOptions            // always includes guard.Policy()
+func ClientOptions() *policy.ClientOptions            // always includes Allowlist.Policy()
 
 type MetricsAPI   interface { List(ctx, resource string, q MetricQuery) (MetricResponse, error) }
 type LogsAPI      interface { QueryResource(ctx, resource, kql string, start, end time.Time) (LogResponse, error) }
@@ -150,7 +151,7 @@ type DiscoveryAPI interface { FindResources(ctx, q ResourceQuery) ([]Resource, e
 
 Only the azure connector (`internal/connect/azure`) and `cmd/termetry` use these; everything else reads through a connection.
 
-`guard.Policy()` is an azcore per-call policy that checks every request against the allowlist in spec component 16 and fails closed. Every client in `internal/azure` is built with `ClientOptions()`; a test walks the package and fails if any client is built without it.
+`guard.List` is one connector's allowlist (spec component 16): rules of method, host and path, and paths denied even when a rule allows them. `List.Check` decides a request; `List.Policy()` applies it as an azcore per-call policy and `List.Transport(next)` as an `http.RoundTripper`. Both fail closed and write the audit log. The azure list is `azure.Allowlist`; every client in `internal/azure` is built with `ClientOptions()`, and a test walks the package and fails if any client is built without it. The github connector builds its `http.Client` on `github.Allowlist(host).Transport(...)`, with the token added below the guard.
 
 ### Rendering (`internal/render`, `chart`, `pixels`)
 

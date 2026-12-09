@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,58 +15,53 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 )
 
-const res = "/subscriptions/s/resourceGroups/g/providers/Microsoft.ApiManagement/service/x"
+// list is a made-up connector's allowlist: GET on two paths of one host.
+var list = List{
+	Name: "test",
+	Allow: []Rule{
+		{Method: "GET", Host: regexp.MustCompile(`^api\.example\.com$`), Path: regexp.MustCompile(`^/items(/[0-9]+)?$`)},
+		{Method: "GET", Host: regexp.MustCompile(`^api\.example\.com$`), Path: regexp.MustCompile(`^/repos/[^/]+/[^/]+/runs$`)},
+	},
+	Deny: []*regexp.Regexp{regexp.MustCompile(`/secrets(/|$)`)},
+}
 
 func TestCheck(t *testing.T) {
-	allow := []struct{ m, u string }{
-		{"GET", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metrics?api-version=2023"},
-		{"GET", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
-		{"POST", "https://api.loganalytics.io/v1" + res + "/query"},
-		{"POST", "https://api.loganalytics.io/v1/workspaces/abc/query"},
-		{"POST", "https://westus2.metrics.monitor.azure.com/subscriptions/s/metrics:getBatch"},
+	allow := []string{
+		"https://api.example.com/items",
+		"https://api.example.com/items/42?page=2",
+		"https://API.example.com/repos/o/r/runs",
 	}
-	for _, c := range allow {
-		u, _ := url.Parse(c.u)
-		if err := Check(c.m, u); err != nil {
-			t.Errorf("%s %s: %v", c.m, c.u, err)
+	for _, s := range allow {
+		u, _ := url.Parse(s)
+		if err := list.Check("GET", u); err != nil {
+			t.Errorf("GET %s: %v", s, err)
 		}
 	}
 	block := []struct{ m, u string }{
-		{"PUT", "https://management.azure.com" + res},
-		{"PATCH", "https://management.azure.com" + res},
-		{"DELETE", "https://management.azure.com" + res},
-		{"POST", "https://management.azure.com" + res + "/restart"},
-		{"POST", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/a/listKeys"},
-		{"GET", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.Web/sites/w/config/appsettings"},
-		{"POST", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.Web/sites/w/config/appsettings/list"},
-		{"GET", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.KeyVault/vaults/v/secrets"},
-		{"POST", "https://management.azure.com" + res + "/listSecrets"},
-		{"GET", "https://example.com/anything"},
-		{"GET", "http://management.azure.com" + res},
-		{"POST", "https://api.loganalytics.io/v1" + res + "/query/../../delete"},
-		{"POST", "https://evil.metrics.monitor.azure.com.example.com/subscriptions/s/metrics:getBatch"},
-		// the discovery endpoints (#2) allow only their reads
-		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2022"}, // removed with the agent (#161)
-		{"PUT", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
-		{"PATCH", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
-		{"DELETE", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources"},
-		{"PUT", "https://management.azure.com/subscriptions/s/resourceGroups/g/providers/Microsoft.ResourceGraph/queries/saved"},
-		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resourcesHistory"},
-		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resources/../../subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/a/listKeys"},
-		{"POST", "https://management.azure.com/providers/Microsoft.ResourceGraph/resourceChanges"},
-		{"POST", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
-		{"PUT", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
-		{"DELETE", "https://management.azure.com" + res + "/providers/Microsoft.Insights/metricDefinitions"},
-		{"PUT", "https://management.azure.com" + res + "/providers/Microsoft.Insights/diagnosticSettings/d"},
-		{"GET", "https://api.loganalytics.io/v1" + res + "/metadata"},
-		{"POST", "https://api.loganalytics.io/v1" + res + "/search"},
-		{"GET", "https://management.azure.com" + res + "/subscriptions/listSecrets"},
+		{"POST", "https://api.example.com/items"},
+		{"PUT", "https://api.example.com/items/42"},
+		{"PATCH", "https://api.example.com/items/42"},
+		{"DELETE", "https://api.example.com/items/42"},
+		{"HEAD", "https://api.example.com/items"},
+		{"GET", "http://api.example.com/items"},
+		{"GET", "https://api.example.com.evil.com/items"},
+		{"GET", "https://evil.com/items"},
+		{"GET", "https://api.example.com/items/42/delete"},
+		{"GET", "https://api.example.com/repos/o/r/runs/../../../admin"},
+		{"GET", "https://api.example.com/repos/o/r/runs/%2e%2e/x"},
+		{"GET", "https://api.example.com/items/./42"},
+		{"GET", "https://api.example.com/repos/o/secrets/runs"},
+		{"GET", "https://api.example.com/repos/o/r/runs/"},
 	}
 	for _, c := range block {
 		u, _ := url.Parse(c.u)
-		if err := Check(c.m, u); !errors.Is(err, ErrBlocked) {
+		if err := list.Check(c.m, u); !errors.Is(err, ErrBlocked) {
 			t.Errorf("%s %s: expected a block, got %v", c.m, c.u, err)
 		}
+	}
+	u, _ := url.Parse("https://api.example.com/items")
+	if err := (List{}).Check("GET", u); !errors.Is(err, ErrBlocked) {
+		t.Errorf("an empty list allowed a GET: %v", err)
 	}
 }
 
@@ -76,20 +72,49 @@ func (s *spy) Do(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: 200, Body: http.NoBody, Header: http.Header{}}, nil
 }
 
-// TestPolicyStopsBeforeSending runs real requests through an azcore pipeline
-// and proves a refused request never reaches the transport.
-func TestPolicyStopsBeforeSending(t *testing.T) {
+func (s *spy) RoundTrip(r *http.Request) (*http.Response, error) { return s.Do(r) }
+
+// TestTransportStopsBeforeSending: a plain HTTP client built on Transport
+// never sends a refused request, and every request is audited without its
+// query string.
+func TestTransportStopsBeforeSending(t *testing.T) {
 	dir := t.TempDir()
 	SetAuditPath(filepath.Join(dir, "audit.log"))
-	defer SetAuditPath(filepath.Join(dir, "unused.log"))
+	defer SetAuditPath("")
+	tr := &spy{}
+	c := &http.Client{Transport: list.Transport(tr)}
+	for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
+		req, _ := http.NewRequest(m, "https://api.example.com/items/42", strings.NewReader("{}"))
+		if _, err := c.Do(req); !errors.Is(err, ErrBlocked) {
+			t.Errorf("%s: %v", m, err)
+		}
+	}
+	if tr.sent != 0 {
+		t.Fatalf("%d blocked requests reached the transport", tr.sent)
+	}
+	resp, err := c.Get("https://api.example.com/items?token=x")
+	if err != nil || tr.sent != 1 {
+		t.Fatalf("GET: %v (sent %d)", err, tr.sent)
+	}
+	resp.Body.Close()
+	log, _ := os.ReadFile(filepath.Join(dir, "audit.log"))
+	s := string(log)
+	if strings.Count(s, "BLOCK") != 4 || strings.Count(s, "allow GET") != 1 || strings.Contains(s, "token=x") {
+		t.Errorf("audit log:\n%s", s)
+	}
+}
+
+// TestPolicyStopsBeforeSending: the same through an azcore pipeline.
+func TestPolicyStopsBeforeSending(t *testing.T) {
+	SetAuditPath("")
 	tr := &spy{}
 	pl := runtime.NewPipeline("test", "v0", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport:       tr,
-		PerCallPolicies: []policy.Policy{Policy()},
+		PerCallPolicies: []policy.Policy{list.Policy()},
 		Retry:           policy.RetryOptions{MaxRetries: -1},
 	})
 	for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
-		req, _ := runtime.NewRequest(context.Background(), m, "https://management.azure.com"+res+"?api-version=1")
+		req, _ := runtime.NewRequest(context.Background(), m, "https://api.example.com/items")
 		if _, err := pl.Do(req); !errors.Is(err, ErrBlocked) {
 			t.Errorf("%s: %v", m, err)
 		}
@@ -97,122 +122,8 @@ func TestPolicyStopsBeforeSending(t *testing.T) {
 	if tr.sent != 0 {
 		t.Fatalf("%d blocked requests reached the transport", tr.sent)
 	}
-	req, _ := runtime.NewRequest(context.Background(), "GET", "https://management.azure.com"+res+"?api-version=1&secret=x")
+	req, _ := runtime.NewRequest(context.Background(), "GET", "https://api.example.com/items")
 	if _, err := pl.Do(req); err != nil || tr.sent != 1 {
 		t.Fatalf("GET: %v (sent %d)", err, tr.sent)
-	}
-	log, _ := os.ReadFile(filepath.Join(dir, "audit.log"))
-	s := string(log)
-	if strings.Count(s, "BLOCK") != 4 || strings.Count(s, "allow GET") != 1 || strings.Contains(s, "secret=x") {
-		t.Errorf("audit log:\n%s", s)
-	}
-}
-
-// TestWorkspaceQueries (#34, #39): workspace and Application Insights
-// queries use endpoints already on the list, so the list doesn't change.
-// Their POSTs pass; other verbs on the query paths, the classic
-// Application Insights API, and writes on subscription and resource-group
-// paths are blocked. IDs are placeholders.
-func TestWorkspaceQueries(t *testing.T) {
-	const (
-		ws   = "/subscriptions/s/resourceGroups/g/providers/Microsoft.OperationalInsights/workspaces/w"
-		comp = "/subscriptions/s/resourceGroups/g/providers/Microsoft.Insights/components/app"
-		guid = "00000000-0000-0000-0000-000000000000"
-	)
-	query := []string{
-		"https://api.loganalytics.io/v1" + ws + "/query",
-		"https://api.loganalytics.io/v1" + comp + "/query",
-		"https://api.loganalytics.io/v1/workspaces/" + guid + "/query",
-	}
-	for _, q := range query {
-		u, _ := url.Parse(q)
-		if err := Check("POST", u); err != nil {
-			t.Errorf("POST %s: %v", q, err)
-		}
-		for _, m := range []string{"GET", "PUT", "PATCH", "DELETE", "HEAD"} {
-			if err := Check(m, u); !errors.Is(err, ErrBlocked) {
-				t.Errorf("%s %s: expected a block, got %v", m, q, err)
-			}
-		}
-	}
-	block := []struct{ m, u string }{
-		{"POST", "https://api.applicationinsights.io/v1/apps/" + guid + "/query"},
-		{"GET", "https://api.applicationinsights.io/v1/apps/" + guid + "/query?query=requests"},
-		{"GET", "https://api.applicationinsights.io/v1/apps/" + guid + "/metrics/requests/count"},
-		{"POST", "https://api.loganalytics.io/v1/workspaces/" + guid + "/query/../purge"},
-		{"POST", "https://management.azure.com" + ws + "/purge"},
-		{"POST", "https://management.azure.com" + ws + "/sharedKeys"},
-		{"POST", "https://management.azure.com" + ws + "/regenerateSharedKey"},
-		{"POST", "https://management.azure.com" + comp + "/ApiKeys"},
-		{"PUT", "https://management.azure.com" + ws},
-		{"DELETE", "https://management.azure.com" + comp},
-		{"PUT", "https://management.azure.com/subscriptions/s"},
-		{"DELETE", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
-		{"PUT", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
-		{"PATCH", "https://management.azure.com/subscriptions/s/resourcegroups/g"},
-	}
-	for _, c := range block {
-		u, _ := url.Parse(c.u)
-		if err := Check(c.m, u); !errors.Is(err, ErrBlocked) {
-			t.Errorf("%s %s: expected a block, got %v", c.m, c.u, err)
-		}
-	}
-	// The parameter lists' reads (#39) are ARM GETs.
-	for _, g := range []string{"https://management.azure.com/subscriptions?api-version=2022", "https://management.azure.com/subscriptions/s/resourcegroups?api-version=2022"} {
-		u, _ := url.Parse(g)
-		if err := Check("GET", u); err != nil {
-			t.Errorf("GET %s: %v", g, err)
-		}
-	}
-	if len(postAllow) != 3 {
-		t.Errorf("the POST allowlist changed: %d entries", len(postAllow))
-	}
-}
-
-// TestParameterLists (#39): a dashboard parameter lists its choices with
-// ARM GET /subscriptions and GET /subscriptions/{id}/resourcegroups. Those
-// reads pass the guard; every write on the same paths is stopped before it
-// is sent. IDs are placeholders.
-func TestParameterLists(t *testing.T) {
-	SetAuditPath("")
-	tr := &spy{}
-	pl := runtime.NewPipeline("test", "v0", runtime.PipelineOptions{}, &policy.ClientOptions{
-		Transport:       tr,
-		PerCallPolicies: []policy.Policy{Policy()},
-		Retry:           policy.RetryOptions{MaxRetries: -1},
-	})
-	const sub = "00000000-0000-0000-0000-000000000000"
-	paths := []string{
-		"/subscriptions",
-		"/subscriptions/" + sub,
-		"/subscriptions/" + sub + "/resourcegroups",
-		"/subscriptions/" + sub + "/resourcegroups/rg",
-		"/subscriptions/" + sub + "/resourceGroups/rg",
-	}
-	for _, p := range paths {
-		for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
-			req, _ := runtime.NewRequest(context.Background(), m, "https://management.azure.com"+p+"?api-version=2021-04-01")
-			if _, err := pl.Do(req); !errors.Is(err, ErrBlocked) {
-				t.Errorf("%s %s: expected a block, got %v", m, p, err)
-			}
-		}
-	}
-	for _, p := range []string{"/subscriptions/" + sub + "/resourcegroups/rg/exportTemplate", "/subscriptions/" + sub + "/resourcegroups/rg/moveResources"} {
-		req, _ := runtime.NewRequest(context.Background(), "POST", "https://management.azure.com"+p+"?api-version=2021-04-01")
-		if _, err := pl.Do(req); !errors.Is(err, ErrBlocked) {
-			t.Errorf("POST %s: expected a block, got %v", p, err)
-		}
-	}
-	if tr.sent != 0 {
-		t.Fatalf("%d blocked requests reached the transport", tr.sent)
-	}
-	for _, p := range []string{"/subscriptions?api-version=2022-12-01", "/subscriptions/" + sub + "/resourcegroups?api-version=2021-04-01"} {
-		req, _ := runtime.NewRequest(context.Background(), "GET", "https://management.azure.com"+p)
-		if _, err := pl.Do(req); err != nil {
-			t.Errorf("GET %s: %v", p, err)
-		}
-	}
-	if tr.sent != 2 {
-		t.Errorf("the two list reads were sent %d times", tr.sent)
 	}
 }

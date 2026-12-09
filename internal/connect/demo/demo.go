@@ -2,8 +2,9 @@
 // place of every connection, so a dashboard renders without Azure. It is
 // not a connector type in the file format or the schema.
 //
-// It answers azure-shaped queries (metrics and logs) and ignores keys it
-// doesn't know. Every value is a function of the query and the time bucket,
+// It answers azure-shaped queries (metrics and logs) and github ones
+// (issues, prs, runs: made-up items through the github connector's own
+// frames), and ignores keys it doesn't know. Every value is a function of the query and the time bucket,
 // never of the clock or a random seed, so refreshes, zooms, a previous
 // window and tests all see the same numbers. Shapes are chosen from names:
 // a metric's name and split, a log column's name.
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/connect/github"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
@@ -106,6 +108,12 @@ func read(q connect.Query) query {
 // <placeholder> brackets, and says the data is demo data.
 func (c *Connection) Describe(q connect.Query) connect.Description {
 	v := read(q)
+	if github.IsKind(v.Kind) {
+		d := github.Describe(v.Kind, "", q.Fields)
+		d.Caption += " · " + Caption
+		d.From = Caption
+		return d
+	}
 	name := shortName(v.Resource)
 	if name == "" {
 		name = shortName(v.Workspace)
@@ -152,6 +160,9 @@ func shortName(id string) string {
 func (c *Connection) Query(_ context.Context, q connect.Query, w data.Window) ([]frame.Frame, error) {
 	v := read(q)
 	now := c.now()
+	if github.IsKind(v.Kind) {
+		return github.Frames(q.Fields, github.DemoItems(q.Fields, w), w, now), nil
+	}
 	if v.Metric != "" || v.Kind == "metrics" {
 		return []frame.Frame{metrics(v, w, now)}, nil
 	}

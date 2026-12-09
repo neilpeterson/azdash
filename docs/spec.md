@@ -28,8 +28,8 @@ Decided: the long-term goal is **Grafana in the terminal**: a fast, beautiful, k
 **Azure-isms in the core today**, accepted for now and not to be added to:
 - A query with no `connection:` uses the `azure` connection, which always exists.
 - Parameter types `subscription` and `resource-group` (and their choices through an azure connection) are Azure's.
-- The read-only guard (component 16) checks HTTP requests to Azure hosts; GitHub (#96) will join it (a plain-HTTP form of the check with a GitHub allowlist: GET on the REST API). Connectors that don't speak HTTP (SQL, #98) need their own read-only contract.
-- The demo connection answers azure-shaped queries.
+- Unwound (#96): the read-only guard (component 16) was Azure's allowlist; now each HTTP connector declares its own (azure, github) and the guard applies it to the Azure SDK pipeline or a plain HTTP transport. Connectors that don't speak HTTP (SQL, #98) need their own read-only contract.
+- The demo connection answers azure-shaped queries (and github ones since #96).
 - The samples and docs are all Azure.
 
 Each of these is unwound when a second connector needs it, not ahead of time.
@@ -53,7 +53,7 @@ Decided (#44): for now, termetry is a general Azure Monitor dashboard for any re
 ### Sign-in belongs to other tools
 
 Decided: termetry never handles credentials. It never asks for, stores, caches or logs a password, key, token or connection string, in the dashboard file, settings.yaml, the cache, the history or the audit log. Every connector signs in through a local tool the user already uses and that keeps its own credentials: Azure through the Azure CLI (`az login`, reused by the credential), and any future connector through its own CLI or the OS credential store. termetry only names *what* to read (resource IDs, workspace IDs, queries), never *how to sign in* to it. Reads that return secrets stay blocked by the read-only guard (component 16), so a dashboard edit can't fetch one either. When sign-in is missing or expired, termetry says which tool to run (`run az login`), and never offers to sign in itself.
-- Decided (#96): **a connector asks the tool for a token and makes the requests itself**, as the Azure credential asks `az` for one. GitHub will ask `gh auth token` when it needs a token, hold it in memory only, and call the GitHub REST API, so its requests pass the read-only guard and the audit log like Azure's (component 16). A connector doesn't run the tool's own commands for data: the guard would never see those requests, and read-only would rest on a list of allowed commands alone.
+- Decided and built (#96): **a connector asks the tool for a token and makes the requests itself**, as the Azure credential asks `az` for one. GitHub will ask `gh auth token` when it needs a token, hold it in memory only, and call the GitHub REST API, so its requests pass the read-only guard and the audit log like Azure's (component 16). A connector doesn't run the tool's own commands for data: the guard would never see those requests, and read-only would rest on a list of allowed commands alone.
 
 ### Widgets and data connections
 
@@ -100,7 +100,33 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
     | `resource-graph` | Resource Graph queries (inventory) | new |
     | `health` | Resource Health status and fired alerts | set aside (#40) |
 
-  - Other connectors are out of scope for #44; the interfaces must allow them without changing widgets. Tracked: GitHub through `gh` (#96), Azure Data Explorer as an azure query kind (#97), SQL (#98), and the connector contract they build on (#99). Later candidates: Prometheus, Loki, OpenTelemetry. An MCP server is not a data source: MCP tools are built for a model to read, with no stable output shape, no time-window contract and no enforceable read-only, so termetry doesn't read through MCP.
+  - The **`github`** connector (#96, decided hands-on with the maintainer): a repository's issues, pull requests and Actions runs, as tables of items or as counts per time bucket. Code in `internal/connect/github`; the user guide is docs/dashboards.md (Queries on a github connection).
+    - **Sign-in.** As decided in Sign-in belongs to other tools: the connection asks `gh auth token --hostname <host>` (no shell) when it first needs a token, keeps it in memory for the process (shared by every github connection on that host) and calls the REST API itself with `Authorization: Bearer`, `X-GitHub-Api-Version: 2022-11-28`. Opening a connection makes no request. `gh` missing or not signed in, or a 401 (which drops the held token so the next query asks again), is a `SignIn` error: `not signed in to GitHub: run gh auth login` (an Enterprise host: `not signed in to <host>: run gh auth login --hostname <host>`); `gh` not installed: `the GitHub CLI (gh) isn't installed: install it, then run gh auth login`.
+    - **Connection settings.** `repo` (`owner/name`, the queries' default) and `host` (GitHub Enterprise Server, `github.example.com`; default github.com, whose API is `https://api.github.com`; an Enterprise host's is `https://<host>/api/v3`). Both optional; any other key: `unknown setting "<key>": a github connection takes type, repo and host (it signs in with gh auth login)`. There is no default github connection: a query names one. The cache key covers `repo` and `host`.
+    - **Query kinds.** Fixed kinds, no generic API kind (a generic GET would put every path, Actions variables' values included, on the allowlist):
+
+      | Kind | Reads | Keys |
+      |---|---|---|
+      | `issues` | `GET /search/issues` with `is:issue` | `repo`, `state` (`open`, `closed`, `all`), `labels` (a list, all required), `author`, `assignee`, `search`, `count`, `split`, `columns`, `limit` |
+      | `prs` | `GET /search/issues` with `is:pr` | as `issues`; `state` also takes `merged` |
+      | `runs` | `GET /repos/{owner}/{repo}/actions/runs`, or `…/actions/workflows/{workflow}/runs` with `workflow` | `repo`, `workflow` (file name or ID), `branch`, `event`, `status` (passed to the API: a status or a conclusion), `count`, `split`, `columns`, `limit` |
+
+      A query's `repo` wins over its connection's; with neither, `a github query needs repo (on the query or its connection): owner/name`. Issues and PRs use the search API (it can filter PRs by label and by date, which the list endpoints can't): the keys become qualifiers (`repo:o/r is:pr is:open label:"x" author:a assignee:b`), and `search` is appended as written for anything else (`review:required draft:false`). Releases, commits and the like are later issues.
+    - **Tables.** Without `count`, a query is a `table`, one row per item, newest first (search sorted by `updated`; runs as the API orders them). An issues or prs table shows what matches now and ignores the window (open bugs are open bugs on any range); its `state` defaults to `open`. A runs table shows the runs created in the window (`created=<start>..<end − 1s>`). `columns` picks the fields and their order, the connector's version of KQL's `project` (the table widget has no column option; it stays with the query); unknown names are an error that lists the kind's columns. Field names follow `gh --json` where they exist:
+
+      | Kind | Every column (default columns in bold) |
+      |---|---|
+      | `issues` | **number**, **title**, state, **author**, **labels** (comma-joined), assignees, comments, createdAt, **updatedAt**, closedAt, url |
+      | `prs` | **number**, **title**, state (`open`, `closed` or `merged`), draft, **author**, **labels**, assignees, comments, createdAt, **updatedAt**, closedAt, mergedAt, url |
+      | `runs` | number (the run number), **workflow**, **title**, **branch**, event, status, **conclusion** (nil until finished), author (the actor), **createdAt**, startedAt, updatedAt, **duration** (seconds from start to last update, finished runs only; unit `seconds`), url |
+    - **Counts.** `count: created | closed` (issues), `created | closed | merged` (prs), `created` (runs) makes a query a `series-long` frame: the items whose counted time falls in the window (the search gets `<count>:<start>..<end − 1s>`, runs `created=`; items outside `[start, end)` are dropped), counted per bucket of the window's grain (a bucket is the time truncated to the grain). Fields: `time`, the split (a string field named after it) when set, and `count` (unit `count`, aggregation `count`). `split` is `state`, `label` (an item counts under each of its labels; none is `none`) or `author` for issues and prs, and `conclusion` (a run still going counts under its status), `status`, `workflow`, `branch`, `event` or `author` for runs. `split` without `count`, and `columns` with it, are errors. A count with no `state` counts every state. Counts are `Incremental` (each bucket is its own items); tables are fetched in full.
+    - **Limits.** `limit` (1–1000) is how many items a query reads: 100 by default for a table, 1000 (the APIs' most) for a count; pages of 100. When more matched than were read, `Meta.Capped` is the limit (the pane's `(truncated)`).
+    - **Rate limits and refresh.** No interval of its own: the usual refresh intervals by range. A 403 or 429 with `Retry-After`, or with `X-RateLimit-Remaining: 0` (until `X-RateLimit-Reset`), is a `Delayer`: `GitHub rate limit reached: retrying in 3m0s`. Conditional requests (ETags, which GitHub doesn't count against the limit) are left for later.
+    - **Other errors.** 403: `no read access to <owner/repo>[: <GitHub's message>]`; 404: `not found: <owner/repo> (or no read access)` (with a workflow, `workflow <w> in <owner/repo>`); 422: `GitHub rejected the query: <GitHub's message>`; others `GitHub answered <status>: <message>`; a network failure `can't reach GitHub: …`.
+    - **Describe.** Name: the repository's name; caption: `open issues · bug`, `PRs merged by author`, `runs · ci.yml`; from: GitHub. An empty table says `no open issues match` or `no runs in this range`.
+    - **Demo.** The demo connection answers `issues`, `prs` and `runs` queries with made-up items (a function of the query and the window, never the clock) through the connector's own frame code, so demo frames have the real columns.
+    - Rejected: running `gh` commands for data (see Sign-in); GitHub's MCP server (see below); GraphQL (one POST endpoint takes queries and mutations, so it stays off the allowlist); a generic `api` kind with a path; a table widget `columns` option (a widget change for every connector; it may come later as its own issue); windowing issue and PR tables by their created or updated time (an "open bugs" pane on 1h would show only bugs from the last hour).
+  - Other connectors are out of scope for #44; the interfaces must allow them without changing widgets. Built: GitHub (#96, above). Tracked: Azure Data Explorer as an azure query kind (#97), SQL (#98), and the connector contract they build on (#99). Later candidates: Prometheus, Loki, OpenTelemetry. An MCP server is not a data source: MCP tools are built for a model to read, with no stable output shape, no time-window contract and no enforceable read-only, so termetry doesn't read through MCP.
 - **Widgets.** A widget is a kind of pane (Grafana's panel types), named by the pane's `type:`. Each declares its options (decoded from the pane's `options:`) and which frame shapes it accepts; a pane whose data doesn't fit says so in the pane instead of drawing nonsense. In scope for #44:
 
   | Widget | Shows | Status |
@@ -567,6 +593,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
    - Explored: Log Analytics KQL through `azlogs.Client.QueryResource` (resource-centric query: a read-only POST to the Log Analytics query API scoped to the resource ID, using the resource's diagnostic settings, so no workspace ID is configured). Timespan from the view; row cap appended.
    - Endpoints used (all reads): Azure Monitor metrics list `GET {resourceId}/providers/Microsoft.Insights/metrics` on ARM; Log Analytics `POST https://api.loganalytics.io/v1/{resourceId}/query`. The agent's discovery tools used metric definitions and Resource Graph; both went with the agent (#161), and Resource Graph's POST left the guard's allowlist.
    - Decided: workspace-scoped queries (#34, component 9) and KQL charts (#35, component 4).
+   - Decided (#96): GitHub, the second connector: `GET /search/issues` for issues and pull requests, `GET /repos/{owner}/{repo}/actions/runs` and `GET /repos/{owner}/{repo}/actions/workflows/{workflow}/runs` for Actions runs, on `api.github.com` or an Enterprise host's `/api/v3`. See the github connector under Widgets and data connections.
    - Open: metric batching across panes, other resource types.
 
 13. **Authentication**
@@ -579,6 +606,7 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
       - Network failure or timeout (45s on first load, 3 minutes for a background refresh; see component 14, #112): keep the last data and show `refresh failed`.
       - Query returns nothing because diagnostic logs aren't sent to Log Analytics: `no rows; is diagnostic logging on for <resource>?` (shown when a range has zero rows).
     - Decided: credentials only ever come from the user's own tools (see Sign-in belongs to other tools); termetry adds no credential types of its own.
+    - Decided (#96): the github connector's messages follow the same rules (sign-in names `gh auth login`, a rate limit backs off like a 429, 403 and 404 name the repository); they are listed with the connector.
     - Open: tenant/subscription selection.
 
 14. **Data loading & refresh**
@@ -617,11 +645,13 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
 16. **Security: read-only guarantee**
     - Requirement: termetry is 100% read-only against Azure regardless of the RBAC of the `az` context. The only thing it writes is its own config files.
     - Leaning (defense in depth; the guarantee comes from code, not from RBAC):
-      1. No shell, no `az` subprocess and no generic REST call: termetry makes only the requests its connectors need.
-      2. A request allowlist in the HTTP pipeline for the whole process: GET on ARM, plus only known read-only POST endpoints. Everything else is refused before it is sent. Fails closed, and tests prove PUT/PATCH/DELETE are blocked. The POST list:
+      1. No shell and no generic REST call: termetry makes only the requests its connectors need. The only subprocesses are the sign-in tools asked for a token (`az`, through the Azure CLI credential, and `gh auth token`), never for data.
+      2. A request allowlist per connector in its HTTP pipeline (#96): `guard.List` (rules of method, host and path, plus paths denied even when a rule allows them), applied by `List.Policy()` to Azure SDK clients and by `List.Transport()` to a plain HTTP client. Every list also refuses anything but https and any path with a `.` or `..` segment (decoded). Everything a list doesn't allow is refused before it is sent, and every request, allowed or refused, is audited. Fails closed (an empty list allows nothing). Each connector's tests prove its own client refuses PUT/PATCH/DELETE/POST on its read paths, and its blocked paths, before sending, with `connecttest.Guard`.
+         - **azure** (`internal/azure`, `Allowlist`): GET on ARM, plus only known read-only POST endpoints. The POST list:
          - Log Analytics query: `https://api.loganalytics.io/v1/{resourceId}/query` and `/v1/workspaces/{id}/query`.
          - Metrics batch: `POST https://{region}.metrics.monitor.azure.com/subscriptions/{id}/metrics:getBatch`.
          - Token requests to Entra ID are made by the credential, not by termetry's tools.
+         - **github** (`internal/connect/github`, `Allowlist(host)`): GET only, on `api.github.com` (or the Enterprise host with `/api/v3` in front), and only `/search/issues`, `/repos/{owner}/{repo}/actions/runs` and `/repos/{owner}/{repo}/actions/workflows/{workflow}/runs`. GraphQL (`POST /graphql`), Actions secrets and variables, logs and every write are refused. The token is added below the guard, so a refused request never asks `gh` for one.
       3. Secret-returning "reads" are blocked even though they are not writes (`listKeys`, `listSecrets`, `listCredentials`, app settings `list`, and so on).
       4. Declarative config only: no commands, scripts, webhooks or arbitrary URLs, so a file, whoever edits it, cannot become an action.
       5. Config writes are confined to the dashboard file being edited, schema-validated, diffed, shown to the user and versioned, so any change can be undone.

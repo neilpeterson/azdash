@@ -5,20 +5,44 @@
   "properties": {
     "connections": {
       "additionalProperties": {
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "azure"
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "azure"
+              },
+              "workspace": {
+                "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           },
-          "workspace": {
-            "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "description": "GitHub Enterprise Server host (github.example.com); default github.com",
+                "type": "string"
+              },
+              "repo": {
+                "description": "repository as owner/name",
+                "type": "string"
+              },
+              "type": {
+                "const": "github"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "type"
-        ],
-        "type": "object"
+        ]
       },
       "description": "Named data sources; an azure connection exists even when not named.",
       "type": "object"
@@ -449,93 +473,364 @@
           },
           "queries": {
             "items": {
-              "oneOf": [
+              "anyOf": [
                 {
-                  "additionalProperties": false,
-                  "properties": {
-                    "aggregation": {
-                      "enum": [
-                        "sum",
-                        "avg",
-                        "min",
-                        "max",
-                        "count"
-                      ]
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aggregation": {
+                          "enum": [
+                            "sum",
+                            "avg",
+                            "min",
+                            "max",
+                            "count"
+                          ]
+                        },
+                        "connection": {
+                          "description": "the connection it runs on (default azure)",
+                          "type": "string"
+                        },
+                        "incremental": {
+                          "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "const": "metrics"
+                        },
+                        "label": {
+                          "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                          "type": "string"
+                        },
+                        "metric": {
+                          "type": "string"
+                        },
+                        "resource": {
+                          "description": "Azure resource ID",
+                          "type": "string"
+                        },
+                        "split": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "resource",
+                        "metric"
+                      ],
+                      "type": "object"
                     },
-                    "connection": {
-                      "description": "the connection it runs on (default azure)",
-                      "type": "string"
-                    },
-                    "incremental": {
-                      "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
-                      "type": "boolean"
-                    },
-                    "kind": {
-                      "const": "metrics"
-                    },
-                    "label": {
-                      "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
-                      "type": "string"
-                    },
-                    "metric": {
-                      "type": "string"
-                    },
-                    "resource": {
-                      "description": "Azure resource ID",
-                      "type": "string"
-                    },
-                    "split": {
-                      "type": "string"
+                    {
+                      "additionalProperties": false,
+                      "not": {
+                        "required": [
+                          "resource",
+                          "workspace"
+                        ]
+                      },
+                      "properties": {
+                        "connection": {
+                          "description": "the connection it runs on (default azure)",
+                          "type": "string"
+                        },
+                        "incremental": {
+                          "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "const": "logs"
+                        },
+                        "kql": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                          "type": "string"
+                        },
+                        "resource": {
+                          "description": "Azure resource ID (a resource, or an Application Insights component)",
+                          "type": "string"
+                        },
+                        "workspace": {
+                          "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "kql"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "kind",
-                    "resource",
-                    "metric"
-                  ],
-                  "type": "object"
+                  ]
                 },
                 {
-                  "additionalProperties": false,
-                  "not": {
-                    "required": [
-                      "resource",
-                      "workspace"
-                    ]
-                  },
-                  "properties": {
-                    "connection": {
-                      "description": "the connection it runs on (default azure)",
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "assignee": {
+                          "type": "string"
+                        },
+                        "author": {
+                          "type": "string"
+                        },
+                        "columns": {
+                          "description": "a table's columns, in order",
+                          "items": {
+                            "enum": [
+                              "number",
+                              "title",
+                              "state",
+                              "author",
+                              "labels",
+                              "assignees",
+                              "comments",
+                              "createdAt",
+                              "updatedAt",
+                              "closedAt",
+                              "url"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "connection": {
+                          "description": "the connection it runs on (default azure)",
+                          "type": "string"
+                        },
+                        "count": {
+                          "enum": [
+                            "created",
+                            "closed"
+                          ]
+                        },
+                        "incremental": {
+                          "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "const": "issues"
+                        },
+                        "label": {
+                          "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                          "type": "string"
+                        },
+                        "labels": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "limit": {
+                          "maximum": 1000,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "repo": {
+                          "description": "repository as owner/name",
+                          "type": "string"
+                        },
+                        "search": {
+                          "description": "more GitHub search qualifiers, e.g. review:required draft:false",
+                          "type": "string"
+                        },
+                        "split": {
+                          "enum": [
+                            "state",
+                            "label",
+                            "author"
+                          ]
+                        },
+                        "state": {
+                          "enum": [
+                            "open",
+                            "closed",
+                            "all"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
                     },
-                    "incremental": {
-                      "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
-                      "type": "boolean"
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "assignee": {
+                          "type": "string"
+                        },
+                        "author": {
+                          "type": "string"
+                        },
+                        "columns": {
+                          "description": "a table's columns, in order",
+                          "items": {
+                            "enum": [
+                              "number",
+                              "title",
+                              "state",
+                              "draft",
+                              "author",
+                              "labels",
+                              "assignees",
+                              "comments",
+                              "createdAt",
+                              "updatedAt",
+                              "closedAt",
+                              "mergedAt",
+                              "url"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "connection": {
+                          "description": "the connection it runs on (default azure)",
+                          "type": "string"
+                        },
+                        "count": {
+                          "enum": [
+                            "created",
+                            "closed",
+                            "merged"
+                          ]
+                        },
+                        "incremental": {
+                          "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "const": "prs"
+                        },
+                        "label": {
+                          "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                          "type": "string"
+                        },
+                        "labels": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "limit": {
+                          "maximum": 1000,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "repo": {
+                          "description": "repository as owner/name",
+                          "type": "string"
+                        },
+                        "search": {
+                          "description": "more GitHub search qualifiers, e.g. review:required draft:false",
+                          "type": "string"
+                        },
+                        "split": {
+                          "enum": [
+                            "state",
+                            "label",
+                            "author"
+                          ]
+                        },
+                        "state": {
+                          "enum": [
+                            "open",
+                            "closed",
+                            "merged",
+                            "all"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
                     },
-                    "kind": {
-                      "const": "logs"
-                    },
-                    "kql": {
-                      "type": "string"
-                    },
-                    "label": {
-                      "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
-                      "type": "string"
-                    },
-                    "resource": {
-                      "description": "Azure resource ID (a resource, or an Application Insights component)",
-                      "type": "string"
-                    },
-                    "workspace": {
-                      "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
-                      "type": "string"
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "branch": {
+                          "type": "string"
+                        },
+                        "columns": {
+                          "description": "a table's columns, in order",
+                          "items": {
+                            "enum": [
+                              "number",
+                              "workflow",
+                              "title",
+                              "branch",
+                              "event",
+                              "status",
+                              "conclusion",
+                              "author",
+                              "createdAt",
+                              "startedAt",
+                              "updatedAt",
+                              "duration",
+                              "url"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "connection": {
+                          "description": "the connection it runs on (default azure)",
+                          "type": "string"
+                        },
+                        "count": {
+                          "enum": [
+                            "created"
+                          ]
+                        },
+                        "event": {
+                          "type": "string"
+                        },
+                        "incremental": {
+                          "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                          "type": "boolean"
+                        },
+                        "kind": {
+                          "const": "runs"
+                        },
+                        "label": {
+                          "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                          "type": "string"
+                        },
+                        "limit": {
+                          "maximum": 1000,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "repo": {
+                          "description": "repository as owner/name",
+                          "type": "string"
+                        },
+                        "split": {
+                          "enum": [
+                            "conclusion",
+                            "status",
+                            "workflow",
+                            "branch",
+                            "event",
+                            "author"
+                          ]
+                        },
+                        "status": {
+                          "description": "queued, in_progress, completed, success, failure, cancelled…",
+                          "type": "string"
+                        },
+                        "workflow": {
+                          "description": "workflow file name (ci.yml) or ID",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "kind",
-                    "kql"
-                  ],
-                  "type": "object"
+                  ]
                 }
               ]
             },
@@ -543,93 +838,364 @@
             "type": "array"
           },
           "query": {
-            "oneOf": [
+            "anyOf": [
               {
-                "additionalProperties": false,
-                "properties": {
-                  "aggregation": {
-                    "enum": [
-                      "sum",
-                      "avg",
-                      "min",
-                      "max",
-                      "count"
-                    ]
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "aggregation": {
+                        "enum": [
+                          "sum",
+                          "avg",
+                          "min",
+                          "max",
+                          "count"
+                        ]
+                      },
+                      "connection": {
+                        "description": "the connection it runs on (default azure)",
+                        "type": "string"
+                      },
+                      "incremental": {
+                        "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "metrics"
+                      },
+                      "label": {
+                        "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                        "type": "string"
+                      },
+                      "metric": {
+                        "type": "string"
+                      },
+                      "resource": {
+                        "description": "Azure resource ID",
+                        "type": "string"
+                      },
+                      "split": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "resource",
+                      "metric"
+                    ],
+                    "type": "object"
                   },
-                  "connection": {
-                    "description": "the connection it runs on (default azure)",
-                    "type": "string"
-                  },
-                  "incremental": {
-                    "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
-                    "type": "boolean"
-                  },
-                  "kind": {
-                    "const": "metrics"
-                  },
-                  "label": {
-                    "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
-                    "type": "string"
-                  },
-                  "metric": {
-                    "type": "string"
-                  },
-                  "resource": {
-                    "description": "Azure resource ID",
-                    "type": "string"
-                  },
-                  "split": {
-                    "type": "string"
+                  {
+                    "additionalProperties": false,
+                    "not": {
+                      "required": [
+                        "resource",
+                        "workspace"
+                      ]
+                    },
+                    "properties": {
+                      "connection": {
+                        "description": "the connection it runs on (default azure)",
+                        "type": "string"
+                      },
+                      "incremental": {
+                        "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "logs"
+                      },
+                      "kql": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                        "type": "string"
+                      },
+                      "resource": {
+                        "description": "Azure resource ID (a resource, or an Application Insights component)",
+                        "type": "string"
+                      },
+                      "workspace": {
+                        "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "kql"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "kind",
-                  "resource",
-                  "metric"
-                ],
-                "type": "object"
+                ]
               },
               {
-                "additionalProperties": false,
-                "not": {
-                  "required": [
-                    "resource",
-                    "workspace"
-                  ]
-                },
-                "properties": {
-                  "connection": {
-                    "description": "the connection it runs on (default azure)",
-                    "type": "string"
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "assignee": {
+                        "type": "string"
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "columns": {
+                        "description": "a table's columns, in order",
+                        "items": {
+                          "enum": [
+                            "number",
+                            "title",
+                            "state",
+                            "author",
+                            "labels",
+                            "assignees",
+                            "comments",
+                            "createdAt",
+                            "updatedAt",
+                            "closedAt",
+                            "url"
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      "connection": {
+                        "description": "the connection it runs on (default azure)",
+                        "type": "string"
+                      },
+                      "count": {
+                        "enum": [
+                          "created",
+                          "closed"
+                        ]
+                      },
+                      "incremental": {
+                        "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "issues"
+                      },
+                      "label": {
+                        "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                        "type": "string"
+                      },
+                      "labels": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "limit": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "repo": {
+                        "description": "repository as owner/name",
+                        "type": "string"
+                      },
+                      "search": {
+                        "description": "more GitHub search qualifiers, e.g. review:required draft:false",
+                        "type": "string"
+                      },
+                      "split": {
+                        "enum": [
+                          "state",
+                          "label",
+                          "author"
+                        ]
+                      },
+                      "state": {
+                        "enum": [
+                          "open",
+                          "closed",
+                          "all"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
                   },
-                  "incremental": {
-                    "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
-                    "type": "boolean"
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "assignee": {
+                        "type": "string"
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "columns": {
+                        "description": "a table's columns, in order",
+                        "items": {
+                          "enum": [
+                            "number",
+                            "title",
+                            "state",
+                            "draft",
+                            "author",
+                            "labels",
+                            "assignees",
+                            "comments",
+                            "createdAt",
+                            "updatedAt",
+                            "closedAt",
+                            "mergedAt",
+                            "url"
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      "connection": {
+                        "description": "the connection it runs on (default azure)",
+                        "type": "string"
+                      },
+                      "count": {
+                        "enum": [
+                          "created",
+                          "closed",
+                          "merged"
+                        ]
+                      },
+                      "incremental": {
+                        "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "prs"
+                      },
+                      "label": {
+                        "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                        "type": "string"
+                      },
+                      "labels": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "limit": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "repo": {
+                        "description": "repository as owner/name",
+                        "type": "string"
+                      },
+                      "search": {
+                        "description": "more GitHub search qualifiers, e.g. review:required draft:false",
+                        "type": "string"
+                      },
+                      "split": {
+                        "enum": [
+                          "state",
+                          "label",
+                          "author"
+                        ]
+                      },
+                      "state": {
+                        "enum": [
+                          "open",
+                          "closed",
+                          "merged",
+                          "all"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
                   },
-                  "kind": {
-                    "const": "logs"
-                  },
-                  "kql": {
-                    "type": "string"
-                  },
-                  "label": {
-                    "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
-                    "type": "string"
-                  },
-                  "resource": {
-                    "description": "Azure resource ID (a resource, or an Application Insights component)",
-                    "type": "string"
-                  },
-                  "workspace": {
-                    "description": "Log Analytics workspace: its ARM ID or its Workspace ID (GUID); an address, not a credential",
-                    "type": "string"
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "branch": {
+                        "type": "string"
+                      },
+                      "columns": {
+                        "description": "a table's columns, in order",
+                        "items": {
+                          "enum": [
+                            "number",
+                            "workflow",
+                            "title",
+                            "branch",
+                            "event",
+                            "status",
+                            "conclusion",
+                            "author",
+                            "createdAt",
+                            "startedAt",
+                            "updatedAt",
+                            "duration",
+                            "url"
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      "connection": {
+                        "description": "the connection it runs on (default azure)",
+                        "type": "string"
+                      },
+                      "count": {
+                        "enum": [
+                          "created"
+                        ]
+                      },
+                      "event": {
+                        "type": "string"
+                      },
+                      "incremental": {
+                        "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "runs"
+                      },
+                      "label": {
+                        "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "repo": {
+                        "description": "repository as owner/name",
+                        "type": "string"
+                      },
+                      "split": {
+                        "enum": [
+                          "conclusion",
+                          "status",
+                          "workflow",
+                          "branch",
+                          "event",
+                          "author"
+                        ]
+                      },
+                      "status": {
+                        "description": "queued, in_progress, completed, success, failure, cancelled…",
+                        "type": "string"
+                      },
+                      "workflow": {
+                        "description": "workflow file name (ci.yml) or ID",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "kind",
-                  "kql"
-                ],
-                "type": "object"
+                ]
               }
             ]
           },

@@ -2,15 +2,15 @@
 
 [![ci](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/termetry/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/termetry)
 
-Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables and stats in any truecolor terminal. Today termetry reads Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights).
+Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables and stats in any truecolor terminal. Today termetry reads Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights), and GitHub issues, pull requests and Actions runs.
 
 ## Overview
 
-Run `termetry <dashboard>` and the dashboard renders in your terminal. termetry handles no credentials of its own: for Azure it uses your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
+Run `termetry <dashboard>` and the dashboard renders in your terminal. termetry handles no credentials of its own: for Azure it uses your existing `az login`, for GitHub your `gh auth login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
 
 Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. Edit them in any editor, or have your own AI agent edit them: an open dashboard reloads when the file is saved, and every change is kept as a version you can undo. termetry is read-only against your data sources whatever your role allows; the only thing it writes is its own dashboard files.
 
-The aim is Grafana in the terminal: one dashboard format over many sources. Azure Monitor and Log Analytics come first; GitHub, Azure Data Explorer and SQL are being designed.
+The aim is Grafana in the terminal: one dashboard format over many sources. Azure Monitor and Log Analytics came first, then GitHub; Azure Data Explorer and SQL are being designed.
 
 termetry was called azdash before its first release.
 
@@ -96,7 +96,22 @@ panes:
         | sort by TimeGenerated desc
 ```
 
-The full format, with workspace and Application Insights queries, several queries, field settings, named and shared connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
+A `github` connection reads a repository's issues, pull requests and Actions runs with your `gh auth login`, as tables or as counts over time:
+
+```yaml
+name: repo
+connections:
+  app: { type: github, repo: <owner>/<repo> }
+panes:
+  - title: open bugs
+    type: table
+    query: { connection: app, kind: issues, labels: [bug] }
+  - title: CI runs
+    type: line
+    query: { connection: app, kind: runs, workflow: ci.yml, count: created, split: conclusion }
+```
+
+The full format, with workspace and Application Insights queries, GitHub queries, several queries, field settings, named and shared connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
 
 ## Widget types
 
