@@ -132,13 +132,6 @@ func run(m *Model, cmd tea.Cmd) {
 	}
 }
 
-// settle runs animation ticks until the slides finish (at most 30).
-func settle(m *Model) {
-	for i := 0; i < 30; i++ {
-		m.Update(animMsg{})
-	}
-}
-
 func newModel(t *testing.T, w, h, rows int) *Model {
 	m := New(Options{Dashboard: sample(t), Connections: conns(conn(rows))})
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
@@ -495,24 +488,6 @@ func TestUndoHistory(t *testing.T) {
 	}
 	if vs, _, _ := st.List(path); len(vs) != 3 {
 		t.Errorf("restore saves a new version: %d", len(vs))
-	}
-}
-
-// runAll feeds every message back in except animation ticks.
-func runAll(t *testing.T, m *Model, cmd tea.Cmd) {
-	for i := 0; cmd != nil && i < 500; i++ {
-		msg := cmd()
-		switch msg := msg.(type) {
-		case tea.BatchMsg:
-			for _, c := range msg {
-				runAll(t, m, c)
-			}
-			return
-		case animMsg, nil:
-			return
-		default:
-			_, cmd = m.Update(msg)
-		}
 	}
 }
 
