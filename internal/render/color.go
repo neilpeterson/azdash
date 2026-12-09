@@ -74,7 +74,14 @@ var base = struct{ bg, tip, border, grid, cross RGB }{Bg, TipBg, Border, Grid, C
 func SetBackground(bg RGB) {
 	shift := func(c RGB) RGB {
 		ch := func(v, from, to uint8) uint8 {
-			return uint8(max(0, min(255, int(v)-int(from)+int(to))))
+			n := int(v) - int(from) + int(to)
+			if n < 0 {
+				return 0
+			}
+			if n > 255 {
+				return 255
+			}
+			return uint8(n) // bounds checked above (CodeQL doesn't read min/max)
 		}
 		return RGB{ch(c.R, base.bg.R, bg.R), ch(c.G, base.bg.G, bg.G), ch(c.B, base.bg.B, bg.B)}
 	}
