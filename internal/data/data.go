@@ -132,6 +132,23 @@ type Source interface {
 // A source without it is always fetched in full.
 type Incrementaler interface{ Incremental() bool }
 
+// Batcher is a source that can be fetched in one call with others (#80):
+// the loader groups a round's due sources by BatchKey and fetch window and
+// hands each group of two or more to FetchMany. A source with an empty key
+// is fetched on its own.
+type Batcher interface {
+	BatchKey() string
+	// FetchMany fetches srcs (all with this source's BatchKey) for w: a
+	// result per source, in order.
+	FetchMany(ctx context.Context, srcs []Source, w Window) []Result
+}
+
+// Result is one source's frames, or its error.
+type Result struct {
+	Frames []frame.Frame
+	Err    error
+}
+
 // Delayer is an error that says how long to wait before asking again (a
 // throttled source); the loader backs off for that long.
 type Delayer interface{ Delay() time.Duration }

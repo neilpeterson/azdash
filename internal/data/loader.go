@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -143,12 +144,49 @@ func (l *Loader) Interval(w Window) time.Duration {
 
 // Round decides, for each request, whether to fetch it now, how much of
 // its window and with which timeout, and returns a job per fetch it
-// starts. Results come back as one Msg per source.
+// starts. Due sources that can be batched (Batcher) with the same key,
+// fetch window and timeout share one FetchMany call (#80); results still
+// come back as one Msg per source.
 func (l *Loader) Round(reqs []Request) []Job {
 	var jobs []Job
+	var fs []*fetch
 	for _, r := range reqs {
-		if cmd := l.plan(r); cmd != nil {
+		f, cmd := l.plan(r)
+		switch {
+		case cmd != nil:
 			jobs = append(jobs, Job{r, cmd})
+		case f != nil:
+			fs = append(fs, f)
+			jobs = append(jobs, Job{Request: r})
+		}
+	}
+	// group the batchable fetches; the rest run alone
+	groups := map[string][]*fetch{}
+	var order []string
+	for _, f := range fs {
+		b, ok := f.src.(Batcher)
+		bk := ""
+		if ok {
+			bk = b.BatchKey()
+		}
+		if bk == "" {
+			f.run = l.single(f)
+			continue
+		}
+		g := fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%d", bk, f.fw.Start.UnixNano(), f.fw.End.UnixNano(), f.fw.Grain, f.timeout)
+		if groups[g] == nil {
+			order = append(order, g)
+		}
+		groups[g] = append(groups[g], f)
+	}
+	for _, g := range order {
+		l.batch(groups[g])
+	}
+	n := 0
+	for i := range jobs {
+		if jobs[i].Cmd == nil {
+			jobs[i].Cmd = fs[n].run
+			n++
 		}
 	}
 	return jobs
@@ -156,11 +194,25 @@ func (l *Loader) Round(reqs []Request) []Job {
 
 // Fetch fetches src for w now, in full (a one-request round).
 func (l *Loader) Fetch(src Source, w Window) tea.Cmd {
-	return l.plan(Request{Src: src, Window: w, Force: true})
+	return l.Round([]Request{{Src: src, Window: w, Force: true}})[0].Cmd
 }
 
-// plan returns the command for one request, or nil when it isn't due.
-func (l *Loader) plan(r Request) tea.Cmd {
+// fetch is one fetch the loader decided on.
+type fetch struct {
+	src         Source
+	id, k       string
+	w, fw       Window // the window, and the part of it to fetch
+	incremental bool
+	cached      []frame.Frame
+	timeout     time.Duration
+	started     time.Time
+	st          *fetchState
+	run         tea.Cmd
+}
+
+// plan decides one request: nil, nil when it isn't due; a command when
+// it's backing off; otherwise the fetch to run.
+func (l *Loader) plan(r Request) (*fetch, tea.Cmd) {
 	src, w := r.Src, r.Window
 	id, k := src.ID(), key(src, w)
 	now := l.now()
@@ -173,58 +225,101 @@ func (l *Loader) plan(r Request) tea.Cmd {
 	}
 	if !r.Force && (st.inFlight || !l.due(st, w, now)) {
 		l.mu.Unlock()
-		return nil
+		return nil, nil
 	}
 	l.mu.Unlock()
 	if now.Before(until) {
-		return func() tea.Msg {
+		return nil, func() tea.Msg {
 			return Msg{Source: id, Window: w, Err: &Delayed{Wait: until.Sub(now)}}
 		}
 	}
+	f := &fetch{src: src, id: id, k: k, w: w, fw: w, timeout: l.Timeout, started: now, st: st}
 	cached, have := l.Cached(src, w)
-	from, incremental := time.Time{}, false
 	if !r.Force && have && now.Sub(st.full) < FullEvery {
-		from, incremental = l.cut(src, cached, w)
+		var from time.Time
+		if from, f.incremental = l.cut(src, cached, w); f.incremental {
+			f.fw.Start, f.cached = from, cached
+		}
 	}
-	timeout := l.Timeout
 	if have {
-		timeout = l.Background
+		f.timeout = l.Background
 	}
 	l.mu.Lock()
 	st.started, st.inFlight = now, true
-	if !incremental {
+	if !f.incremental {
 		st.full = now
 	}
 	l.mu.Unlock()
+	return f, nil
+}
+
+// single fetches f on its own.
+func (l *Loader) single(f *fetch) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), f.timeout)
 		defer cancel()
-		fw := w
-		if incremental {
-			fw.Start = from
-		}
-		r, err := src.Fetch(ctx, fw)
-		took := l.now().Sub(now)
-		l.mu.Lock()
-		st.inFlight, st.took = false, took
-		l.mu.Unlock()
-		if err != nil {
-			if d := DelayOf(err); d > 0 {
-				l.mu.Lock()
-				l.backoff[id] = l.now().Add(d)
-				l.mu.Unlock()
-			}
-			return Msg{Source: id, Window: w, Err: err, Full: !incremental, Took: took}
-		}
-		if incremental {
-			r = Splice(cached, r, from, w.Start)
-		}
-		l.mu.Lock()
-		l.mem[k] = r
-		l.mu.Unlock()
-		l.writeDisk(k, r)
-		return Msg{Source: id, Window: w, Frames: r, Full: !incremental, Took: took}
+		r, err := f.src.Fetch(ctx, f.fw)
+		return l.finish(f, r, err)
 	}
+}
+
+// batch sets each fetch's command for a group sharing one FetchMany call:
+// whichever command runs first makes the call, the rest wait for it.
+func (l *Loader) batch(fs []*fetch) {
+	if len(fs) == 1 {
+		fs[0].run = l.single(fs[0])
+		return
+	}
+	srcs := make([]Source, len(fs))
+	for i, f := range fs {
+		srcs[i] = f.src
+	}
+	call := sync.OnceValue(func() []Result {
+		ctx, cancel := context.WithTimeout(context.Background(), fs[0].timeout)
+		defer cancel()
+		rs := fs[0].src.(Batcher).FetchMany(ctx, srcs, fs[0].fw)
+		if len(rs) != len(fs) { // a connector bug: don't guess who got what
+			err := fmt.Errorf("a batch returned %d results for %d queries", len(rs), len(fs))
+			rs = make([]Result, len(fs))
+			for i := range rs {
+				rs[i].Err = err
+			}
+		}
+		return rs
+	})
+	for i, f := range fs {
+		f.run = func() tea.Msg {
+			r := call()[i]
+			return l.finish(f, r.Frames, r.Err)
+		}
+	}
+}
+
+// finish records a fetch's outcome: its duration, a backoff when
+// throttled, and on success the frames (spliced onto the cache when the
+// fetch was incremental), cached in memory and on disk.
+func (l *Loader) finish(f *fetch, r []frame.Frame, err error) Msg {
+	took := l.now().Sub(f.started)
+	l.mu.Lock()
+	f.st.inFlight, f.st.took = false, took
+	l.mu.Unlock()
+	full := !f.incremental
+	if err != nil {
+		if d := DelayOf(err); d > 0 {
+			l.mu.Lock()
+			l.backoff[f.id] = l.now().Add(d)
+			l.mu.Unlock()
+		}
+		return Msg{Source: f.id, Window: f.w, Err: err, Full: full, Took: took}
+	}
+	if f.incremental {
+		r = Splice(f.cached, r, f.fw.Start, f.w.Start)
+	}
+	l.mu.Lock()
+	l.mem[f.k] = r
+	l.mu.Unlock()
+	l.writeDisk(f.k, r)
+	return Msg{Source: f.id, Window: f.w, Frames: r, Full: full, Took: took}
 }
 
 // due reports whether a timer round should refetch: the window's interval

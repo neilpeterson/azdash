@@ -245,6 +245,12 @@ type Describer interface {   // a query's title name, caption, source and empty 
 type Keyer interface {       // a connection's type and a hash of its resolved settings (SettingsKey); part of Source.ID, the cache key
     Key() string
 }
+type Incremental interface { // which queries a live refresh may fetch only the newest buckets of (#112)
+    Incremental(q Query) bool
+}
+type Batcher interface {     // several queries in one call, a result per query in order (#80); the loader groups by connection and window
+    QueryMany(ctx context.Context, qs []Query, w data.Window) []data.Result
+}
 // And on a Connector:
 type ConnectionQueryChecker interface { // a query check that also reads its connection's settings (azure: a logs query may use the connection's workspace); config.Validate calls it in place of CheckQuery
     CheckQueryOn(cfg, fields json.RawMessage) error
