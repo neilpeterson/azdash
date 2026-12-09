@@ -259,6 +259,10 @@
           }
         ],
         "properties": {
+          "caption": {
+            "description": "Replaces the caption in the bottom border; \"\" hides it. Warnings such as (truncated) and slow (Ns) still show.",
+            "type": "string"
+          },
           "fields": {
             "additionalProperties": false,
             "properties": {
@@ -628,6 +632,10 @@
                 "type": "object"
               }
             ]
+          },
+          "subtitle": {
+            "description": "Replaces the source name after the title (for azure, the resource name); \"\" hides it.",
+            "type": "string"
           },
           "theme": {
             "enum": [

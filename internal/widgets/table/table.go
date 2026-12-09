@@ -371,16 +371,15 @@ func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool) string {
 	if !ok {
 		return s
 	}
-	s += fmt.Sprintf(" · %d rows", len(t.Rows))
+	rows := fmt.Sprintf("%d rows", len(t.Rows))
 	if t.Capped > 0 {
-		s += fmt.Sprintf(" (newest %d)", t.Capped)
+		rows += fmt.Sprintf(" (newest %d)", t.Capped)
 	}
+	order := "query order"
 	if p.sortCol > 0 && p.sortCol <= len(t.Cols) {
-		s += " · sorted by " + Header(t.Cols[p.sortCol-1].Name)
-	} else {
-		s += " · query order"
+		order = "sorted by " + Header(t.Cols[p.sortCol-1].Name)
 	}
-	return s
+	return widgets.Title(s, rows, order)
 }
 
 // Draw renders the header, zebra rows, status colors and duration meters.

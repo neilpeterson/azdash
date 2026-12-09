@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -359,5 +360,61 @@ panes:
 	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Full: true, Took: 2 * time.Second})
 	if out := plain(m); strings.Contains(out, "slow") {
 		t.Errorf("fast full fetch kept the slow mark:\n%s", out)
+	}
+}
+
+// TestBorderOverrides (#143): subtitle and caption replace the connection's
+// border text on every widget type, "" hides them, and warnings stay.
+func TestBorderOverrides(t *testing.T) {
+	q := `{kind: metrics, resource: ` + res + `, metric: M}`
+	lq := `{kind: logs, resource: ` + res + `, kql: T}`
+	for _, typ := range []string{"line", "stat", "bar", "pie", "heatmap", "table"} {
+		qq := q
+		if typ == "table" {
+			qq = lq
+		}
+		d := parse(t, `name: x
+panes:
+  - {title: a, type: `+typ+`, width: full, query: `+qq+`}
+  - {title: b, type: `+typ+`, width: full, subtitle: prod db, caption: my words, query: `+qq+`}
+  - {title: c, type: `+typ+`, width: full, subtitle: "", caption: "", query: `+qq+`}
+`)
+		m := New(Options{Dashboard: d, Connections: conns(conn(5))})
+		m.Update(tea.WindowSizeMsg{Width: 160, Height: 80})
+		run(m, m.load())
+		out := plain(m)
+		def := m.ps[0].desc[0]
+		if !strings.Contains(out, "a · "+def.Name) || !strings.Contains(out, def.Caption) {
+			t.Errorf("%s: default border text changed:\n%s", typ, out)
+		}
+		if !strings.Contains(out, "b · prod db ") || !strings.Contains(out, "─ my words") {
+			t.Errorf("%s: overrides not drawn:\n%s", typ, out)
+		}
+		if strings.Count(out, def.Name) != 1 && typ != "table" {
+			t.Errorf("%s: the source name shows on an overridden pane:\n%s", typ, out)
+		}
+		if !regexp.MustCompile(`³(table · )?c ──`).MatchString(out) {
+			t.Errorf("%s: hidden subtitle still drawn:\n%s", typ, out)
+		}
+		if !regexp.MustCompile(`╰─{4}|╰─ 5 rows · query order ─`).MatchString(out[strings.LastIndex(out, "╰"):]) {
+			t.Errorf("%s: hidden caption still drawn:\n%s", typ, out)
+		}
+		if m.ps[2].name() != "c" || m.ps[1].name() != "b · prod db" {
+			t.Errorf("%s: breadcrumb names %q %q", typ, m.ps[1].name(), m.ps[2].name())
+		}
+	}
+	// warnings stay with the caption hidden
+	d := parse(t, `name: x
+panes:
+  - {title: c, type: line, width: full, caption: "", query: {kind: metrics, resource: `+res+`, metric: M}}
+`)
+	m := New(Options{Dashboard: d, Connections: conns(conn(5))})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	run(m, m.load())
+	src, w := m.ps[0].srcs[0], m.Window()
+	fs, _ := m.o.Loader.Cached(src, w)
+	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Full: true, Took: 43 * time.Second})
+	if out := plain(m); !strings.Contains(out, "╰─ slow (43s) ─") {
+		t.Errorf("slow mark gone with the caption hidden:\n%s", out)
 	}
 }

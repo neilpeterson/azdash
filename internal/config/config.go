@@ -67,6 +67,11 @@ type Pane struct {
 	Width  string `yaml:"width,omitempty" json:"width,omitempty"`
 	Height int    `yaml:"height,omitempty" json:"height,omitempty"`
 	Theme  string `yaml:"theme,omitempty" json:"theme,omitempty"`
+	// Subtitle and Caption override the border text the connection gives
+	// (#143): the source name after the title, and the bottom caption.
+	// Unset keeps the connection's; "" hides it.
+	Subtitle *string `yaml:"subtitle,omitempty" json:"subtitle,omitempty"`
+	Caption  *string `yaml:"caption,omitempty" json:"caption,omitempty"`
 	// Query is a pane's one query; Queries is the list form. A pane has
 	// one or the other.
 	Query   *Query         `yaml:"query,omitempty" json:"query,omitempty"`
@@ -365,6 +370,12 @@ func (p Pane) Clone() Pane {
 		c.Queries = make([]Query, len(p.Queries))
 		for i, q := range p.Queries {
 			c.Queries[i] = q.Clone()
+		}
+	}
+	for _, sp := range []**string{&c.Subtitle, &c.Caption} {
+		if *sp != nil {
+			v := **sp
+			*sp = &v
 		}
 	}
 	if p.Options != nil {
