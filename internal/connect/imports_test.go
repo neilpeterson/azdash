@@ -11,8 +11,9 @@ import (
 )
 
 // TestOnlyConnectorsImportAzure: the core knows nothing about Azure. Only
-// the azure connector, the Azure clients themselves and the binary's
-// wiring may import internal/azure (tests included).
+// the azure connector (and its own subpackages, such as its eval world),
+// the Azure clients themselves and the binary's wiring may import
+// internal/azure (tests included).
 func TestOnlyConnectorsImportAzure(t *testing.T) {
 	const azure = "github.com/neilpeterson/termetry/internal/azure"
 	allowed := map[string]bool{"internal/azure": true, "internal/connect/azure": true, "cmd/termetry": true}
@@ -31,7 +32,7 @@ func TestOnlyConnectorsImportAzure(t *testing.T) {
 			}
 			checked++
 			for _, imp := range f.Imports {
-				if p, _ := strconv.Unquote(imp.Path.Value); p == azure && !allowed[rel] {
+				if p, _ := strconv.Unquote(imp.Path.Value); p == azure && !allowed[rel] && !strings.HasPrefix(rel, "internal/connect/azure/") {
 					t.Errorf("%s imports internal/azure: go through a connection (internal/connect)", filepath.ToSlash(path[len(root)+1:]))
 				}
 			}

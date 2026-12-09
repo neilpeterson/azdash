@@ -27,6 +27,7 @@ internal/frame/             Frame, Field, FieldConfig, Meta: the one data shape;
 internal/connect/           Connector, Connection, Query, Source, Describer/Validator/Discoverer, SignIn, a fake for tests
 internal/connect/connecttest/ the conformance test every connector runs (docs/connectors.md)
 internal/connect/azure/     the azure connector: metrics and resource logs queries, the agent's Azure lookups
+internal/connect/azure/azuretest/  the azure eval world: a fixed made-up Azure through the real connector
 internal/connect/demo/      the demo connection (termetry demo): deterministic built-in data for any query; not a connector type
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/prepare/           frames prepared for a widget (#109): series-long pivoted for widgets that want a series; later, pane-level transforms
@@ -45,6 +46,7 @@ internal/agent/tools/       the typed tools: config tools, and connections' look
 internal/agent/mcp/         the tools served over MCP on stdio
 internal/agent/copilot/     the Copilot provider (Microsoft Copilot SDK v2, github.com/microsoft/copilot-sdk/go/v2)
 internal/agent/fake/        a scripted provider for tests
+internal/agent/eval/        the agent's evals: scenarios, the runner and its checks (#132)
 schema/dashboard.schema.json
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
 ```
@@ -353,7 +355,8 @@ Rules:
 ## Testing
 
 - **Fakes, not Azure.** Widgets, the app and the agent are tested against `connect.Fake`, a connection that returns frames (and can describe its queries). The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
-- **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/termetry` (tests included) imports `internal/azure`.
+- **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` (and its subpackages) and `cmd/termetry` (tests included) imports `internal/azure`.
+- **Agent evals** (`internal/agent/eval`, spec component 15, #132). Scenarios (a starting dashboard, turns, named checks on the outcome) run in a connector's eval world (`azuretest.World`). In CI the scripted fake plays a good and a bad conversation per scenario, to test the harness and the checks; `go test ./internal/agent/eval -run TestLive -eval -v` measures the real model on demand (pass rate per check over 3 runs). Every real agent failure becomes a scenario.
 - **Schema.** `internal/catalog` generates `schema/dashboard.schema.json`; a test fails when the file is out of date, and `go test ./internal/catalog -update` rewrites it.
 - **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/keys.md (`internal/app`), and every command and flag in the README (`cmd/termetry`).
 - **Live smoke tests** run only with `TERMETRY_LIVE=1` and resource IDs in `TERMETRY_AFD` / `TERMETRY_APIM`; never in CI.
