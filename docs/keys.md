@@ -77,7 +77,7 @@ See [agent.md](agent.md).
 | hover over a chart | Crosshair across every chart, markers and a tooltip with exact values |
 | `i` | Inspect on / off |
 | `d` | Disco: new random themes every 0.6 seconds |
-| `.` | Header key hints on / off |
+| `.` | Header key hints on / off. They start off: the header shows only `? commands` until you press `.` |
 
 ## App
 

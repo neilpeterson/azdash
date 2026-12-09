@@ -1,4 +1,4 @@
-  termetry  ›  demo   demo      ? commands   s style: as set   c theme: ember 1/9                            updated 2:07:30 PM     15m   1h   4h   1d   7d   30d
+  termetry  ›  demo   demo      ? commands                                                                   updated 2:07:30 PM     15m   1h   4h   1d   7d   30d
 
  ╭─ ¹edge requests · front-door-prof… ─╮  ╭─ ²p95 latency · app-insights ────────╮  ╭─ ³regions · cosmos-account ─────────────────────────────────────────────────╮
  │                                     │  │                                      │  │                                                                             │

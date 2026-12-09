@@ -293,7 +293,7 @@ func (m *Model) hints() []widgets.Hint {
 	if m.pp.open {
 		return append(hs, m.paramHints()...)
 	}
-	if m.noHints {
+	if !m.showHints {
 		return hs
 	}
 	switch {
