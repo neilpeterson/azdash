@@ -8,7 +8,7 @@ panes:
   - title: requests
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
@@ -18,7 +18,7 @@ panes:
   - title: server errors
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     fields:
       defaults:
         thresholds: { warn: 50, critical: 200 }
@@ -31,7 +31,7 @@ panes:
   - title: response time
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     theme: lagoon
     query:
       kind: metrics
@@ -42,7 +42,7 @@ panes:
   - title: sql dtu
     type: stat
     width: 1/4
-    height: 9
+    height: 11
     fields:
       defaults:
         thresholds: { warn: 70, critical: 90 }

@@ -253,6 +253,11 @@ func (c *Canvas) Frame(r Rect, col RGB) {
 
 var superDigit = []rune("⁰¹²³⁴⁵⁶⁷⁸⁹")
 
+// BoxPad is the blank rows a Box keeps between its borders and what's
+// inside: under the title and above the caption (#144). Fixed, not a
+// setting. Compact panes grow by it (see the app's layout).
+const BoxPad = 1
+
 // Box draws a rounded frame with a superscript hotkey and the title inset in
 // the top border, and a dim caption in the bottom border. It returns the
 // inside rectangle.
@@ -274,7 +279,19 @@ func (c *Canvas) Box(r Rect, hotkey int, title, footer string) Rect {
 		fx := c.Text(r.X+3, y1, Clip(footer, r.W-6), Dim, false)
 		c.Set(fx, y1, ' ', Border, false)
 	}
-	return Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+	return Inner(r)
+}
+
+// Inner is the rectangle inside a Box drawn at r: inside the borders, and
+// BoxPad rows in from the top and bottom when at least two rows are left
+// (a short pane keeps its rows for content).
+func Inner(r Rect) Rect {
+	in := Rect{r.X + 1, r.Y + 1, r.W - 2, r.H - 2}
+	if in.H-2*BoxPad >= 2 {
+		in.Y += BoxPad
+		in.H -= 2 * BoxPad
+	}
+	return in
 }
 
 // Recolor changes the color of a box's border glyphs (selection, flash).

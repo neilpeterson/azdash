@@ -282,7 +282,8 @@ func TestThresholdColors(t *testing.T) {
 	}
 }
 
-// TestCompact: under 7 rows inside, the value is one bold line.
+// TestCompact: under 7 rows of content (inside the box's padding), the
+// value is one bold line.
 func TestCompact(t *testing.T) {
 	w := data.PresetWindow("4h", now)
 	p := mustNew(t, config.Pane{Title: "n", Type: "stat"})
@@ -299,8 +300,8 @@ func TestCompact(t *testing.T) {
 	if !bold {
 		t.Error("the value is bold")
 	}
-	if out := draw(t, p, w, 40, 9).Plain(); !strings.ContainsAny(out, "▀▄") {
-		t.Errorf("7 rows inside draws big digits:\n%s", out)
+	if out := draw(t, p, w, 40, 11).Plain(); !strings.ContainsAny(out, "▀▄") {
+		t.Errorf("7 rows of content draws big digits:\n%s", out)
 	}
 }
 
@@ -346,7 +347,7 @@ func TestStates(t *testing.T) {
 	}
 	p.SetData(w, oneRow("n", 5), nil)
 	p.SetData(w, nil, errors.New("timeout"))
-	if out := draw(t, p, w, 40, 9).Plain(); !strings.Contains(out, "refresh failed") || !strings.ContainsAny(out, "▀▄") {
+	if out := draw(t, p, w, 40, 11).Plain(); !strings.Contains(out, "refresh failed") || !strings.ContainsAny(out, "▀▄") {
 		t.Errorf("stale:\n%s", out)
 	}
 }

@@ -159,7 +159,7 @@ name: stat-example
 panes:
   - title: p95 latency
     type: stat
-    height: 9
+    height: 11
     fields:
       defaults:
         unit: ms

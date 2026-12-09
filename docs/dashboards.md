@@ -95,7 +95,7 @@ Unknown keys are errors, here and everywhere in the file.
 | `fields` | Field settings (see [Field settings](#field-settings)). |
 | `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s, [Pie panes](#pie-panes) for `pie`'s, [Heatmap panes](#heatmap-panes) for `heatmap`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
-| `height` | A fixed height in rows, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, `pie` and `heatmap`, 3 for `text`; the error names both). Leave it out and the height comes from the layout (see [Layout](#layout)). |
+| `height` | A fixed height in rows, borders and padding included, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, `pie` and `heatmap`, 3 for `text`; the error names both). Every pane keeps a blank row under its title and above its caption, so a stat pane needs `height: 11` for big digits. Leave it out and the height comes from the layout (see [Layout](#layout)). |
 | `style`, `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
@@ -227,7 +227,7 @@ panes:
 
 On a narrow screen, or with the chat open, a pane that would be narrower than its widget's minimum widens a step at a time (`1/4`, `1/3`, `1/2`, `2/3`, `full`) until it fits. Line and table panes need 48 columns, so below 100 columns they take one row each. Your file isn't changed.
 
-Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `heatmap`, `text`) keeps its own height instead of sharing the screen: 7 rows for stat tiles, 10 for bars and pies, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
+Heights: a row containing panes with `height:` takes the largest of them. A row of only short widgets (`stat`, `bar`, `pie`, `heatmap`, `text`) keeps its own height instead of sharing the screen: 9 rows for stat tiles, 12 for bars, pies and heatmaps, and for a text pane the height its content needs (at most half the screen). Other rows share the screen. A short widget in a taller row, such as a stat beside a line chart, keeps its own height and is centered. When a share would be shorter than a widget's minimum, the rows keep that minimum and the dashboard scrolls.
 ### Line charts from KQL
 
 A `line` pane can chart a `logs` query that bins time by `_grain`:
@@ -476,14 +476,14 @@ A `stat` pane shows one big value: a metric's total over the range, its last val
 
 The data must be a time series or a single row. A logs query that bins time by `_grain` is a time series, one tile per split value, as in a [line chart from KQL](#line-charts-from-kql). A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
 
-Field settings apply: `unit` and `decimals` format the value, and with `thresholds` a value at warning or critical is drawn in that color, as are sparkline cells at that level. The change is in the warning color when it goes the bad way (up for `good: low`, down for `good: high`), bright when it goes the good way, and dim with no thresholds. A pane under 9 rows tall shows the value on one bold line instead of big digits.
+Field settings apply: `unit` and `decimals` format the value, and with `thresholds` a value at warning or critical is drawn in that color, as are sparkline cells at that level. The change is in the warning color when it goes the bad way (up for `good: low`, down for `good: high`), bright when it goes the good way, and dim with no thresholds. A pane under 11 rows tall shows the value on one bold line instead of big digits.
 
 ```yaml
 name: kpis
 panes:
   - title: requests
     type: stat
-    height: 9
+    height: 11
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
@@ -492,7 +492,7 @@ panes:
 
   - title: availability
     type: stat
-    height: 9
+    height: 11
     options: { sparkline: false }
     fields:
       defaults:
@@ -509,7 +509,7 @@ panes:
   - title: requests by region
     type: stat
     width: full
-    height: 9
+    height: 11
     options: { reduce: total }
     query:
       kind: metrics
