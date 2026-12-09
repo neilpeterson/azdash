@@ -60,8 +60,45 @@ var (
 	Text   = Hex("#c9d1e6")
 	Dim    = Hex("#6c7894")
 	Accent = Hex("#ff2a4d")
-	C3xx   = Hex("#22c3ee")
-	Other  = Hex("#7a86a3")
+	Other  = Hex("#7a86a3") // none, and the "other" category
+)
+
+// The UI colors as first designed, on the default background; SetBackground
+// keeps each one's offset from the background.
+var base = struct{ bg, tip, border, grid, cross RGB }{Bg, TipBg, Border, Grid, Cross}
+
+// SetBackground sets the screen's background (#111: each theme has its own)
+// and the UI colors drawn near it: the panel, border, grid and crosshair
+// keep their offsets from it, so they read the same on every background.
+// The app sets it at the start of each frame, from the dashboard's theme.
+func SetBackground(bg RGB) {
+	shift := func(c RGB) RGB {
+		ch := func(v, from, to uint8) uint8 { // v - from + to, clamped to 0-255
+			if to >= from {
+				if d := to - from; v <= 255-d {
+					return v + d
+				}
+				return 255
+			}
+			if d := from - to; v >= d {
+				return v - d
+			}
+			return 0
+		}
+		return RGB{ch(c.R, base.bg.R, bg.R), ch(c.G, base.bg.G, bg.G), ch(c.B, base.bg.B, bg.B)}
+	}
+	Bg, TipBg, Border, Grid, Cross = bg, shift(base.tip), shift(base.border), shift(base.grid), shift(base.cross)
+}
+
+// Status colors (#111): the same hue in every theme, so a color means the
+// same thing on every pane. HTTP 2xx is ok, 3xx info, 4xx warn, 5xx error;
+// thresholds use warn and error. No theme gradient or categorical color
+// comes near warn or error (a test checks).
+var (
+	StatusOK    = Hex("#34d399")
+	StatusInfo  = Hex("#22c3ee")
+	StatusWarn  = Hex("#ffb020")
+	StatusError = Hex("#ff3b4f")
 )
 
 // HSL converts hue (degrees), saturation and lightness (0..1) to RGB.

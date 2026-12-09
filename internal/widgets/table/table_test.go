@@ -355,8 +355,8 @@ func TestThresholds(t *testing.T) {
 		level           bool
 	}{
 		{"alpha", "10", "100 ms", render.Title, false},
-		{"bravo", "75", "750 ms", tm.Warn, true},
-		{"charlie", "95", "950 ms", tm.Crit, true},
+		{"bravo", "75", "750 ms", render.StatusWarn, true},
+		{"charlie", "95", "950 ms", render.StatusError, true},
 	} {
 		row := rowCells(t, c, tc.host)
 		if got := colorOf(t, row, tc.load); got != tc.want {
@@ -382,10 +382,10 @@ func TestThresholds(t *testing.T) {
 	// good: high reverses: low values are the bad ones
 	c, tm = thresholdTable(&config.Fields{Overrides: []config.FieldOverride{
 		{Match: "load", FieldConfig: config.FieldConfig{Thresholds: &config.Thresholds{Good: "high", Warn: fp(80), Critical: fp(20)}}}}})
-	if got := colorOf(t, rowCells(t, c, "alpha"), "10"); got != tm.Crit {
+	if got := colorOf(t, rowCells(t, c, "alpha"), "10"); got != render.StatusError {
 		t.Errorf("good high, 10 under critical 20: %v", got)
 	}
-	if got := colorOf(t, rowCells(t, c, "bravo"), "75"); got != tm.Warn {
+	if got := colorOf(t, rowCells(t, c, "bravo"), "75"); got != render.StatusWarn {
 		t.Errorf("good high, 75 under warn 80: %v", got)
 	}
 	if got := colorOf(t, rowCells(t, c, "charlie"), "95"); got != render.Title {

@@ -683,7 +683,7 @@ func deltaOf(v Value, prev map[string]Value, span string, t theme.Theme) delta {
 	case text == "new":
 		d.col = render.Text
 	case bad:
-		d.col, d.bold = t.Warn, true
+		d.col, d.bold = render.StatusWarn, true
 	case good:
 		d.col, d.bold = render.Title, true
 	}

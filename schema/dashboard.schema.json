@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/neilpeterson/termetry/schema/v2/dashboard.schema.json",
+  "$id": "https://github.com/neilpeterson/termetry/schema/v3/dashboard.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -641,13 +641,8 @@
             "enum": [
               "ember",
               "tide",
-              "dusk",
               "lagoon",
-              "neon",
-              "steel",
-              "copper",
-              "orchid",
-              "azure"
+              "dusk"
             ]
           },
           "title": {
@@ -751,17 +746,12 @@
       "enum": [
         "ember",
         "tide",
-        "dusk",
         "lagoon",
-        "neon",
-        "steel",
-        "copper",
-        "orchid",
-        "azure"
+        "dusk"
       ]
     },
     "version": {
-      "const": 2,
+      "const": 3,
       "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."
     }
   },

@@ -36,7 +36,7 @@ func pickerDashboards(t *testing.T) (map[string]*config.Dashboard, Options) {
 }
 
 // TestPicker (#141): l opens the dashboard picker; typing filters, enter
-// switches. The range is kept; zoom, selection and the c theme reset; a
+// switches. The range is kept; zoom, selection and the t theme reset; a
 // same-name parameter keeps its value; a broken file shows its error.
 func TestPicker(t *testing.T) {
 	_, o := pickerDashboards(t)
@@ -46,7 +46,7 @@ func TestPicker(t *testing.T) {
 	key(m, "2") // 1h, not the file's 1d
 	m.setParam("env", "staging")
 	key(m, "]")
-	key(m, "c")
+	key(m, "t")
 	win := m.Window()
 	m.zooms = append(m.zooms, data.ZoomWindow(win.Start.Add(win.End.Sub(win.Start)/2), win.End))
 

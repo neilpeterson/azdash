@@ -16,6 +16,9 @@ type Line struct {
 	Vals  []float64
 	G     render.Gradient // color by height
 	Fill  bool            // gradient area fill under the line
+	// Error marks an error series (5xx): besides its red, a ! in its legend
+	// swatch and last-value tag, so it doesn't rely on color alone (#111).
+	Error bool
 }
 
 // Scale maps values onto the graph height: Lo at the bottom, Top at the top.

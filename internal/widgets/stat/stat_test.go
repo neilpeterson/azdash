@@ -235,7 +235,7 @@ func TestDelta(t *testing.T) {
 	if out := c.Plain(); !strings.Contains(out, "▲ 25.0%") || !strings.Contains(out, "vs prev 4h") {
 		t.Errorf("no delta:\n%s", out)
 	}
-	if colored(c, theme.Default.Warn, "▲") == 0 {
+	if colored(c, render.StatusWarn, "▲") == 0 {
 		t.Error("a worse change is in the warn color")
 	}
 	p.SetPrevious(w.Key, series(data.Previous(w), "sum", map[string][]float64{"": flat(48, 0)}), nil)
@@ -266,7 +266,7 @@ func TestThresholdColors(t *testing.T) {
 	for _, c := range []struct {
 		v   float64
 		col render.RGB
-	}{{60, theme.Default.Warn}, {95, theme.Default.Crit}} {
+	}{{60, render.StatusWarn}, {95, render.StatusError}} {
 		p := mustNew(t, config.Pane{Fields: &config.Fields{Defaults: config.FieldConfig{Thresholds: th}}})
 		p.SetData(w, oneRow("pct", c.v), nil)
 		cv := draw(t, p, w, 40, 11)
@@ -277,7 +277,7 @@ func TestThresholdColors(t *testing.T) {
 	p := mustNew(t, config.Pane{Fields: &config.Fields{Defaults: config.FieldConfig{Thresholds: th}}})
 	p.SetData(w, oneRow("pct", 10), nil)
 	cv := draw(t, p, w, 40, 11)
-	if colored(cv, theme.Default.Warn, "▀▄") != 0 || colored(cv, theme.Default.Crit, "▀▄") != 0 {
+	if colored(cv, render.StatusWarn, "▀▄") != 0 || colored(cv, render.StatusError, "▀▄") != 0 {
 		t.Error("an ok value keeps the gradient")
 	}
 }
@@ -317,10 +317,10 @@ func TestSparkline(t *testing.T) {
 	p := mustNew(t, spec)
 	p.SetData(w, series(w, "avg", map[string][]float64{"": vals}), nil)
 	c := draw(t, p, w, 40, 11)
-	if n := colored(c, theme.Default.Warn, string(bars)); n == 0 {
+	if n := colored(c, render.StatusWarn, string(bars)); n == 0 {
 		t.Errorf("no warn cells:\n%s", c.Plain())
 	}
-	if n := colored(c, theme.Default.Warn, "▀▄"); n != 0 {
+	if n := colored(c, render.StatusWarn, "▀▄"); n != 0 {
 		t.Error("the value (min 1) is ok")
 	}
 	if !strings.ContainsAny(c.Plain(), "▁█") {

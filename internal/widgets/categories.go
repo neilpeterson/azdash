@@ -9,7 +9,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/theme"
 )
 
 // Category is one labeled value read from frames: a bar, a pie slice.
@@ -216,19 +215,19 @@ func StatusCategories(cs []Category) bool {
 	return seen
 }
 
-// ClassColor is a status category's color: 2xx the theme's gradient, 3xx
-// cyan, 4xx and 5xx the theme's status colors, anything else slate.
-func ClassColor(label string, t theme.Theme) render.Gradient {
+// ClassColor is a status category's color, the same in every theme (#111):
+// 2xx ok, 3xx info, 4xx warn, 5xx error, anything else slate.
+func ClassColor(label string) render.Gradient {
 	cl, _ := StatusClass(label)
 	switch cl {
 	case "2xx":
-		return t.G
+		return render.Flat(render.StatusOK)
 	case "3xx":
-		return render.Flat(render.C3xx)
+		return render.Flat(render.StatusInfo)
 	case "4xx":
-		return render.Flat(t.C4)
+		return render.Flat(render.StatusWarn)
 	case "5xx":
-		return render.Flat(t.C5)
+		return render.Flat(render.StatusError)
 	}
 	return render.Flat(render.Other)
 }

@@ -183,7 +183,7 @@ func TestLimitOther(t *testing.T) {
 	if len(p.slices) != 3 || !p.slices[2].Other {
 		t.Errorf("slices %+v", p.slices)
 	}
-	looks := Colors(p.slices, theme.Default)
+	looks := Colors(p.slices, theme.Default, nil)
 	if looks[2] != render.Flat(widgets.Other(theme.Default)) {
 		t.Errorf("other is muted: %v", looks[2])
 	}
@@ -209,10 +209,10 @@ func TestSmallFallback(t *testing.T) {
 		t.Errorf("the bar spans the row: %d of %d\n%s", n, p.strip.W, cv.Plain())
 	}
 	// the bar's share: 2xx takes 83% of it, from the left
-	if c := cv.At(p.strip.X+2, p.strip.Y); !near(c.FG, theme.Default.G[0]) {
+	if c := cv.At(p.strip.X+2, p.strip.Y); !near(c.FG, render.StatusOK) {
 		t.Errorf("2xx starts the bar: %v", c.FG)
 	}
-	if c := cv.At(p.strip.X+p.strip.W-1, p.strip.Y); near(c.FG, theme.Default.G[0]) {
+	if c := cv.At(p.strip.X+p.strip.W-1, p.strip.Y); near(c.FG, render.StatusOK) {
 		t.Errorf("the bar ends in another slice")
 	}
 	if rowOf(t, cv, "2xx") <= p.strip.Y {
@@ -364,28 +364,33 @@ func TestHover(t *testing.T) {
 	}
 }
 
-// TestColors: status classes take their class colors; C and disco
-// recolor; other categories take the categorical palette.
+// TestColors: status classes take their fixed status colors in every theme;
+// other categories take the shared palette, each keeping its color (#111).
 func TestColors(t *testing.T) {
 	th := theme.Default
-	looks := Colors([]widgets.Category{{Label: "2xx"}, {Label: "4xx"}, {Label: "5xx"}}, th)
-	if looks[0] != th.G || looks[1] != render.Flat(th.C4) || looks[2] != render.Flat(th.C5) {
+	looks := Colors([]widgets.Category{{Label: "2xx"}, {Label: "4xx"}, {Label: "5xx"}}, th, nil)
+	if looks[0] != render.Flat(render.StatusOK) || looks[1] != render.Flat(render.StatusWarn) || looks[2] != render.Flat(render.StatusError) {
 		t.Errorf("status looks %v", looks)
 	}
 	cs := []widgets.Category{{Label: "a"}, {Label: "b"}, {Label: "c"}}
-	pal := widgets.Categorical(th, 3)
-	for i, g := range Colors(cs, th) {
-		if g != pal[i] {
+	var keep widgets.Colors
+	for i, g := range Colors(cs, th, &keep) {
+		if g != render.Flat(widgets.Palette[i]) {
 			t.Errorf("palette %d: %v", i, g)
 		}
 	}
+	// re-ranked on a refresh: each slice keeps its color
+	again := Colors([]widgets.Category{{Label: "c"}, {Label: "a"}, {Label: "b"}}, th, &keep)
+	if again[0] != render.Flat(widgets.Palette[2]) || again[1] != render.Flat(widgets.Palette[0]) {
+		t.Errorf("colors follow the slice, not its rank: %v", again)
+	}
 	p := newPane(t, config.Pane{})
-	other := theme.ByName("neon")
+	other := theme.ByName("lagoon")
 	cv := draw(p, status, 60, 16, ctx(other))
 	y := rowOf(t, cv, "4xx")
 	x := strings.Index(lines(cv)[y], "■")
-	if c := cv.At(len([]rune(lines(cv)[y][:x])), y); c.FG != other.C4 {
-		t.Errorf("recolor: %v, want %v", c.FG, other.C4)
+	if c := cv.At(len([]rune(lines(cv)[y][:x])), y); c.FG != render.StatusWarn {
+		t.Errorf("recolor: %v, want %v", c.FG, render.StatusWarn)
 	}
 }
 
@@ -429,7 +434,7 @@ func TestPixels(t *testing.T) {
 func TestRasterize(t *testing.T) {
 	th := theme.Default
 	cs := []widgets.Category{{Label: "a", Value: 3}, {Label: "b", Value: 1}}
-	looks := Colors(cs, th)
+	looks := Colors(cs, th, nil)
 	img := Raster(true, Turns(cs), looks, -1)(160, 160, 1)
 	if b := img.Bounds(); b.Dx() != 160 || b.Dy() != 160 {
 		t.Fatalf("size %v", img.Bounds())

@@ -131,14 +131,15 @@ func LevelOf(c config.FieldConfig, v any) Level {
 	return OK
 }
 
-// LevelColor is the theme's color for a level: Warn or Crit. ok is false
-// for NoLevel and OK, which keep the widget's normal color.
-func LevelColor(l Level, t theme.Theme) (render.RGB, bool) {
+// LevelColor is a level's status color, the same in every theme (#111):
+// warn amber, critical red. ok is false for NoLevel and OK, which keep the
+// widget's normal color.
+func LevelColor(l Level, _ theme.Theme) (render.RGB, bool) {
 	switch l {
 	case Warn:
-		return t.Warn, true
+		return render.StatusWarn, true
 	case Critical:
-		return t.Crit, true
+		return render.StatusError, true
 	}
 	return render.RGB{}, false
 }

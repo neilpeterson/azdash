@@ -19,6 +19,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/history"
 	"github.com/neilpeterson/termetry/internal/render"
+	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
 	"github.com/neilpeterson/termetry/internal/widgets/line"
 	"github.com/neilpeterson/termetry/internal/widgets/table"
@@ -322,7 +323,7 @@ func TestRangesThemes(t *testing.T) {
 	if m.Window().Key != "4h" {
 		t.Error("→ = next range")
 	}
-	for _, k := range []string{"l", "t", "tab"} { // no longer range keys
+	for _, k := range []string{"tab"} { // no longer a range key (l and t were; now dashboards and theme)
 		key(m, k)
 		if m.Window().Key != "4h" {
 			t.Errorf("%s should not change the range", k)
@@ -342,15 +343,21 @@ func TestRangesThemes(t *testing.T) {
 	if out := plain(m); strings.Contains(out, "style:") || strings.Contains(out, "mixed") {
 		t.Error("s shows no style")
 	}
-	key(m, "c")
-	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "c theme: tide 2/9") {
-		t.Errorf("c: %s", m.baseTheme().Name)
+	key(m, "c") // no longer a key: t is the theme (#111)
+	if m.baseTheme().Name != "ember" {
+		t.Errorf("c changed the theme: %s", m.baseTheme().Name)
 	}
-	key(m, "d")
-	if !m.disco || !strings.Contains(plain(m), "DISCO") {
-		t.Error("disco badge")
+	key(m, "t")
+	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "t theme: tide 2/4") {
+		t.Errorf("t: %s", m.baseTheme().Name)
 	}
-	key(m, "d")
+	if render.Bg != theme.ByName("tide").Bg {
+		t.Errorf("the theme sets the background: %v", render.Bg)
+	}
+	key(m, "d") // disco mode was removed (#111)
+	if out := plain(m); strings.Contains(out, "DISCO") || m.baseTheme().Name != "tide" {
+		t.Error("d does nothing")
+	}
 	key(m, "i")
 	if out := plain(m); !strings.Contains(out, "inspect off") {
 		t.Errorf("inspect hint\n%s", strings.SplitN(out, "\n", 2)[0])
@@ -506,52 +513,35 @@ func TestUndoHistory(t *testing.T) {
 	}
 }
 
-// TestDiscoBall: b (the ball) and d (disco) are independent: each key
-// toggles only its own mode, both can run at once, C turns both off, and b
-// is not in the ? fly-out.
+// TestDiscoBall: b shows the hidden disco ball and keeps its beat; b again
+// or t stops it; it never changes a theme, and b is not in the ? fly-out.
+// Disco mode (d) was removed in #111.
 func TestDiscoBall(t *testing.T) {
 	m := newModel(t, 140, 44, 10)
 	before := m.themeFor(0)
 	key(m, "b")
-	if m.disco || m.ballPane() < 0 || !m.animating() {
-		t.Fatalf("b alone shows the ball without disco: disco %v ball %d", m.disco, m.ballPane())
+	if m.ballPane() < 0 || !m.animating() {
+		t.Fatalf("b shows the ball: %d", m.ballPane())
 	}
 	beat := m.discoBeat
 	m.Update(discoMsg{gen: m.discoGen})
 	if m.discoBeat != beat+1 {
 		t.Error("the ball's beat should keep ticking")
 	}
-	if m.themeFor(0) != before || strings.Contains(plain(m), "DISCO") {
-		t.Error("b alone must not reroll themes or show the DISCO badge")
-	}
-	gen := m.discoGen
-	key(m, "d")
-	if !m.disco || m.ballPane() < 0 || m.discoGen != gen {
-		t.Fatalf("d during b adds disco and keeps the ball: disco %v ball %d", m.disco, m.ballPane())
-	}
-	if !strings.Contains(plain(m), "DISCO") {
-		t.Error("disco badge with both on")
+	if m.themeFor(0) != before {
+		t.Error("the ball must not change a theme")
 	}
 	key(m, "b")
-	if !m.disco || m.ballPane() != -1 {
-		t.Error("b again drops the ball and keeps disco")
-	}
-	m.Update(discoMsg{gen: m.discoGen})
-	if !m.disco {
-		t.Error("disco keeps ticking without the ball")
-	}
-	key(m, "b")
-	key(m, "d")
-	if m.disco || m.ballPane() < 0 {
-		t.Error("d again turns disco off and keeps the ball")
-	}
-	key(m, "d")
-	key(m, "c")
-	if m.disco || m.ball {
-		t.Error("c turns both off")
+	if m.ballPane() != -1 {
+		t.Error("b again drops the ball")
 	}
 	if cmd := m.onDisco(discoMsg{gen: m.discoGen}); cmd != nil {
-		t.Error("the beat stops when both are off")
+		t.Error("the beat stops with the ball")
+	}
+	key(m, "b")
+	key(m, "t")
+	if m.ball {
+		t.Error("t turns the ball off")
 	}
 	for _, s := range helpSections {
 		for _, k := range s.keys {

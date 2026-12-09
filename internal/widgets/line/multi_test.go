@@ -131,7 +131,7 @@ func TestOtherPerQuery(t *testing.T) {
 	if got := s.Dims["1:"+OtherKey][0]; got != 5+4 {
 		t.Errorf("other sums f and g: %v", got)
 	}
-	ls := combinedLines(s, theme.Default)
+	ls := combinedLines(s, theme.Default, &widgets.Colors{})
 	if len(ls) != len(s.Dims) || !ls[0].Fill || !s.Others[ls[len(ls)-1].Key] {
 		t.Errorf("value lines then others: %+v", ls)
 	}
@@ -140,8 +140,8 @@ func TestOtherPerQuery(t *testing.T) {
 	p = New(config.Pane{Type: "line", Queries: []config.Query{query("x", ""), query("y", "")}})
 	p.SetData(w, append(status, agg(frames(w, map[string][]float64{"x": {1, 2}}, ""), "avg", "ms")...), nil)
 	s, _, _ = p.series(widgets.DrawContext{Window: w})
-	ls = combinedLines(s, theme.Default)
-	if ls[0].Key != "1:2xx" || ls[0].G != theme.Default.G || !ls[0].Fill || ls[1].G != render.Flat(theme.Default.C5) || ls[2].G == theme.Default.G {
+	ls = combinedLines(s, theme.Default, &widgets.Colors{})
+	if ls[0].Key != "1:2xx" || ls[0].G != render.Flat(render.StatusOK) || !ls[0].Fill || ls[1].G != render.Flat(render.StatusError) || !ls[1].Error || ls[2].G != render.Flat(widgets.Palette[0]) {
 		t.Errorf("a lone status split keeps its colors: %+v", ls)
 	}
 	p.SetData(w, append(frames(w, map[string][]float64{"2xx": {5, 6}}, "code"), regions()...), nil)
@@ -188,7 +188,7 @@ func TestThresholds(t *testing.T) {
 			t.Errorf("%s: tags:\n%s", st, out)
 		}
 		// the rule: a row of single left braille dots in the dimmed warn color
-		dim := render.Lerp(render.Bg, theme.Default.Warn, 0.5)
+		dim := render.Lerp(render.Bg, render.StatusWarn, 0.5)
 		n := 0
 		for y := 0; y < c.H; y++ {
 			for x := 0; x < c.W; x++ {
@@ -201,18 +201,18 @@ func TestThresholds(t *testing.T) {
 			t.Errorf("%s: %d rule cells", st, n)
 		}
 		// the last value (723 ms) is at warn: the legend value and tag
-		if !hasColor(c, "723 ms", theme.Default.Warn) {
+		if !hasColor(c, "723 ms", render.StatusWarn) {
 			t.Errorf("%s: the last value takes the warn color", st)
 		}
 	}
 	p, w = thresholdPane(600)
 	c, _ := plain(p, w, "braille")
-	if !hasColor(c, "723 ms", theme.Default.Crit) {
+	if !hasColor(c, "723 ms", render.StatusError) {
 		t.Error("critical wins")
 	}
 	if rs := thresholdRules(Series{Conf: map[string]config.FieldConfig{"a": {Thresholds: &config.Thresholds{Warn: fp(5), Critical: fp(9)}},
 		"b": {Thresholds: &config.Thresholds{Warn: fp(9)}}}}, []chart.Line{{Key: "a"}, {Key: "b"}}, "", theme.Default); len(rs) != 2 ||
-		rs[1].Color != render.Lerp(render.Bg, theme.Default.Crit, 0.5) {
+		rs[1].Color != render.Lerp(render.Bg, render.StatusError, 0.5) {
 		t.Errorf("deduplicated by value, critical wins: %+v", rs)
 	}
 }

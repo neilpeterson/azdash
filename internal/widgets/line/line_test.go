@@ -171,19 +171,19 @@ func TestValueLines(t *testing.T) {
 		dims[k] = []float64{float64(100 - i*10), float64(100 - i*10)}
 	}
 	s := Series{Grain: time.Minute, Dims: dims, ByValue: true}
-	ls := valueLines(s, theme.Default)
+	ls := valueLines(s, theme.Default, &widgets.Colors{})
 	if len(ls) != MaxValues+1 || ls[0].Key != "eastus" || !ls[0].Fill || ls[1].Fill || ls[MaxValues].Key != OtherKey {
 		t.Fatalf("lines: %+v", ls)
 	}
 	if got := ls[MaxValues].Vals[0]; got != 50+40 {
 		t.Errorf("other sums the rest: %v", got)
 	}
-	if ls[0].G != theme.Default.G || ls[1].G[0] != theme.Default.G.At(1) {
-		t.Error("colors come from the theme's gradient")
+	if ls[0].G != render.Flat(widgets.Palette[0]) || ls[1].G != render.Flat(widgets.Palette[1]) {
+		t.Error("colors come from the shared palette, largest first (#111)")
 	}
 	other := theme.Named[1]
-	if valueLines(s, other)[2].G == ls[2].G {
-		t.Error("colors change with the theme")
+	if valueLines(s, other, &widgets.Colors{})[2].G != ls[2].G {
+		t.Error("the palette is the same in every theme")
 	}
 	seen := map[render.RGB]bool{}
 	for _, l := range ls[:MaxValues] {
@@ -192,7 +192,7 @@ func TestValueLines(t *testing.T) {
 		}
 		seen[l.G.At(0.15)] = true
 	}
-	if len(valueLines(Series{Dims: map[string][]float64{"Pass": {1}}, ByValue: true}, theme.Default)) != 1 {
+	if len(valueLines(Series{Dims: map[string][]float64{"Pass": {1}}, ByValue: true}, theme.Default, &widgets.Colors{})) != 1 {
 		t.Error("a single value is one line")
 	}
 

@@ -33,6 +33,7 @@ func (m *Model) View() string {
 		return ""
 	}
 	w, h := m.w, m.h
+	render.SetBackground(m.baseTheme().Bg) // the dashboard's theme sets the screen's (#111)
 	c := render.NewCanvas(w, h)
 	m.canvas = c
 	m.o.Pixels.BeginFrame()
@@ -262,11 +263,6 @@ func (m *Model) header(c *render.Canvas, dw int) {
 		kx = c.Text(kx, 0, k.Key, render.Accent, true)
 		kx = c.Text(kx+1, 0, k.Desc, render.Dim, false) + 3
 	}
-	if m.disco && kx+9 <= limit { // rainbow badge, the hue shifts each beat
-		for i, r := range []rune("✦ DISCO ✦") {
-			c.Set(kx+i, 0, r, render.HSL(float64(m.discoBeat*67+i*40), 1, 0.65), true)
-		}
-	}
 }
 
 // status is the header's status: a note, loading, or when the data on
@@ -408,12 +404,8 @@ func (m *Model) hints() []widgets.Hint {
 	if len(m.params) > 0 {
 		hs = append(hs, widgets.Hint{Key: "p", Desc: "parameters"})
 	}
-	if !m.disco {
-		t := m.baseTheme()
-		hs = append(hs, widgets.Hint{Key: "c", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
-	} else {
-		hs = append(hs, widgets.Hint{Key: "d", Desc: "stop disco"})
-	}
+	t := m.baseTheme()
+	hs = append(hs, widgets.Hint{Key: "t", Desc: fmt.Sprintf("theme: %s %d/%d", t.Name, theme.Index(t.Name)+1, len(theme.Named))})
 	if m.noInspect {
 		hs = append(hs, widgets.Hint{Key: "i", Desc: "inspect off"})
 	}
@@ -431,7 +423,7 @@ var helpSections = []struct {
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"history", [][2]string{{"u U", "undo / redo"}, {"h", "versions"}}},
-	{"view", [][2]string{{"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
+	{"view", [][2]string{{"t", "theme"}, {"i", "inspect on / off"}, {".", "key hints"}}},
 	{"app", [][2]string{{"l", "dashboards"}, {"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
 }
 

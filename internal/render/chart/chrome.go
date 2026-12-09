@@ -238,7 +238,11 @@ func LegendSpans(c *render.Canvas, x, y, xEnd int, entries []LegendEntry) (int, 
 			tone = lab
 		}
 		c.Set(x, y, '━', sw, true)
-		c.Set(x+1, y, '━', sw, true)
+		if e.Error { // not by color alone (#111)
+			c.Set(x+1, y, '!', sw, true)
+		} else {
+			c.Set(x+1, y, '━', sw, true)
+		}
 		x = c.Text(x+3, y, e.Label+" ", lab, false)
 		x = c.Text(x, y, e.Value, tone, !e.Dim)
 		spans[i] = render.Rect{X: x0, Y: y, W: x - x0, H: 1}
@@ -256,6 +260,8 @@ type LegendEntry struct {
 	Toned bool
 	// Dim draws a hidden series' entry faded.
 	Dim bool
+	// Error draws the swatch as ━! (an error series, #111).
+	Error bool
 }
 
 // Sum adds up v.

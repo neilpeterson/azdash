@@ -213,7 +213,7 @@ var (
 	Goods = []string{"low", "high"}
 	// Themes is set by the theme package's names at init (see SetThemes) so
 	// config doesn't import rendering.
-	Themes = []string{"ember", "tide", "dusk", "lagoon", "neon", "steel", "copper", "orchid", "azure"}
+	Themes = []string{"ember", "tide", "lagoon", "dusk"}
 )
 
 // MinHeight is the smallest fixed pane height, in rows, for line and table

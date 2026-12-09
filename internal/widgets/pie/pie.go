@@ -98,6 +98,8 @@ func (o *Options) Check() error {
 
 // Pane is a pie chart.
 type Pane struct {
+	// colors keeps each category's palette color for the session (#111).
+	colors  widgets.Colors
 	spec    config.Pane
 	opts    Options
 	results widgets.Results
@@ -223,7 +225,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 	p.slices, p.total = slices, total
 
-	looks := Colors(slices, ctx.Theme)
+	looks := Colors(slices, ctx.Theme, &p.colors)
 	leg := newLegend(slices, total, in.W >= narrow)
 	aspect := pixelAspect(ctx)
 	turns := Turns(slices)
@@ -297,14 +299,10 @@ func pixelAspect(ctx widgets.DrawContext) float64 {
 
 // Colors are the slices' looks: the categorical palette (largest first),
 // the class colors for status categories, and muted for other.
-func Colors(slices []widgets.Category, t theme.Theme) []render.Gradient {
-	n := 0
-	for _, s := range slices {
-		if !s.Other {
-			n++
-		}
+func Colors(slices []widgets.Category, t theme.Theme, cs *widgets.Colors) []render.Gradient {
+	if cs == nil {
+		cs = &widgets.Colors{}
 	}
-	pal := widgets.Categorical(t, n)
 	status := widgets.StatusCategories(slices)
 	out := make([]render.Gradient, len(slices))
 	for i, s := range slices {
@@ -312,9 +310,9 @@ func Colors(slices []widgets.Category, t theme.Theme) []render.Gradient {
 		case s.Other:
 			out[i] = render.Flat(widgets.Other(t))
 		case status:
-			out[i] = widgets.ClassColor(s.Label, t)
+			out[i] = widgets.ClassColor(s.Label)
 		default:
-			out[i] = pal[min(i, n-1)]
+			out[i] = cs.For(s.Label)
 		}
 	}
 	return out

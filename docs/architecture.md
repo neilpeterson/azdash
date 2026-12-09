@@ -33,12 +33,12 @@ internal/prepare/           frames prepared for a widget (#109): series-long piv
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
 internal/render/chart/      line charts as text (blocks, braille lines); curves, axes, tags, hover overlay
 internal/render/pixels/     Kitty graphics: detection, cell size, rasterizer, image compositor
-internal/theme/             named themes, disco generator
+internal/theme/             named themes (gradients only; status colors and the palette are fixed)
 internal/widgets/           Widget, Type, the capability interfaces, DrawContext, shared helpers (states, border, field settings)
 internal/widgets/line/      the line chart widget (reads time-series frames, from one or more queries)
 internal/widgets/table/     the table widget (reads one frame as rows)
 internal/catalog/           the lists of widgets and connectors; validation and the file's JSON Schema built from them
-internal/app/               Bubble Tea model: panes (sources, connections, data), layout, header, keys, selection, full screen, scroll, zoom, help, disco, style cycling
+internal/app/               Bubble Tea model: panes (sources, connections, data), layout, header, keys, selection, full screen, scroll, zoom, help, the disco ball, style cycling
 schema/dashboard.schema.json
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
 ```

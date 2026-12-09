@@ -678,7 +678,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 				c.Text(x, y, render.Clip(s, w), render.Text, false)
 			case Status:
 				f, _ := num(row[i])
-				c.RightText(x+w, y, render.Clip(s, w), widgets.HTTPStatus(f, th), true)
+				c.RightText(x+w, y, render.Clip(s, w), widgets.HTTPStatus(f), true)
 			case Duration:
 				if f, ok := num(row[i]); ok && w < 1+meterW+render.Width(s) { // squeezed: the value alone
 					fg := render.Title

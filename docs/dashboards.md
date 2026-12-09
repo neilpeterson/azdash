@@ -76,7 +76,7 @@ panes:
 | `version` | The file format's version, `1` today. Optional: a file without it reads as the current format. termetry writes it first whenever it saves the file. |
 | `name` | Shown in the header. Required. |
 | `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
-| `theme` | `ember` (the default), `tide`, `dusk`, `lagoon`, `neon`, `steel`, `copper`, `orchid` or `azure`. |
+| `theme` | `ember` (the default), `tide`, `lagoon` or `dusk`. A theme sets the look; status colors (2xx green, 4xx amber, 5xx red) and the colors of a split's series are the same in every theme. Older files naming `neon`, `steel`, `copper`, `orchid` or `azure` load as the nearest of the four. |
 | `parameters` | Values you pick while the dashboard is open, used as `${name}` (see [Parameters](#parameters)). Optional. |
 | `connections` | Named connections (see [Connections](#connections)). Optional. |
 | `panes` | The panes, in order. Required. |
@@ -318,7 +318,7 @@ A `text` pane shows Markdown notes: a section header, runbook steps, on-call not
 | `---` | A hairline across the pane |
 | `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). termetry never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
 
-Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `c` and disco recolor them.
+Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `t` recolors them.
 
 ```yaml
 name: notes

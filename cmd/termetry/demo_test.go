@@ -213,16 +213,16 @@ func TestDemoWritesNothing(t *testing.T) {
 	}
 	// an edit (as the history panel or a reload would apply one)
 	d := dm.dash.Clone()
-	d.Theme = "neon"
+	d.Theme = "dusk"
 	if _, err := dm.hist.Save(dm.path, d, history.ByFile, "theme"); err != nil {
 		t.Fatal(err)
 	}
 	_, cmd := m.Update(app.ApplyMsg{Dashboard: d})
 	runCmd(m, cmd)
-	if m.Dashboard().Theme != "neon" {
+	if m.Dashboard().Theme != "dusk" {
 		t.Errorf("edit not applied: theme %q", m.Dashboard().Theme)
 	}
-	if raw, _ := dm.hist.ReadFile(dm.path); !bytes.Contains(raw, []byte("theme: neon")) {
+	if raw, _ := dm.hist.ReadFile(dm.path); !bytes.Contains(raw, []byte("theme: dusk")) {
 		t.Errorf("the in-memory copy wasn't edited:\n%s", raw)
 	}
 	press(m, "u")
@@ -230,7 +230,7 @@ func TestDemoWritesNothing(t *testing.T) {
 		t.Errorf("undo: theme %q", m.Dashboard().Theme)
 	}
 	press(m, "U")
-	if m.Dashboard().Theme != "neon" {
+	if m.Dashboard().Theme != "dusk" {
 		t.Errorf("redo: theme %q", m.Dashboard().Theme)
 	}
 	press(m, "r")

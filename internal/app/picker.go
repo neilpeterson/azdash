@@ -137,7 +137,7 @@ func (m *Model) pickChoice(c Choice) tea.Cmd {
 }
 
 // switchTo puts dashboard d (from path) on screen (#141). The range is kept;
-// zoom, selection, isolated series and the c theme reset; parameters with
+// zoom, selection, isolated series and the t theme reset; parameters with
 // the same name keep their values where d accepts them.
 func (m *Model) switchTo(path string, d *config.Dashboard) tea.Cmd {
 	m.o.Path = path

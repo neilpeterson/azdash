@@ -289,17 +289,17 @@ func Center(c *render.Canvas, in render.Rect, msg string, col render.RGB) {
 }
 
 // HTTPStatus is the http-status mapping: a numeric HTTP status colored by
-// class from the theme.
-func HTTPStatus(code float64, t theme.Theme) render.RGB {
+// class, the same in every theme (#111).
+func HTTPStatus(code float64) render.RGB {
 	switch {
 	case code >= 500:
-		return t.C5
+		return render.StatusError
 	case code >= 400:
-		return t.C4
+		return render.StatusWarn
 	case code >= 300:
-		return render.C3xx
+		return render.StatusInfo
 	case code >= 200:
-		return t.G[0]
+		return render.StatusOK
 	}
 	return render.Other
 }
