@@ -73,15 +73,17 @@ var base = struct{ bg, tip, border, grid, cross RGB }{Bg, TipBg, Border, Grid, C
 // The app sets it at the start of each frame, from the dashboard's theme.
 func SetBackground(bg RGB) {
 	shift := func(c RGB) RGB {
-		ch := func(v, from, to uint8) uint8 {
-			n := int(v) - int(from) + int(to)
-			if n < 0 {
-				return 0
-			}
-			if n > 255 {
+		ch := func(v, from, to uint8) uint8 { // v - from + to, clamped to 0-255
+			if to >= from {
+				if d := to - from; v <= 255-d {
+					return v + d
+				}
 				return 255
 			}
-			return uint8(n) // bounds checked above (CodeQL doesn't read min/max)
+			if d := from - to; v >= d {
+				return v - d
+			}
+			return 0
 		}
 		return RGB{ch(c.R, base.bg.R, bg.R), ch(c.G, base.bg.G, bg.G), ch(c.B, base.bg.B, bg.B)}
 	}
