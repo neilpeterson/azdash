@@ -268,6 +268,7 @@ panes:
 | `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
 | `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
+| `termetry check <name>` | Run every pane's queries and report what each would show: rows, series, errors, no data, a row cap, slow queries. `-json` for scripts and AI agents; exit 1 on errors, and on warnings too with `-strict`. Takes `-range` and `-param` like opening |
 | `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |

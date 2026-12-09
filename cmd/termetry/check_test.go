@@ -1,0 +1,101 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/neilpeterson/termetry/internal/check"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
+)
+
+const checkRes = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Cdn/profiles/edge"
+
+func checkPane(title, metric string) string {
+	return "  - {title: " + title + ", type: line, query: {kind: metrics, resource: " + checkRes + ", metric: \"" + metric + "\", aggregation: sum}}\n"
+}
+
+// TestCheck (#167): exit codes, -json, -strict, -range, -param and flags
+// written after the name.
+func TestCheck(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("APPDATA", filepath.Join(dir, "cfg"))
+	wd, _ := os.Getwd()
+	defer os.Chdir(wd)
+	os.Chdir(dir)
+	fake := &connect.Fake{Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+		var v struct{ Metric string }
+		json.Unmarshal(q.Fields, &v)
+		switch v.Metric {
+		case "Nope":
+			return nil, errors.New(`metric "Nope" isn't defined`)
+		case "Empty":
+			return []frame.Frame{}, nil
+		}
+		return []frame.Frame{{Meta: frame.Meta{Type: frame.Series, Grain: w.Grain}, Fields: []frame.Field{
+			{Name: "time", Type: frame.Time, Values: []any{w.Start}},
+			{Name: v.Metric, Type: frame.Number, Values: []any{1.0}},
+		}}}, nil
+	}}
+	defer func(f func([]connect.Connector) map[string]connect.Connection, n func() time.Time) {
+		checkConns, checkNow = f, n
+	}(checkConns, checkNow)
+	checkConns = func([]connect.Connector) map[string]connect.Connection {
+		return map[string]connect.Connection{config.DefaultConnection: fake}
+	}
+	checkNow = func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) }
+
+	os.WriteFile("good.yaml", []byte("name: good\nrange: 1h\npanes:\n"+checkPane("requests", "RequestCount")), 0o644)
+	os.WriteFile("quiet.yaml", []byte("name: quiet\npanes:\n"+checkPane("requests", "RequestCount")+checkPane("quiet", "Empty")), 0o644)
+	os.WriteFile("bad.yaml", []byte("name: bad\npanes:\n"+checkPane("broken", "Nope")), 0o644)
+	os.WriteFile("param.yaml", []byte("name: param\nparameters:\n  - {name: metric, type: text, default: RequestCount}\npanes:\n"+checkPane("chosen", "${metric}")), 0o644)
+
+	for _, c := range []struct {
+		args []string
+		code int
+		out  string
+	}{
+		{[]string{"check", "good"}, 0, "ok     1 requests"},
+		{[]string{"check", "good"}, 0, "1 ok, 0 warnings, 0 errors"},
+		{[]string{"check", "quiet"}, 0, "no data"},
+		{[]string{"check", "-strict", "quiet"}, 1, "1 warning"},
+		{[]string{"check", "quiet", "-strict"}, 1, "1 warning"}, // a flag after the name
+		{[]string{"check", "bad"}, 1, `metric "Nope" isn't defined`},
+		{[]string{"check", "-param", "metric=Empty", "param"}, 0, "no data"},
+		{[]string{"check", "-range", "7d", "good"}, 0, "good.yaml · 7d"},
+		{[]string{"check", "good"}, 0, "good.yaml · 1h"}, // the file's range
+		{[]string{"check", "-range", "2h", "good"}, 2, ""},
+		{[]string{"check"}, 2, ""},
+		{[]string{"check", "missing"}, 1, ""},
+	} {
+		var out, errb bytes.Buffer
+		code := run(c.args, &out, &errb)
+		if code != c.code || !strings.Contains(out.String(), c.out) {
+			t.Errorf("%v: %d, want %d with %q\n%s%s", c.args, code, c.code, c.out, out.String(), errb.String())
+		}
+	}
+
+	var out, errb bytes.Buffer
+	if code := run([]string{"check", "quiet", "-json"}, &out, &errb); code != 0 {
+		t.Fatalf("-json: %d %s", code, errb.String())
+	}
+	var rep check.Report
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatalf("-json isn't JSON: %v\n%s", err, out.String())
+	}
+	if rep.Status != check.Warn || len(rep.Panes) != 2 || rep.Panes[1].Status != check.Warn || rep.Panes[0].Rows != 1 || rep.Range != "4h" {
+		t.Errorf("-json report: %+v", rep)
+	}
+	if files, _ := os.ReadDir(filepath.Join(dir, "cfg")); len(files) > 0 {
+		t.Errorf("check wrote to the config folder: %v", files)
+	}
+}
