@@ -3,9 +3,11 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/neilpeterson/termetry/internal/catalog"
@@ -302,8 +304,13 @@ panes:
 			return longRows(w, ok), nil
 		}}
 		m := open(t, Options{Dashboard: parse(t, src), Connections: conns(f)})
-		// 47 buckets of 10 and a last of 20 total 490; the 500s total 49.
-		if out := plain(m); ok && (!strings.Contains(out, "200  490") || !strings.Contains(out, "500  49")) {
+		// n buckets: n-1 of 10 and a last of 20 (the 500s a tenth of
+		// that). The window starts on a grain boundary, so n depends on
+		// the clock: 48 or 49 for 4h.
+		w := m.Window()
+		n := int((w.End.Sub(w.Start) + w.Grain - 1) / w.Grain)
+		ok200, ok500 := fmt.Sprintf("200  %d", 10*(n+1)), fmt.Sprintf("500  %d", n+1)
+		if out := plain(m); ok && (!strings.Contains(out, ok200) || !strings.Contains(out, ok500)) {
 			t.Errorf("one value per split\n%s", out)
 		}
 		for _, p := range m.ps {
@@ -315,5 +322,42 @@ panes:
 				t.Errorf("%s: %v", p.spec.Type, why)
 			}
 		}
+	}
+}
+
+// TestFetchCost: a waiting pane counts the seconds its fetch has run, and
+// a pane whose last full fetch took over 10s says so in its caption (#112).
+func TestFetchCost(t *testing.T) {
+	d := parse(t, `name: x
+panes:
+  - {title: a, type: line, width: full, query: {kind: metrics, resource: `+res+`, metric: M}}
+`)
+	clock := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	f := conn(5)
+	m := New(Options{Dashboard: d, Connections: conns(f), Now: func() time.Time { return clock }})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	cmd := m.load() // started, not run: the pane waits
+	clock = clock.Add(35 * time.Second)
+	if out := plain(m); !strings.Contains(out, "loading 4h from") || !strings.Contains(out, "… 35s") {
+		t.Errorf("waiting pane doesn't count:\n%s", out)
+	}
+	run(m, cmd)
+	if out := plain(m); strings.Contains(out, "slow") {
+		t.Errorf("fast fetch marked slow:\n%s", out)
+	}
+	src, w := m.ps[0].srcs[0], m.Window()
+	fs, _ := m.o.Loader.Cached(src, w)
+	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Full: true, Took: 43 * time.Second})
+	if out := plain(m); !strings.Contains(out, "· slow (43s)") {
+		t.Errorf("slow fetch not in the caption:\n%s", out)
+	}
+	// an incremental refresh doesn't change what the caption says
+	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Took: time.Second})
+	if out := plain(m); !strings.Contains(out, "· slow (43s)") {
+		t.Errorf("incremental refresh cleared the slow mark:\n%s", out)
+	}
+	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Full: true, Took: 2 * time.Second})
+	if out := plain(m); strings.Contains(out, "slow") {
+		t.Errorf("fast full fetch kept the slow mark:\n%s", out)
 	}
 }

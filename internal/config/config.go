@@ -588,8 +588,8 @@ var placeholderRE = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9_-]*>`)
 func (d *Dashboard) Placeholder(p Pane) string {
 	for _, q := range p.AllQueries() {
 		for _, prm := range q.Params {
-			if prm.Key == LabelKey {
-				continue // a label is never sent anywhere
+			if Own(prm.Key) {
+				continue // termetry's own keys are never sent anywhere
 			}
 			if s := firstPlaceholder(prm.Value); s != "" {
 				return s

@@ -70,6 +70,22 @@ const LabelKey = "label"
 // Label is the query's label ("" when none).
 func (q Query) Label() string { return q.String(LabelKey) }
 
+// IncrementalKey turns off incremental refresh for a query (#112) when set
+// to false: a termetry key like label, never sent to the connector and not
+// part of the cache key.
+const IncrementalKey = "incremental"
+
+// Own reports whether key belongs to termetry, not the connector: it's
+// left out of Fields.
+func Own(key string) bool { return key == LabelKey || key == IncrementalKey }
+
+// Incremental is false when the query turns incremental refresh off.
+func (q Query) Incremental() bool {
+	v, ok := q.Get(IncrementalKey)
+	b, isBool := v.(bool)
+	return !ok || !isBool || b
+}
+
 // ConnectionName is the connection the query runs on.
 func (q Query) ConnectionName() string {
 	if q.Connection == "" {
@@ -79,14 +95,14 @@ func (q Query) ConnectionName() string {
 }
 
 // Fields is the query as the connector reads it: kind first, then its
-// fields in order (connection and label are not included).
+// fields in order (connection, label and incremental are not included).
 func (q Query) Fields() json.RawMessage {
 	var b bytes.Buffer
 	b.WriteString(`{"kind":`)
 	k, _ := json.Marshal(q.Kind)
 	b.Write(k)
 	for _, p := range q.Params {
-		if p.Key == LabelKey {
+		if Own(p.Key) {
 			continue
 		}
 		kb, _ := json.Marshal(p.Key)
@@ -148,6 +164,10 @@ func (q *Query) set(key string, v any) error {
 	case LabelKey:
 		if _, ok := v.(string); !ok {
 			return fmt.Errorf("label must be text")
+		}
+	case IncrementalKey:
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("incremental must be true or false")
 		}
 	}
 	for _, p := range q.Params {

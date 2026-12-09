@@ -215,3 +215,37 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+// TestIncremental: metrics always; logs that bin by _grain unless the KQL
+// spans buckets; other logs never; incremental: false always wins.
+func TestIncremental(t *testing.T) {
+	const res = "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<app>"
+	c := open(az.Clients{}).(connect.Incremental)
+	bin := "AzureDiagnostics | summarize count() by bin(TimeGenerated, _grain), host_s"
+	for kql, want := range map[string]bool{
+		bin:                                     true,
+		"T | take 10":                           false,
+		bin + " | top 5 by count_":              false,
+		bin + " | top-nested 3 of x by count()": false,
+		bin + " | LIMIT 5":                      false,
+		"T | make-series c=count() on TimeGenerated step _grain":                          false,
+		bin + " | serialize | extend p = prev(count_)":                                    false,
+		bin + " | extend n = next (count_)":                                               false,
+		bin + " | extend s = row_cumsum(count_)":                                          false,
+		"T | join kind=inner (U) on id | summarize count() by bin(TimeGenerated, _grain)": false,
+		"union T, U | summarize count() by bin(TimeGenerated, _grain)":                    false,
+		"T | summarize count() by bin(TimeGenerated, _grain), take_rate, topic, limits":   true,
+	} {
+		if got := c.Incremental(logs(res, kql)); got != want {
+			t.Errorf("%q: %v, want %v", kql, got, want)
+		}
+	}
+	if !c.Incremental(metrics(res, "Requests", "", "")) {
+		t.Error("metrics should be incremental")
+	}
+	q := config.Query{Kind: "metrics", Params: []config.Param{{Key: "resource", Value: res}, {Key: "metric", Value: "Requests"}, {Key: config.IncrementalKey, Value: false}}}
+	src := connect.Source{Conn: open(az.Clients{}), Q: connect.FromConfig(q)}
+	if src.Incremental() || strings.Contains(string(src.Q.Fields), "incremental") {
+		t.Errorf("incremental: false: %v, fields %s", src.Incremental(), src.Q.Fields)
+	}
+}

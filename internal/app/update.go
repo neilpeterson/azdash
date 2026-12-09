@@ -26,7 +26,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(m.zooms) > 0 {
 			return m, m.every() // a zoomed window is fixed
 		}
-		return m, tea.Batch(m.load(), m.every())
+		return m, tea.Batch(m.refresh(), m.every())
+	case loadTickMsg:
+		m.loadTicking = false
+		return m, m.ensureLoadTick()
 	case animMsg:
 		return m, m.onAnim()
 	case discoMsg:

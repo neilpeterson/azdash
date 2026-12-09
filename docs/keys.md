@@ -16,7 +16,7 @@ The keys follow a few rules, so most can be guessed:
 | `←` `→` | Previous / next range |
 | drag across a chart | Zoom every pane to that window (an instant preview, then a refetch at a finer grain) |
 | `esc` | Zoom back out one step |
-| `r` | Refresh now (preset ranges also refresh every 60 seconds; zooms don't) |
+| `r` | Refresh now, in full (preset ranges also refresh on their own, every 1 to 15 minutes by range; zooms don't) |
 
 ## Panes
 

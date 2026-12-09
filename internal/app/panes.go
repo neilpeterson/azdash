@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -35,7 +36,9 @@ type pane struct {
 	// connections: nothing is fetched until it's filled in.
 	placeholder string
 	got         map[string][]outcome // window key -> one per source
-	rejected    map[string]error     // window key -> why the widget can't show it
+	// fetchTook is each source's last full fetch duration, per window key.
+	fetchTook map[string][]time.Duration
+	rejected  map[string]error // window key -> why the widget can't show it
 }
 
 // outcome is one source's result for a window, keeping the last good
@@ -66,7 +69,7 @@ func (m *Model) newPane(d *config.Dashboard, spec config.Pane) *pane {
 	} else {
 		w = unknown{spec, fmt.Sprintf("no widget for type %q", spec.Type)}
 	}
-	p := &pane{Widget: w, spec: spec, accepts: accepts, want: want, compare: compare, got: map[string][]outcome{}, rejected: map[string]error{}}
+	p := &pane{Widget: w, spec: spec, accepts: accepts, want: want, compare: compare, got: map[string][]outcome{}, fetchTook: map[string][]time.Duration{}, rejected: map[string]error{}}
 	p.placeholder = m.placeholder(d, spec)
 	for _, q := range spec.AllQueries() {
 		conn := m.connection(d, q.ConnectionName())
@@ -184,8 +187,40 @@ func (p *pane) collect(k string, i int, fs []frame.Frame, err error) ([]frame.Fr
 	return all, first, true
 }
 
+// took records how long a full fetch of source id for window k took.
+func (p *pane) took(k, id string, d time.Duration) {
+	for i, src := range p.srcs {
+		if src.ID() != id {
+			continue
+		}
+		t := p.fetchTook[k]
+		if len(t) != len(p.srcs) {
+			t = make([]time.Duration, len(p.srcs))
+			p.fetchTook[k] = t
+		}
+		t[i] = d
+	}
+}
+
+// SlowFetch is how long a full fetch may take before the pane's caption
+// says it's slow (#112).
+const SlowFetch = 10 * time.Second
+
+// slow is the longest last full fetch of window k when over SlowFetch.
+func (p *pane) slow(k string) time.Duration {
+	var d time.Duration
+	for _, t := range p.fetchTook[k] {
+		d = max(d, t)
+	}
+	if d <= SlowFetch {
+		return 0
+	}
+	return d
+}
+
 // context is what the pane's own state adds to a widget's DrawContext.
 func (p *pane) context(ctx widgets.DrawContext) widgets.DrawContext {
+	ctx.Slow = p.slow(ctx.Window.Key)
 	ctx.Desc = p.desc
 	ctx.Placeholder = p.placeholder
 	ctx.Rejected = p.rejected[ctx.Window.Key]

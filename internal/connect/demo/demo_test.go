@@ -127,8 +127,8 @@ func TestMetricsNoSplit(t *testing.T) {
 	if len(f.Fields) != 2 || f.Fields[0].Type != frame.Time || f.Meta.Grain != w.Grain || !f.Meta.Fetched.Equal(now) {
 		t.Fatalf("shape %v grain %v", names(f), f.Meta.Grain)
 	}
-	if f.Len() != 48 {
-		t.Errorf("%d buckets, want 48 (4h at 5m)", f.Len())
+	if f.Len() != 49 { // 10:05 (the 5m boundary before 10:07) to 14:07
+		t.Errorf("%d buckets, want 49 (4h at 5m, from a grain boundary)", f.Len())
 	}
 	v := f.Fields[1]
 	if v.Config.Unit != "Count" || v.Config.Aggregation != "sum" || v.Labels != nil {

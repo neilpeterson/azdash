@@ -293,7 +293,7 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 | `u` `U`, `h` | Undo / redo a change; history |
 | `c` | Next theme |
 | `p` | Dashboard parameters: pick an environment, subscription or resource group |
-| `r` | Refresh now (live ranges refresh every 60 seconds) |
+| `r` | Refresh now, in full (preset ranges also refresh on their own, every 1 to 15 minutes by range) |
 | `q` | Quit (`esc` never quits) |
 
 ## How charts draw
