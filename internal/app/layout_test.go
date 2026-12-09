@@ -50,23 +50,16 @@ var existingLayouts = []struct{ name, panes string }{
 }
 
 // TestLayoutExistingGolden: existing files lay out as before at 100, 140
-// and 200 columns, with the chat open and closed, on a short and a tall
-// screen. The golden file was written by the two-column layout.
+// and 200 columns, on a short and a tall screen. The golden file was written by the two-column layout.
 func TestLayoutExistingGolden(t *testing.T) {
 	var b strings.Builder
 	for _, f := range existingLayouts {
 		for _, w := range []int{100, 140, 200} {
 			for _, h := range []int{24, 50} {
-				for _, chat := range []bool{false, true} {
-					dw := w
-					if chat {
-						dw -= chatWidth(w)
-					}
-					rects, total := layoutPanes(panesOf(f.panes), catalog.Type, dw, h-2)
-					fmt.Fprintf(&b, "%s %dx%d chat=%v dw=%d total=%d\n", f.name, w, h, chat, dw, total)
-					for _, r := range rects {
-						fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
-					}
+				rects, total := layoutPanes(panesOf(f.panes), catalog.Type, w, h-2)
+				fmt.Fprintf(&b, "%s %dx%d total=%d\n", f.name, w, h, total)
+				for _, r := range rects {
+					fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
 				}
 			}
 		}
@@ -202,10 +195,10 @@ func TestLayoutPacking(t *testing.T) {
 }
 
 // TestLayoutGaps: the gap holds between every pane in rows of 3 and 4, at
-// every width, chat open or closed.
+// every width.
 func TestLayoutGaps(t *testing.T) {
 	for _, w := range []int{100, 140, 200} {
-		for _, dw := range []int{w, w - chatWidth(w)} {
+		for _, dw := range []int{w} {
 			for _, p := range []string{
 				"line 1/3, line 1/3, line 1/3",
 				"stat 1/4, stat 1/4, stat 1/4, stat 1/4",
@@ -236,7 +229,7 @@ func TestLayoutWidening(t *testing.T) {
 	if got := fmt.Sprint(rowsOf(rs)); got != "[[1 2 3 4]]" || rs[0].W < 16 {
 		t.Errorf("1/4 stats at 100: %s %+v", got, rs)
 	}
-	// at 60 columns (100 with the chat open) line panes go full width and
+	// at 60 columns line panes go full width and
 	// stat tiles widen to thirds
 	rs, _ = lay("line 1/3, line 1/2, line 2/3, line 3/4", 60, 40)
 	if got := fmt.Sprint(rowsOf(rs)); got != "[[1] [2] [3] [4]]" {
@@ -312,8 +305,7 @@ func TestLayoutHeights(t *testing.T) {
 	}
 }
 
-// TestLayoutFractionalGolden: mixed widths at 100, 140 and 200 columns,
-// chat open and closed.
+// TestLayoutFractionalGolden: mixed widths at 100, 140 and 200 columns.
 func TestLayoutFractionalGolden(t *testing.T) {
 	var b strings.Builder
 	for _, f := range []struct{ name, panes string }{
@@ -322,16 +314,10 @@ func TestLayoutFractionalGolden(t *testing.T) {
 		{"mixed", "text 1/3, stat 1/3, stat 1/3, line 3/4, bar 1/4, line 2/3, line 1/2"},
 	} {
 		for _, w := range []int{100, 140, 200} {
-			for _, chat := range []bool{false, true} {
-				dw := w
-				if chat {
-					dw -= chatWidth(w)
-				}
-				rects, total := lay(f.panes, dw, 48)
-				fmt.Fprintf(&b, "%s %dx50 chat=%v dw=%d total=%d\n", f.name, w, chat, dw, total)
-				for _, r := range rects {
-					fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
-				}
+			rects, total := lay(f.panes, w, 48)
+			fmt.Fprintf(&b, "%s %dx50 total=%d\n", f.name, w, total)
+			for _, r := range rects {
+				fmt.Fprintf(&b, "  x=%d y=%d w=%d h=%d\n", r.X, r.Y, r.W, r.H)
 			}
 		}
 	}

@@ -1,8 +1,7 @@
 // Package catalog lists the types of widget and the connectors termetry knows: a
 // new widget or connector is its package plus one line here. It also turns
-// those lists into what the rest of termetry needs: validation for config,
-// the dashboard file's JSON Schema, the agent's pane schema and
-// instructions. (The lists can't live in widgets or connect, because the
+// those lists into what the rest of termetry needs: validation for config
+// and the dashboard file's JSON Schema. (The lists can't live in widgets or connect, because the
 // packages they list import those.)
 package catalog
 
@@ -26,8 +25,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/widgets/text"
 )
 
-// Types are the types of widget, in the order the agent and errors list
-// them.
+// Types are the types of widget, in the order errors list them.
 func Types() []widgets.Type {
 	return []widgets.Type{line.Type, table.Type, stat.Type, bar.Type, pie.Type, heatmap.Type, text.Type}
 }
@@ -149,22 +147,6 @@ func (c Catalog) CheckQuery(conn config.Connection, q config.Query) error {
 	return k.CheckQuery(q.Fields())
 }
 
-// Guidance is the agent's instructions about widgets and connectors: one
-// line per widget type, then each connector's paragraph.
-func Guidance() string {
-	var b strings.Builder
-	b.WriteString("Kinds of pane (type):\n")
-	for _, k := range Types() {
-		b.WriteString("- " + k.Summary + "\n")
-	}
-	for _, c := range Connectors() {
-		if g := c.Guidance(); g != "" {
-			b.WriteString("\n" + g + "\n")
-		}
-	}
-	return strings.TrimSpace(b.String())
-}
-
 // ---------- schemas ----------
 
 type obj = map[string]any
@@ -238,13 +220,7 @@ func fieldConfig(withMatch bool) obj {
 	return o
 }
 
-// PaneSchema is one pane: what add_pane takes and what a file's pane may
-// hold.
-func PaneSchema() json.RawMessage {
-	b, _ := json.Marshal(paneSchema())
-	return b
-}
-
+// paneSchema is what a file's pane may hold.
 func paneSchema() obj {
 	var types []string
 	var options []any

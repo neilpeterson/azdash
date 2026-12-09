@@ -1,7 +1,7 @@
 // Package azure is the azure connector: Azure Monitor metrics and Log
 // Analytics queries (scoped to a resource, an Application Insights
-// component or a workspace), plus the lookups the agent uses to
-// find resources, metrics and tables. Every request goes through the guarded
+// component or a workspace), and the parameter choices (subscriptions and
+// resource groups). Every request goes through the guarded
 // clients in internal/azure, so it is read-only and audited.
 package azure
 
@@ -100,7 +100,7 @@ func OpenDefault() (*Connection, error) {
 	return conn.(*Connection), c.err
 }
 
-// Offline is a connection with no clients: every query and lookup fails
+// Offline is a connection with no clients: every query and choice fails
 // with "Azure isn't available" (for tests).
 func Offline() *Connection { return &Connection{name: Type} }
 
@@ -277,14 +277,6 @@ func checkTarget(resource, workspace string) error {
 	return nil
 }
 
-// Guidance is the azure paragraph of the agent's instructions.
-func (*Connector) Guidance() string {
-	return `Azure queries (connection azure, the default): {kind: metrics, resource, metric, aggregation (sum, avg, min, max or count; default sum), split (optional dimension)} reads an Azure Monitor platform metric; {kind: logs, resource or workspace, kql} runs KQL: with resource, against that resource's logs (through its diagnostic settings); with workspace (a Log Analytics workspace's ARM ID or its Workspace ID GUID), against the whole workspace. A logs query with neither uses its connection's workspace (connections: {name: {type: azure, workspace: ...}}). For Application Insights, pass the component's resource ID as resource; its tables are AppRequests, AppDependencies, AppExceptions and AppTraces. A line pane charts a metrics query, or a logs query that bins time by _grain: termetry defines _grain as the range's grain (15m and 1h: 1m, 4h: 5m, 1d: 15m, 7d: 1h, 30d: 6h; a zoom's own), and _start and _end as the range's start and end, and puts their lets in front of every logs query, so write summarize count() by bin(TimeGenerated, _grain), ResultCode, never a literal bin such as 5m. Every number column is a series and every string column splits it; name aggregates so their kind shows (count_, sum_*, avg_*, min_*, max_*, percentile*); any other name shows its last value. A table pane usually shows a logs query.
-To add a pane for a resource or workspace you were not given, look it up with find_resources (workspaces are type Microsoft.OperationalInsights/workspaces, components Microsoft.Insights/components); if several match, ask which one. Check a metric with list_metrics before charting it, and check KQL with list_tables and test_query (each takes resource or workspace) before adding a table or line pane; for a query that uses _grain, test_query says whether it fits a line chart.
-Use only resource and workspace IDs a tool returned or the user gave; never invent one. If nothing matches, leave a <placeholder> and say so.
-The lookup tools only read; they cannot change anything in Azure.`
-}
-
 // Open opens a connection named name. When the clients can't be built (no
 // Azure CLI, say), the connection still opens and every query fails with
 // that error, so panes show it and the dashboard stays up.
@@ -330,24 +322,14 @@ func (f failing) QueryWorkspace(context.Context, string, string, time.Time, time
 	return az.LogResponse{}, f.err
 }
 
-func (f failing) FindResources(context.Context, az.ResourceQuery) ([]az.Resource, error) {
-	return nil, f.err
-}
-
-func (f failing) MetricDefinitions(context.Context, string) ([]az.MetricDefinition, error) {
-	return nil, f.err
-}
-
 func (f failing) Subscriptions(context.Context) ([]az.Named, error) { return nil, f.err }
 
 func (f failing) ResourceGroups(context.Context, string) ([]az.Named, error) { return nil, f.err }
 
 var (
-	_ connect.Connector  = (*Connector)(nil)
-	_ connect.Validator  = (*Connection)(nil)
-	_ connect.Discoverer = (*Connection)(nil)
-	_ connect.Keyer      = (*Connection)(nil)
-	_ connect.Chooser    = (*Connection)(nil)
+	_ connect.Connector = (*Connector)(nil)
+	_ connect.Keyer     = (*Connection)(nil)
+	_ connect.Chooser   = (*Connection)(nil)
 )
 
 // Connection runs metrics and logs queries.
@@ -417,6 +399,9 @@ func decodeQuery(q connect.Query) (query, error) {
 	}
 	return v, nil
 }
+
+// aggNames maps Azure's aggregation names to the ones a pane uses.
+var aggNames = map[string]string{"Total": "sum", "Average": "avg", "Minimum": "min", "Maximum": "max", "Count": "count"}
 
 // azureAggregation is Azure Monitor's name for a file's aggregation.
 func azureAggregation(a string) string {

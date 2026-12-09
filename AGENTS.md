@@ -19,8 +19,7 @@ Original design and rationale: [docs/design.md](docs/design.md).
 
 - **Go**, single static binary, installed with `go install` / `go build`.
 - **Bubble Tea** (app loop), **Lip Gloss** (styling/layout). Charts are custom widgets, not a chart library.
-- **Microsoft Copilot SDK v2 for Go** (`github.com/microsoft/copilot-sdk/go/v2`) for the chat agent; not the old 1.x `github.com/github/copilot-sdk/go`, which can't talk to current Copilot CLIs.
-- **Official Azure SDK for Go**: `azidentity` (`DefaultAzureCredential`, reuses `az login`), `azlogs` (KQL), `azmetrics` (batch metrics), `armresourcegraph`.
+- **Official Azure SDK for Go**: `azidentity` (`DefaultAzureCredential`, reuses `az login`), `azlogs` (KQL), `azmetrics` (batch metrics).
 - Dashboards are **YAML files**.
 
 Go was chosen over Rust because the Go Azure SDK is mature and covers Monitor query/metrics; the tool is network-bound, so rendering speed is not a differentiator.
@@ -61,7 +60,7 @@ Use the `gh` CLI for issues and PRs in [neilpeterson/termetry](https://github.co
 
 - Never commit secrets, tokens, or subscription-specific IDs; example dashboards use placeholders.
 - In a chat session with the maintainer, commit or push only when asked. An agent assigned an issue commits and pushes its own `issue-<n>-<slug>` branch and opens the PR.
-- The user guides (README.md, docs/dashboards.md, docs/agent.md, docs/keys.md) describe termetry for users and are derived from docs/spec.md, which stays the source of truth. A PR that changes something a user sees (a key, command, flag, file key or agent behavior) updates the guide in the same PR. Tests check that every doc example validates and that every key, command and flag is listed.
+- The user guides (README.md, docs/dashboards.md, docs/keys.md) describe termetry for users and are derived from docs/spec.md, which stays the source of truth. A PR that changes something a user sees (a key, command, flag or file key) updates the guide in the same PR. Tests check that every doc example validates and that every key, command and flag is listed.
 - A decision isn't real until it's in docs/spec.md, with enough detail to rebuild from. A decision handed to an agent lands as its own small spec PR first; one made hands-on with the maintainer lands in the same PR as the code.
 - **File format versions:** A change that breaks existing dashboard files (a key renamed or removed, or a key's meaning changed) raises `config.Version` and adds a migration from the previous version in `internal/config/version.go`, with a fixture pair in `internal/config/testdata/migrations/`. Adding a key doesn't. Tests fail if the version, the migrations and the schema disagree. See Versions in docs/spec.md (#108).
 - This file (AGENTS.md) is the single source of agent instructions. CLAUDE.md only imports it; edit here.

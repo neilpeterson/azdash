@@ -3,7 +3,6 @@ package demo
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -21,7 +20,7 @@ var now = time.Date(2026, 3, 10, 14, 7, 30, 0, time.UTC)
 const res = "/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>"
 
 func conn() *Connection {
-	c := New(nil)
+	c := New()
 	c.Now = func() time.Time { return now }
 	return c
 }
@@ -383,26 +382,10 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
-// TestLookups: the replaced connections' lookups keep their names and
-// schemas and answer "not in demo".
-func TestLookups(t *testing.T) {
-	c := New([]connect.Lookup{{Name: "find_resources", Schema: json.RawMessage(`{"type":"object"}`), Run: func(context.Context, json.RawMessage) (any, error) {
-		t.Fatal("the real lookup ran")
-		return nil, nil
-	}}})
-	ls := c.Lookups(connect.LookupOptions{})
-	if len(ls) != 1 || ls[0].Name != "find_resources" {
-		t.Fatalf("%+v", ls)
-	}
-	if _, err := ls[0].Run(context.Background(), nil); !errors.Is(err, ErrNotInDemo) || err.Error() != "not in demo" {
-		t.Errorf("%v", err)
-	}
-}
-
 // TestChoices (#39): demo mode lists subscription and resource-group
 // parameters' choices from built-in fakes.
 func TestChoices(t *testing.T) {
-	c := New(nil)
+	c := New()
 	subs, err := c.Choices(context.Background(), connect.ChoiceQuery{Type: "subscription"})
 	if err != nil || len(subs) != len(Subscriptions) || subs[0].Label == "" {
 		t.Fatalf("%+v %v", subs, err)

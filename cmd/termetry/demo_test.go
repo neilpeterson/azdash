@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
 	"flag"
 	"os"
 	"path/filepath"
@@ -18,6 +16,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/catalog"
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/history"
 	"gopkg.in/yaml.v3"
 )
 
@@ -220,8 +219,8 @@ func TestSamplesInDemo(t *testing.T) {
 	}
 }
 
-// TestDemoWritesNothing: opening the demo, loading every pane, an agent
-// edit and its undo touch no file: no history, no cache, no audit log,
+// TestDemoWritesNothing: opening the demo, loading every pane, an edit
+// and its undo touch no file: no history, no cache, no audit log,
 // no dashboard file. Everything lives in memory.
 func TestDemoWritesNothing(t *testing.T) {
 	dir := isolate(t)
@@ -229,35 +228,19 @@ func TestDemoWritesNothing(t *testing.T) {
 	if m.RefreshEvery() != 5*time.Second {
 		t.Errorf("demo refreshes every %v, want 5s", m.RefreshEvery())
 	}
-	var applied []app.ApplyMsg
-	ed := editor(dm.path, dm.hist, func(msg app.ApplyMsg) { applied = append(applied, msg) })
-	ts := agentTools(ed, dm.conns(), false)
-	run := func(name, args string) (any, error) {
-		for _, tl := range ts {
-			if tl.Name == name {
-				return tl.Run(context.Background(), json.RawMessage(args))
-			}
-		}
-		t.Fatalf("no tool %s", name)
-		return nil, nil
-	}
-	if _, err := run("set_theme", `{"theme":"neon"}`); err != nil {
+	// an edit (as the history panel or a reload would apply one)
+	d := dm.dash.Clone()
+	d.Theme = "neon"
+	if _, err := dm.hist.Save(dm.path, d, history.ByFile, "theme"); err != nil {
 		t.Fatal(err)
 	}
-	if len(applied) != 1 {
-		t.Fatalf("the edit didn't reach the app: %d", len(applied))
-	}
-	_, cmd := m.Update(applied[0])
+	_, cmd := m.Update(app.ApplyMsg{Dashboard: d})
 	runCmd(m, cmd)
 	if m.Dashboard().Theme != "neon" {
 		t.Errorf("edit not applied: theme %q", m.Dashboard().Theme)
 	}
 	if raw, _ := dm.hist.ReadFile(dm.path); !bytes.Contains(raw, []byte("theme: neon")) {
 		t.Errorf("the in-memory copy wasn't edited:\n%s", raw)
-	}
-	got, err := run("get_dashboard", `{}`)
-	if err != nil || !strings.Contains(toJSON(got), "neon") {
-		t.Errorf("get_dashboard reads the in-memory copy: %v %s", err, toJSON(got))
 	}
 	press(m, "u")
 	if m.Dashboard().Theme != "ember" {
@@ -279,35 +262,6 @@ func TestDemoWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(dm.path); err == nil {
 		t.Error("the demo dashboard was written to the working folder")
-	}
-}
-
-func toJSON(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
-}
-
-// TestDemoLookups: the agent's Azure lookups answer "not in demo".
-func TestDemoLookups(t *testing.T) {
-	isolate(t)
-	catalog.Use()
-	dm, err := newDemo("demo", examples.Demo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts := agentTools(editor(dm.path, dm.hist, func(app.ApplyMsg) {}), dm.conns(), false)
-	seen := 0
-	for _, tl := range ts {
-		switch tl.Name {
-		case "find_resources", "list_metrics", "list_tables", "test_query":
-			seen++
-			if _, err := tl.Run(context.Background(), json.RawMessage(`{}`)); err == nil || err.Error() != "not in demo" {
-				t.Errorf("%s: %v", tl.Name, err)
-			}
-		}
-	}
-	if seen != 4 {
-		t.Errorf("%d lookup tools, want 4", seen)
 	}
 }
 

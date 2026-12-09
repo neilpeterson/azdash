@@ -27,10 +27,6 @@ func (m *Model) layout(dw, vh int) ([]render.Rect, int) {
 	return layoutPanes(m.dash.Panes, catalog.Type, dw, vh)
 }
 
-// chatWidth is the chat panel's width on a w-column screen; the dashboard
-// narrows by it while the chat is open.
-func chatWidth(w int) int { return max(40, min(60, w*30/100)) }
-
 // View draws the frame.
 func (m *Model) View() string {
 	if m.w == 0 {
@@ -50,10 +46,6 @@ func (m *Model) View() string {
 	m.top = top
 	vh := h - top
 	dw := w
-	cw := chatWidth(w)
-	if m.o.Chat != nil && m.o.Chat.IsOpen() {
-		dw = w - cw // the dashboard narrows at once; the panel slides in over the gap
-	}
 	m.dw = dw
 	if len(m.ps) > 0 && m.sel.pos >= len(m.ps) {
 		m.sel.pos = len(m.ps) - 1
@@ -168,14 +160,8 @@ func (m *Model) View() string {
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
-	if m.o.Chat != nil && m.o.Chat.Visible() { // over the panes, so full screen covers them
-		occluders = append(occluders, m.o.Chat.Place(c, render.Rect{X: w - cw, Y: top, W: cw, H: vh}, m.baseTheme()))
-	}
 	m.frame.occ = occluders
 	m.o.Pixels.Place(c, dy, view, occluders)
-	if m.o.Chat != nil {
-		c.Inject(0, 0, m.o.Chat.TakeOSC()) // clipboard write rides on the header row
-	}
 	return c.String()
 }
 
@@ -278,14 +264,6 @@ func (m *Model) anyLoading() bool {
 // hints are the keys that apply right now; ? lists the rest.
 func (m *Model) hints() []widgets.Hint {
 	hs := []widgets.Hint{{Key: "?", Desc: "commands"}}
-	if m.o.Chat != nil && m.o.Chat.IsOpen() && m.o.Chat.Focused() {
-		full := "full screen"
-		if f, ok := m.o.Chat.(interface{ Full() bool }); ok && f.Full() {
-			full = "side panel"
-		}
-		return append(hs, widgets.Hint{Key: "enter", Desc: "send"}, widgets.Hint{Key: "ctrl+f", Desc: full}, widgets.Hint{Key: "drag", Desc: "copy"},
-			widgets.Hint{Key: "ctrl+y", Desc: "copy reply"}, widgets.Hint{Key: "esc", Desc: "leave chat"})
-	}
 	if m.hist.open {
 		return append(hs, widgets.Hint{Key: "enter", Desc: "go back to it"}, widgets.Hint{Key: "esc", Desc: "close"})
 	}
@@ -345,7 +323,7 @@ var helpSections = []struct {
 	{"panes", [][2]string{{"[ ]", "previous / next pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
-	{"agent", [][2]string{{"/", "chat"}, {"ctrl+f", "chat full screen"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo"}, {"h", "history"}}},
+	{"history", [][2]string{{"u U", "undo / redo"}, {"h", "versions"}}},
 	{"view", [][2]string{{"c", "theme"}, {"i", "inspect on / off"}, {"d", "disco"}, {".", "key hints"}}},
 	{"app", [][2]string{{"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},
 }

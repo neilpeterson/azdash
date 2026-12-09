@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
@@ -29,9 +28,6 @@ type Connector interface {
 	// query's fields when a dashboard loads, with messages for the user.
 	CheckConfig(cfg json.RawMessage) error
 	CheckQuery(fields json.RawMessage) error
-	// Guidance is a paragraph for the agent's instructions: how to write
-	// this connector's queries and find what they need.
-	Guidance() string
 	Open(name string, cfg json.RawMessage, env Env) (Connection, error)
 }
 
@@ -92,34 +88,6 @@ func describeKind(conn Connection, q Query) Description {
 	var v struct{ Kind string }
 	json.Unmarshal(q.Fields, &v)
 	return Description{Caption: v.Kind, From: conn.Name()}
-}
-
-// Validator is a connection that can check a query before it's saved.
-type Validator interface {
-	// Validate runs q and describes what came back (columns, row count),
-	// for the agent; an error says what's wrong with q.
-	Validate(ctx context.Context, q Query, w data.Window, o LookupOptions) (map[string]any, error)
-}
-
-// Discoverer is a connection with lookups the agent can call (find
-// resources, list metrics…). Every lookup is a read.
-type Discoverer interface {
-	Lookups(o LookupOptions) []Lookup
-}
-
-// LookupOptions are the user's settings that shape a lookup's answer.
-type LookupOptions struct {
-	// SendData lets a lookup return sample values; off, only shapes.
-	SendData bool
-	Now      func() time.Time
-}
-
-// Lookup is one agent-callable lookup (a tool).
-type Lookup struct {
-	Name        string
-	Description string
-	Schema      json.RawMessage // JSON Schema of the arguments
-	Run         func(ctx context.Context, args json.RawMessage) (any, error)
 }
 
 // Keyer is a connection that says what it reads from: its type and a hash

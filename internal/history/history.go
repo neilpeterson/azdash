@@ -1,5 +1,5 @@
 // Package history keeps every saved version of a dashboard file, so any
-// change (by hand or by the agent) can be undone, redone or restored.
+// change (in termetry or in an editor) can be undone, redone or restored.
 // Versions live in the user state folder keyed by the file's absolute path,
 // never next to the file.
 package history

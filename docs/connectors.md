@@ -62,7 +62,6 @@ type Connector interface {
     QuerySchema() json.RawMessage          // one query's fields
     CheckConfig(cfg json.RawMessage) error // when a file loads
     CheckQuery(fields json.RawMessage) error
-    Guidance() string                      // a paragraph for the agent
     Open(name string, cfg json.RawMessage, env Env) (Connection, error)
 }
 type Connection interface {
@@ -71,7 +70,7 @@ type Connection interface {
 }
 ```
 
-Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret), `Validator` (the agent's `test_query`), `Discoverer` (lookups the agent can call) and `Choices` (a parameter's choices).
+Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret) and `Choices` (a parameter's choices).
 
 ## What every connector promises
 
@@ -92,4 +91,4 @@ Optional, found by type assertion on the connection: `Describer` (a query's shor
 3. One line in `catalog.Connectors()`.
 4. Answers for its queries in the demo connector, so `termetry demo` and tests work without the source.
 5. A conformance test with `connecttest`.
-6. The user guide for its settings and queries (docs/dashboards.md), and its `Guidance()` for the agent.
+6. The user guide for its settings and queries (docs/dashboards.md).

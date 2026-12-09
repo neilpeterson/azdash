@@ -116,35 +116,5 @@ func TestLogsGrain(t *testing.T) {
 	}
 }
 
-// TestTestQueryLine: test_query defines _grain from its range and reports
-// the line shape, or why it doesn't fit.
-func TestTestQueryLine(t *testing.T) {
-	resp := recorded(t, "logs_timeseries.json")
-	lg := &logsFn{fn: func(string) (az.LogResponse, error) { return resp, nil }}
-	m, _ := discovery(false, lg)
-	out, err := call(t, m, "test_query", `{"resource":"`+prod+`","kql":"AppRequests | summarize count(), avg(DurationMs) by bin(TimeGenerated, _grain), ResultCode","range":"4h"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	j := asJSON(t, out)
-	if !strings.HasPrefix(lg.calls[0], lets(data.PresetWindow("4h", fixedNow))) || !strings.HasSuffix(lg.calls[0], "| take 10000") {
-		t.Errorf("sent %q", lg.calls[0])
-	}
-	for _, s := range []string{`"fits":true`, `"time":"TimeGenerated"`, `"values":["count_","avg_DurationMs"]`, `"split":["ResultCode"]`, `"series":4`, `"grain":"5m"`} {
-		if !strings.Contains(j, s) {
-			t.Errorf("missing %s in %s", s, j)
-		}
-	}
-	if strings.Contains(j, "410") {
-		t.Errorf("row values reached the model: %s", j)
-	}
-	resp = az.LogResponse{Cols: []az.Column{{Name: "TimeGenerated", Type: "datetime"}, {Name: "s", Type: "dynamic"}}}
-	out, _ = call(t, m, "test_query", `{"resource":"`+prod+`","kql":"T | make-series count() on TimeGenerated step _grain"}`)
-	if j := asJSON(t, out); !strings.Contains(j, `"fits":false`) || !strings.Contains(j, "use summarize") {
-		t.Errorf("make-series: %s", j)
-	}
-	out, _ = call(t, m, "test_query", `{"resource":"`+prod+`","kql":"T | take 5"}`)
-	if j := asJSON(t, out); strings.Contains(j, `"line"`) {
-		t.Errorf("no _grain, no line shape: %s", j)
-	}
-}
+// fixedNow is the tests' clock.
+var fixedNow = time.Date(2026, 12, 1, 15, 0, 30, 0, time.UTC)

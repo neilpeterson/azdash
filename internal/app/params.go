@@ -66,9 +66,6 @@ func (m *Model) resolve(d *config.Dashboard) {
 		}
 	}
 	m.pick = keep
-	if m.o.OnParams != nil {
-		m.o.OnParams(maps.Clone(keep))
-	}
 	rs, err := d.ResolveParams(m.pick)
 	if err != nil {
 		m.params, m.res = nil, d

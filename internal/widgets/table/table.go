@@ -31,7 +31,6 @@ type Options struct{}
 // Type declares the table widget.
 var Type = widgets.Type{
 	Name:      "table",
-	Summary:   "table: the rows of one logs query, sortable; status codes colored, durations drawn as meters; fields set units, meters and thresholds per column",
 	Options:   func() any { return &Options{} },
 	Schema:    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	Accepts:   Accepts,

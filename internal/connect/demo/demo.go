@@ -1,7 +1,6 @@
 // Package demo is the built-in demo connection: `termetry demo` uses it in
 // place of every connection, so a dashboard renders without Azure. It is
-// not a connector type in the file format, the schema or the agent's
-// guidance.
+// not a connector type in the file format or the schema.
 //
 // It answers azure-shaped queries (metrics and logs) and ignores keys it
 // doesn't know. Every value is a function of the query and the time bucket,
@@ -28,35 +27,19 @@ const Name = "demo"
 // Caption ends every caption, so a demo pane says where its data is from.
 const Caption = "demo data"
 
-// ErrNotInDemo is what the agent's Azure lookups answer in demo mode.
-var ErrNotInDemo = errors.New("not in demo")
-
 // Connection is the demo connection.
 type Connection struct {
 	// Now stamps frames (Meta.Fetched); nil = time.Now. Values never
 	// depend on it.
 	Now func() time.Time
-	// lookups are the agent's lookups this stands in for (their names and
-	// schemas), each answering ErrNotInDemo.
-	lookups []connect.Lookup
 }
 
-// New is a demo connection. lookups are the lookups of the connections it
-// replaces (for azure: find_resources, list_metrics, list_tables,
-// test_query): the agent still sees them, and each answers "not in demo".
-func New(lookups []connect.Lookup) *Connection {
-	c := &Connection{}
-	for _, l := range lookups {
-		l.Run = func(context.Context, json.RawMessage) (any, error) { return nil, ErrNotInDemo }
-		c.lookups = append(c.lookups, l)
-	}
-	return c
-}
+// New is a demo connection.
+func New() *Connection { return &Connection{} }
 
 var (
 	_ connect.Connection = (*Connection)(nil)
 	_ connect.Describer  = (*Connection)(nil)
-	_ connect.Discoverer = (*Connection)(nil)
 	_ connect.Chooser    = (*Connection)(nil)
 )
 
@@ -96,10 +79,6 @@ func (c *Connection) now() time.Time {
 	}
 	return time.Now()
 }
-
-// Lookups are the replaced connections' lookups, each answering "not in
-// demo".
-func (c *Connection) Lookups(connect.LookupOptions) []connect.Lookup { return c.lookups }
 
 // query is the keys the demo reads from any query; the rest are ignored.
 type query struct {

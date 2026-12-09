@@ -8,7 +8,7 @@ Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables an
 
 Run `termetry <dashboard>` and the dashboard renders in your terminal. termetry handles no credentials of its own: for Azure it uses your existing `az login`. Line charts and log tables sit side by side and share one time range: drag across any chart to zoom them all, hover for a synced crosshair and exact values, and open any pane full screen. Cached data shows at once, then refreshes in the background.
 
-Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. A built-in agent edits them for you: press `/` and ask for "a chart for my prod APIM". termetry, agent included, is read-only against your data sources whatever your role allows; the only thing it writes is its own dashboard files.
+Dashboards are YAML files you can keep in a repo, and every pane can have its own color theme. Edit them in any editor, or have your own AI agent edit them: an open dashboard reloads when the file is saved, and every change is kept as a version you can undo. termetry is read-only against your data sources whatever your role allows; the only thing it writes is its own dashboard files.
 
 The aim is Grafana in the terminal: one dashboard format over many sources. Azure Monitor and Log Analytics come first; GitHub, Azure Data Explorer and SQL are being designed.
 
@@ -58,7 +58,7 @@ go run ./cmd/termetry mydash
 
 Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.yml` out of git, except the placeholder samples and GitHub's own config.
 
-To look around without Azure, run the demo: a dashboard with every chart and table widget, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing; the agent's changes are kept in memory and dropped when you quit. Name a sample to see it on built-in data first:
+To look around without Azure, run the demo: a dashboard with every chart and table widget, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing. Name a sample to see it on built-in data first:
 
 ```bash
 go run ./cmd/termetry demo
@@ -267,8 +267,6 @@ panes:
 | `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
 | `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
-| `termetry login` | Sign termetry's agent in to GitHub Copilot |
-| `termetry mcp <name>` | Serve the agent's tools over MCP on stdio, for an agent running elsewhere |
 | `termetry demo [sample]` | Open the demo dashboard (every widget type but `text`), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
@@ -279,7 +277,6 @@ Flags when opening a dashboard (`termetry demo` takes them too):
 |---|---|---|
 | `-range` | the file's `range`, else `4h` | `15m`, `1h`, `4h`, `1d`, `7d` or `30d` |
 | `-pixels` | `auto` | Kitty graphics for charts: `auto` (detect), `on` (force) or `off` (text); see How charts draw |
-| `-model` | Copilot's default | The agent's model |
 | `-param` | the file's defaults | A [parameter](docs/dashboards.md#parameters)'s starting value, `name=value`; repeat it for several |
 
 ## Keys
@@ -293,7 +290,6 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 | hover, `i` | Crosshair and exact values; `i` turns them off |
 | click, `]` `[` | Select a pane; `enter` opens it full screen, `esc` backs out |
 | `o` `O` | Sort the selected table; reverse |
-| `/` | Agent chat |
 | `u` `U`, `h` | Undo / redo a change; history |
 | `c` | Next theme |
 | `p` | Dashboard parameters: pick an environment, subscription or resource group |
@@ -304,14 +300,9 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 
 Charts need a truecolor terminal and draw one way, chosen by the terminal: real anti-aliased images (smooth stroke, glow, gradient fill) through the Kitty graphics protocol where it's supported (Ghostty, Kitty, WezTerm, Rex; detected automatically), and eighth-block text (`▁▂▃▄▅▆▇█`) everywhere else (VS Code's terminal, Terminal.app, iTerm2, Windows Terminal, tmux). `-pixels off` forces text; `-pixels on` forces images.
 
-## The agent
-
-Press `/` and describe a change: "add a table of the last 5xx errors", "move the front door pane to the top", "use the lagoon theme". The agent runs on GitHub Copilot (sign in once with `termetry login`). It has only termetry's tools: it edits the dashboard file and reads Azure to find resources, metrics and log tables, never writes to Azure, and by default never sees your metric values or log rows. Each change applies at once and is saved as a version, so `u` undoes it. Setup, settings and the read-only guarantee are in [docs/agent.md](docs/agent.md).
-
 ## Documentation
 
 - [docs/dashboards.md](docs/dashboards.md): the dashboard file format, by example.
-- [docs/agent.md](docs/agent.md): the agent: setup, what it can do, read-only access, your data.
 - [docs/keys.md](docs/keys.md): every key.
 - [docs/spec.md](docs/spec.md): the full specification, the source of truth for how termetry behaves.
 - [docs/architecture.md](docs/architecture.md): packages and interfaces, for contributors.

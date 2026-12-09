@@ -132,7 +132,7 @@ func TestParamsCacheKeys(t *testing.T) {
 	}
 }
 
-// TestParamsSurviveApply: an agent change (or reload) keeps the session's
+// TestParamsSurviveApply: a reload or restore keeps the session's
 // selection; a selection the new file no longer allows falls back.
 func TestParamsSurviveApply(t *testing.T) {
 	catalog.Use()

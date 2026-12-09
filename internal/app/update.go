@@ -12,11 +12,6 @@ import (
 
 // Update handles every message.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if m.o.Chat != nil {
-		if cmd, ok := m.o.Chat.Update(msg); ok {
-			return m, tea.Batch(cmd, m.ensureTick())
-		}
-	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -59,15 +54,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) setNote(s string) { m.note, m.noteAt = s, m.o.Now() }
 
-// key handles keys. Order: ctrl+c, the chat when focused, the history list,
+// key handles keys. Order: ctrl+c, the history list,
 // the selected pane's own keys, then the dashboard.
 func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	if k == "ctrl+c" {
 		return m, tea.Quit
-	}
-	if m.o.Chat != nil && m.o.Chat.IsOpen() && m.o.Chat.Focused() {
-		return m, tea.Batch(m.o.Chat.Key(msg), m.ensureTick())
 	}
 	if m.hist.open {
 		return m, m.histKey(k)
@@ -122,11 +114,6 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scroll = 0
 	case "G", "end":
 		m.scroll = m.maxScroll
-	case "/":
-		if m.o.Chat != nil {
-			m.o.Chat.Open()
-			return m, m.ensureTick()
-		}
 	case "u":
 		return m, m.undo()
 	case "U":
@@ -165,9 +152,6 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.zooms = m.zooms[:len(m.zooms)-1]
 			m.updated = time.Time{}
 			return m, m.load()
-		case m.o.Chat != nil && m.o.Chat.IsOpen():
-			m.o.Chat.Close()
-			return m, m.ensureTick()
 		case m.sel.on:
 			m.sel.on = false
 		}
@@ -278,12 +262,6 @@ func (m *Model) paneAt(x, y int) int {
 }
 
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
-	chatOn := m.o.Chat != nil && m.o.Chat.IsOpen()
-	if m.o.Chat != nil {
-		if cmd, ok := m.o.Chat.Mouse(msg); ok {
-			return tea.Batch(cmd, m.ensureTick())
-		}
-	}
 	if msg.Action == tea.MouseActionPress && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
 		d := 3
 		if msg.Button == tea.MouseButtonWheelUp {
@@ -301,9 +279,6 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
-		if chatOn {
-			m.o.Chat.Focus(false) // a click on the dashboard
-		}
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
 			pm := m.toPane(msg)
 			if h, ok := m.ps[pi].Widget.(widgets.HitTester); ok && h.Hit(pm.X, pm.Y) {

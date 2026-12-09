@@ -34,8 +34,6 @@ var postAllow = []struct {
 	// Log Analytics query, resource-centric and workspace.
 	{regexp.MustCompile(`^api\.loganalytics\.(io|azure\.com)$`), regexp.MustCompile(`(?i)^/v1/subscriptions/[^/]+/resourcegroups/[^/]+/providers/.+/query$`)},
 	{regexp.MustCompile(`^api\.loganalytics\.(io|azure\.com)$`), regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/query$`)},
-	// Resource Graph (the agent's find_resources).
-	{regexp.MustCompile(`^management\.azure\.com$`), regexp.MustCompile(`(?i)^/providers/Microsoft\.ResourceGraph/resources$`)},
 	// Metrics batch (listed for later).
 	{regexp.MustCompile(`^[a-z0-9-]+\.metrics\.monitor\.azure\.com$`), regexp.MustCompile(`(?i)^/subscriptions/[^/]+/metrics:getBatch$`)},
 }

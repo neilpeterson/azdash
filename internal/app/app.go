@@ -1,6 +1,6 @@
 // Package app is the Bubble Tea model: layout, header, keys, selection, full
 // screen, scrolling, zoom, help, disco and style cycling. It owns the panes
-// and wires data fetches, the pixels compositor, history and the chat.
+// and wires data fetches, the pixels compositor and history.
 package app
 
 import (
@@ -32,8 +32,6 @@ type Options struct {
 	Loader      *data.Loader
 	Range       string // -range flag ("" = the file's)
 	Pixels      *pixels.Compositor
-	// Chat is the agent panel; nil = no agent.
-	Chat Chat
 	// History keeps the dashboard file's versions; nil = no undo.
 	History *history.Store
 	Now     func() time.Time
@@ -43,9 +41,6 @@ type Options struct {
 	Demo connect.Connection
 	// Params are starting parameter values (-param), already checked.
 	Params map[string]string
-	// OnParams, when set, hears the session's parameter selection each
-	// time it changes (the agent's tools read it; they never set it).
-	OnParams func(map[string]string)
 }
 
 // DemoRefresh is how often demo mode refreshes, so it looks alive.
@@ -90,7 +85,7 @@ type Model struct {
 	ball      bool      // the disco ball and its light (b), independent of disco (d)
 	discoTh   []theme.Theme
 
-	note    string // a short message in the header (undo, agent change)
+	note    string // a short message in the header (undo, a reload)
 	noteAt  time.Time
 	hist    histState
 	flash   map[int]time.Time // pane -> when it changed
@@ -201,7 +196,7 @@ type ReloadMsg struct {
 	Err       error
 }
 
-// ApplyMsg replaces the dashboard (agent change, undo, history restore);
+// ApplyMsg replaces the dashboard (undo, history restore);
 // the file has already been saved. Note is shown briefly in the header.
 type ApplyMsg struct {
 	Dashboard *config.Dashboard
@@ -224,11 +219,7 @@ func (m *Model) every() tea.Cmd {
 
 // Init starts the refresh timer and the first load.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.every(), m.load(), m.listChoices()}
-	if m.o.Chat != nil {
-		cmds = append(cmds, m.o.Chat.Init())
-	}
-	return tea.Batch(cmds...)
+	return tea.Batch(m.every(), m.load(), m.listChoices())
 }
 
 // ---------- windows and loading ----------
@@ -465,7 +456,7 @@ func (m *Model) animating() bool {
 			}
 		}
 	}
-	return m.o.Chat != nil && m.o.Chat.Animating()
+	return false
 }
 
 func (m *Model) ensureTick() tea.Cmd {
@@ -482,9 +473,6 @@ func (m *Model) onAnim() tea.Cmd {
 		m.help.t = math.Min(1, m.help.t+0.2)
 	} else {
 		m.help.t = math.Max(0, m.help.t-0.25)
-	}
-	if m.o.Chat != nil {
-		m.o.Chat.Step()
 	}
 	return m.ensureTick()
 }

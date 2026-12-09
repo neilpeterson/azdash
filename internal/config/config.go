@@ -721,8 +721,8 @@ func List() []Entry {
 	return out
 }
 
-// StateDir holds the product's own state: dashboard history, the audit log
-// and the agent's Copilot home (~/.local/state/<Name>, or
+// StateDir holds the product's own state: dashboard history and the audit
+// log (~/.local/state/<Name>, or
 // %LOCALAPPDATA%\<Name>\state on Windows).
 func StateDir() string { return stateDir(Name) }
 
