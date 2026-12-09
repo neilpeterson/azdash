@@ -1,6 +1,7 @@
 package table
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -154,9 +155,10 @@ func TestSort(t *testing.T) {
 	if c := col(2); p.sortCol != 3 || c[0].(float64) != 500 {
 		t.Errorf("header click: col=%d first=%v", p.sortCol, c[0])
 	}
+	tick(time.Second) // a click, not a double-click
 	p.Mouse(tea.MouseMsg{X: h.X + 1, Y: h.Y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if p.sortDesc {
-		t.Error("second header click should reverse")
+	if p.sortCol != 3 || p.sortDesc {
+		t.Errorf("second header click should reverse: col=%d desc=%v", p.sortCol, p.sortDesc)
 	}
 }
 
@@ -459,5 +461,139 @@ func TestNarrow(t *testing.T) {
 				t.Errorf("width %d, line %d touches the border: %q", W, i, l)
 			}
 		}
+	}
+}
+
+// clock is the tests' double-click clock; tick moves it on.
+var clock = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func init() { now = func() time.Time { return clock } }
+
+func tick(d time.Duration) { clock = clock.Add(d) }
+
+func press(p *Pane, x, y int) {
+	p.Mouse(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+}
+
+// TestColumnWidths (#123): dragging the gap after a header resizes its
+// column (at least 4 wide; the columns to its right give up room); a
+// double-click on a header expands that column to its longest value and
+// back, without changing the sort. Widths last through refreshes and range
+// changes, and reset when the columns change.
+func TestColumnWidths(t *testing.T) {
+	p, w := fake(40)
+	draw(p, w, 90, 20)
+	url := slices.Index(p.names, "url_s")
+	before := slices.Clone(p.shownW)
+	if url < 0 {
+		t.Fatalf("no url column: %v", p.names)
+	}
+
+	// double-click the url header: it expands, the sort stays as it was
+	tick(time.Second)
+	h := p.heads[url]
+	press(p, h.X+1, h.Y)
+	press(p, h.X+1, h.Y)
+	out := draw(p, w, 90, 20)
+	if p.sortCol != 0 || p.expanded != "url_s" {
+		t.Fatalf("double-click: sort %d expanded %q", p.sortCol, p.expanded)
+	}
+	if !strings.Contains(out, "/orders/v1/orders/77/lines") {
+		t.Errorf("expanded column shows its longest value:\n%s", out)
+	}
+	for i, v := range p.shownW {
+		if i != url && v > minCol {
+			t.Errorf("column %s not squeezed: %d", p.names[i], v)
+		}
+	}
+	if !p.Hit(h.X+1, h.Y) {
+		t.Error("a header is a control (no pane double-click)")
+	}
+	// and again: back to the layout's widths
+	tick(time.Second)
+	h = p.heads[url]
+	press(p, h.X+1, h.Y)
+	press(p, h.X+1, h.Y)
+	draw(p, w, 90, 20)
+	if p.expanded != "" || p.sortCol != 0 || !slices.Equal(p.shownW, before) {
+		t.Fatalf("second double-click restores: expanded %q widths %v want %v", p.expanded, p.shownW, before)
+	}
+
+	// drag the edge after the time column 6 to the right
+	tick(time.Second)
+	e := p.edges[0]
+	if !p.Hit(e.X, e.Y) {
+		t.Error("the edge after a header is a control")
+	}
+	if out := draw(p, w, 90, 20); !strings.Contains(out, "│") || !strings.Contains(out, "┴") {
+		t.Errorf("the edges show a hairline:\n%s", out)
+	}
+	p.Mouse(tea.MouseMsg{X: e.X + 1, Y: e.Y, Action: tea.MouseActionMotion})
+	if p.hoverE != 0 {
+		t.Errorf("hovering an edge lights it: %d", p.hoverE)
+	}
+	p.Mouse(tea.MouseMsg{X: 0, Y: e.Y + 5, Action: tea.MouseActionMotion})
+	if p.hoverE != -1 {
+		t.Error("moving off the edge dims it")
+	}
+	press(p, e.X, e.Y)
+	p.Mouse(tea.MouseMsg{X: e.X + 6, Y: e.Y, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	p.Mouse(tea.MouseMsg{X: e.X + 6, Y: e.Y, Action: tea.MouseActionRelease})
+	draw(p, w, 90, 20)
+	if p.shownW[0] != before[0]+6 || p.sortCol != 0 {
+		t.Fatalf("drag right 6: widths %v (was %v), sort %d", p.shownW, before, p.sortCol)
+	}
+	total := func() int {
+		n := -gap
+		for _, v := range p.shownW {
+			n += v + gap
+		}
+		return n
+	}
+	if total() > 90-6 {
+		t.Errorf("columns overflow the pane: %d", total())
+	}
+	// far to the left: no narrower than 4
+	tick(time.Second) // a new drag, not a double-click
+	e = p.edges[0]
+	press(p, e.X, e.Y)
+	p.Mouse(tea.MouseMsg{X: e.X - 80, Y: e.Y, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	p.Mouse(tea.MouseMsg{X: e.X - 80, Y: e.Y, Action: tea.MouseActionRelease})
+	draw(p, w, 90, 20)
+	if p.shownW[0] != minCol {
+		t.Errorf("minimum width: %d", p.shownW[0])
+	}
+	// double-click the line after the url column: it fits its longest value
+	tick(time.Second)
+	e = p.edges[url]
+	press(p, e.X+1, e.Y)
+	p.Mouse(tea.MouseMsg{X: e.X + 1, Y: e.Y, Action: tea.MouseActionRelease})
+	press(p, e.X+1, e.Y)
+	p.Mouse(tea.MouseMsg{X: e.X + 1, Y: e.Y, Action: tea.MouseActionRelease})
+	out = draw(p, w, 90, 20)
+	if p.drag.on || p.shownW[url] != p.fullW[url] || !strings.Contains(out, "/orders/v1/orders/77/lines") {
+		t.Errorf("double-click on the line fits the column: %d want %d\n%s", p.shownW[url], p.fullW[url], out)
+	}
+	if p.shownW[0] != minCol || p.expanded != "" {
+		t.Errorf("fitting one column leaves the others: %v %q", p.shownW, p.expanded)
+	}
+	// a motion without a drag changes nothing
+	p.Mouse(tea.MouseMsg{X: 5, Y: e.Y, Action: tea.MouseActionMotion})
+	if draw(p, w, 90, 20); p.shownW[0] != minCol {
+		t.Errorf("motion without a drag resized: %v %v", p.shownW, p.names)
+	}
+
+	// refreshes and other ranges keep the widths
+	p.SetData(w, frames(toTable(p.results[w.Key].Frames, nil)), nil)
+	w2 := data.PresetWindow("1d", w.End)
+	p.SetData(w2, frames(toTable(p.results[w.Key].Frames, nil)), nil)
+	if draw(p, w2, 90, 20); p.shownW[0] != minCol {
+		t.Error("a refresh or range change reset the widths")
+	}
+	// new columns: back to the layout
+	other := Table{Cols: []Column{{Name: "TimeGenerated", Type: frame.Time}, {Name: "message", Type: frame.String}}, Rows: [][]any{{w.End.Format(time.RFC3339Nano), "hello"}}}
+	p.SetData(w2, frames(other), nil)
+	if draw(p, w2, 90, 20); p.userW != nil || p.shownW[0] == minCol {
+		t.Errorf("changed columns keep old widths: %v %v", p.userW, p.shownW)
 	}
 }
