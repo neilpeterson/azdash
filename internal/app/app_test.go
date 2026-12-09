@@ -3,9 +3,11 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -243,9 +245,13 @@ func TestHelpSpacing(t *testing.T) {
 }
 
 func TestTooSmall(t *testing.T) {
-	m := newModel(t, 80, 20, 5)
-	if !strings.Contains(plain(m), "terminal too small") {
-		t.Error("expected too-small message")
+	m := newModel(t, 52, 30, 5)
+	if out := plain(m); !strings.Contains(out, "terminal too small: 52x30, need 60x18") {
+		t.Errorf("expected too-small message with the size:\n%s", out)
+	}
+	m.Update(tea.WindowSizeMsg{Width: MinW, Height: MinH})
+	if strings.Contains(plain(m), "terminal too small") {
+		t.Error("the minimum size is usable")
 	}
 }
 
@@ -749,5 +755,58 @@ func TestLegendIsolate(t *testing.T) {
 	key(m, "f")
 	if !lp.Isolated() {
 		t.Error("f isolates a series on the selected line pane")
+	}
+}
+
+// TestHeaderNarrow (#171): from the minimum width up, the header never
+// overlaps itself. The status goes first, then the range tabs shrink to the
+// selected one, then the zoom; termetry › <name> stays, the full-screen
+// pane's name clipped before the dashboard's.
+func TestHeaderNarrow(t *testing.T) {
+	for _, zoomed := range []bool{false, true} {
+		for _, full := range []bool{false, true} {
+			m := newModel(t, 160, 30, 5)
+			m.dash.Name = "payments platform production"
+			if full {
+				key(m, "]")
+				key(m, "enter")
+			}
+			if zoomed {
+				win := m.Window()
+				m.zooms = append(m.zooms, data.ZoomWindow(win.Start.Add(win.End.Sub(win.Start)/2), win.End))
+			}
+			for w := MinW; w <= 160; w += 4 {
+				m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+				head := firstLines(plain(m), 1)
+				name := fmt.Sprintf("w=%d zoomed=%v full=%v", w, zoomed, full)
+				if render.Width(head) > w {
+					t.Errorf("%s: header wider than the screen:\n%s", name, head)
+				}
+				rest, ok := strings.CutPrefix(head, "  termetry  ›  ")
+				if !ok {
+					t.Fatalf("%s: no brand:\n%s", name, head)
+				}
+				// the name, whole or clipped with …, then a gap
+				if !strings.HasPrefix(rest, "payments platform production  ") && !strings.Contains(strings.SplitN(rest, "  ", 2)[0], "…") {
+					t.Errorf("%s: name overlapped:\n%s", name, head)
+				}
+				end := strings.TrimSpace(head)
+				if !strings.HasSuffix(end, "30d") && !strings.HasSuffix(end, "▸") {
+					t.Errorf("%s: range tabs missing:\n%s", name, head)
+				}
+				if i := strings.Index(head, "updated "); i >= 0 && !regexp.MustCompile(`updated \d+:\d\d:\d\d [AP]M`).MatchString(head[i:]) {
+					t.Errorf("%s: status overlapped:\n%s", name, head)
+				}
+				if zoomed && strings.HasSuffix(end, "30d") && !strings.Contains(head, "⌕") {
+					t.Errorf("%s: zoom dropped while the full tabs show:\n%s", name, head)
+				}
+			}
+		}
+	}
+	// at the minimum, the tabs are compact
+	m := newModel(t, MinW, 30, 5)
+	m.dash.Name = "payments platform production"
+	if head := strings.TrimSpace(firstLines(plain(m), 1)); !strings.HasSuffix(head, "◂  4h  ▸") {
+		t.Errorf("compact tabs at %d: %q", MinW, head)
 	}
 }
