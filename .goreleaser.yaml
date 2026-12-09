@@ -56,6 +56,11 @@ homebrew_casks:
       owner: neilpeterson
       name: homebrew-tap
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    # author the commits as the release app's bot, whose token pushes them
+    # (#139); the id is the bot user's public id
+    commit_author:
+      name: termetry-release[bot]
+      email: 366740498+termetry-release[bot]@users.noreply.github.com
     homepage: https://github.com/neilpeterson/termetry
     description: Terminal dashboards for your telemetry, starting with Azure Monitor and Log Analytics
     license: Apache-2.0
@@ -73,6 +78,11 @@ scoops:
       owner: neilpeterson
       name: scoop-bucket
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    # author the commits as the release app's bot, whose token pushes them
+    # (#139); the id is the bot user's public id
+    commit_author:
+      name: termetry-release[bot]
+      email: 366740498+termetry-release[bot]@users.noreply.github.com
     homepage: https://github.com/neilpeterson/termetry
     description: Terminal dashboards for your telemetry, starting with Azure Monitor and Log Analytics
     license: Apache-2.0
