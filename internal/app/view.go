@@ -358,7 +358,7 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 		m.help.rect = render.Rect{}
 		return m.help.rect
 	}
-	hw := 44
+	hw := 52
 	e := 1 - math.Pow(1-m.help.t, 3)
 	x0 := m.w - int(math.Round(e*float64(hw)))
 	r := render.Rect{X: x0, Y: top, W: hw, H: m.h - top}
@@ -374,8 +374,8 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 	tx := c.Text(r.X+2, r.Y, " ", render.Title, false)
 	tx = c.Text(tx, r.Y, "?", render.Accent, true)
 	c.Text(tx, r.Y, " commands ", render.Title, true)
-	// The content is a list of rows: a group title, its keys, then a blank
-	// row before the next group. It scrolls when it doesn't fit; the
+	// The content is a list of rows: a group title, a blank row, its keys,
+	// then a blank row before the next group. It scrolls when it doesn't fit; the
 	// blank rows under the title and above the footer hold the ↑ / ↓ markers.
 	type row struct {
 		title string
@@ -386,7 +386,7 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 		if i > 0 {
 			rows = append(rows, row{})
 		}
-		rows = append(rows, row{title: s.title})
+		rows = append(rows, row{title: s.title}, row{})
 		for _, k := range s.keys {
 			rows = append(rows, row{key: k})
 		}
@@ -411,7 +411,7 @@ func (m *Model) drawHelp(c *render.Canvas, top int) render.Rect {
 			c.Text(r.X+3, y, rw.title, g[1], true)
 		case rw.key[0] != "":
 			c.Text(r.X+5, y, rw.key[0], render.Accent, true)
-			c.Text(r.X+19, y, render.Clip(rw.key[1], r.W-21), render.Text, false)
+			c.Text(r.X+21, y, render.Clip(rw.key[1], r.W-23), render.Title, false)
 		}
 	}
 	if up := keysIn(rows[:m.help.scroll]); m.help.scroll > 0 && up > 0 {
