@@ -228,7 +228,7 @@ func TestColors(t *testing.T) {
 	fields := &config.Fields{Defaults: config.FieldConfig{Thresholds: &config.Thresholds{Warn: f64(50), Critical: f64(90)}}}
 	p := newPane(t, config.Pane{Fields: fields})
 	cv := draw(p, table([]string{"hot", "warm", "cool"}, []float64{95, 60, 12}), 60, 14, ctx(th))
-	for label, want := range map[string]render.RGB{"hot": th.Crit, "warm": th.Warn, "cool": th.G[0]} {
+	for label, want := range map[string]render.RGB{"hot": render.StatusError, "warm": render.StatusWarn, "cool": th.G[0]} {
 		if got, ok := barColor(cv, rowOf(t, cv, label)); !ok || got != want {
 			t.Errorf("%s: %v, want %v", label, got, want)
 		}
@@ -249,16 +249,16 @@ func TestColors(t *testing.T) {
 	}
 	q := newPane(t, config.Pane{})
 	cv = draw(q, table([]string{"2xx", "4xx", "5xx", "3xx"}, []float64{90, 30, 20, 10}), 60, 14, ctx(th))
-	for label, want := range map[string]render.RGB{"2xx": th.G[0], "4xx": th.C4, "5xx": th.C5, "3xx": render.C3xx} {
+	for label, want := range map[string]render.RGB{"2xx": render.StatusOK, "4xx": render.StatusWarn, "5xx": render.StatusError, "3xx": render.StatusInfo} {
 		if got, ok := barColor(cv, rowOf(t, cv, label)); !ok || got != want {
 			t.Errorf("status %s: %v, want %v", label, got, want)
 		}
 	}
-	// C and disco: another theme recolors the bars
-	other := theme.ByName("neon")
+	// status colors are the same in every theme (#111)
+	other := theme.ByName("lagoon")
 	cv = draw(q, table([]string{"2xx", "4xx"}, []float64{90, 30}), 60, 14, ctx(other))
-	if got, _ := barColor(cv, rowOf(t, cv, "4xx")); got != other.C4 {
-		t.Errorf("recolor: %v, want %v", got, other.C4)
+	if got, _ := barColor(cv, rowOf(t, cv, "4xx")); got != render.StatusWarn {
+		t.Errorf("4xx in another theme: %v, want %v", got, render.StatusWarn)
 	}
 }
 

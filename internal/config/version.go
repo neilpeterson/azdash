@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -12,7 +13,7 @@ import (
 // it only for a breaking change (a key renamed or removed, or its meaning
 // changed), and add the migration from the previous version to migrations.
 // New optional keys don't raise it.
-const Version = 2
+const Version = 3
 
 // migrations[n] turns a version n file into version n+1, on the raw YAML
 // before it's decoded, so a step can read keys the current Go types no
@@ -20,6 +21,7 @@ const Version = 2
 var migrations = []func(root *yaml.Node) error{
 	migrate0to1,
 	migrate1to2,
+	migrate2to3,
 }
 
 // fileVersion reads a file's version: its version key, or for a file
@@ -47,6 +49,9 @@ func fileVersion(root *yaml.Node) (int, error) {
 	}
 	if hasStyle(root) {
 		return 1, nil
+	}
+	if hasDroppedTheme(root) {
+		return 2, nil
 	}
 	return Version, nil
 }
@@ -81,6 +86,47 @@ func hasStyle(root *yaml.Node) bool {
 		}
 	}
 	return false
+}
+
+// droppedThemes are the themes removed in #111, each with the nearest one
+// kept. Frozen here: the migration must not change if themes change again.
+var droppedThemes = map[string]string{
+	"neon": "lagoon", "steel": "tide", "azure": "tide", "copper": "dusk", "orchid": "dusk",
+}
+
+// themeNodes are the dashboard's theme value and every pane's.
+func themeNodes(root *yaml.Node) []*yaml.Node {
+	var out []*yaml.Node
+	if t := get(root, "theme"); t != nil {
+		out = append(out, t)
+	}
+	for _, p := range panes(root) {
+		if t := get(p, "theme"); t != nil {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func hasDroppedTheme(root *yaml.Node) bool {
+	for _, t := range themeNodes(root) {
+		if _, ok := droppedThemes[strings.ToLower(t.Value)]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// migrate2to3 renames the themes dropped in #111 (nine became four) to the
+// nearest one kept: neon → lagoon, steel and azure → tide, copper and
+// orchid → dusk.
+func migrate2to3(root *yaml.Node) error {
+	for _, t := range themeNodes(root) {
+		if to, ok := droppedThemes[strings.ToLower(t.Value)]; ok {
+			t.Value = to
+		}
+	}
+	return nil
 }
 
 // migrate1to2 drops the style key from the dashboard and every pane: charts

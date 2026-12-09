@@ -125,12 +125,10 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.openHistory()
 	case "p":
 		return m, m.openParams()
-	case "c":
+	case "t": // the theme (c before #111)
 		m.cycleTheme()
-	case "d":
-		return m, m.toggleDisco(false)
 	case "b": // hidden: not in the ? fly-out
-		return m, m.toggleDisco(true)
+		return m, m.toggleBall()
 	case "i":
 		m.noInspect = !m.noInspect
 	case ".":

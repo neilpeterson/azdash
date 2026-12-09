@@ -1,0 +1,28 @@
+version: 2
+name: themed
+theme: neon
+panes:
+  - title: requests
+    type: line
+    theme: copper
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: RequestCount
+      aggregation: sum
+  - title: latency
+    type: line
+    theme: azure
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: TotalLatency
+      aggregation: avg
+  - title: errors
+    type: line
+    theme: tide
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
+      metric: Percentage5XX
+      aggregation: avg

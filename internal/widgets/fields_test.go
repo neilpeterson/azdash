@@ -92,11 +92,11 @@ func TestLevel(t *testing.T) {
 }
 
 func TestLevelColor(t *testing.T) {
-	for _, th := range append(theme.Named, theme.Random(3, nil)...) {
-		if c, ok := LevelColor(Warn, th); !ok || c != th.Warn {
+	for _, th := range theme.Named {
+		if c, ok := LevelColor(Warn, th); !ok || c != render.StatusWarn {
 			t.Errorf("%s warn: %v %v", th.Name, c, ok)
 		}
-		if c, ok := LevelColor(Critical, th); !ok || c != th.Crit {
+		if c, ok := LevelColor(Critical, th); !ok || c != render.StatusError {
 			t.Errorf("%s critical: %v %v", th.Name, c, ok)
 		}
 		for _, l := range []Level{NoLevel, OK} {
@@ -133,23 +133,22 @@ func TestScale(t *testing.T) {
 	}
 }
 
-// TestCategorical: the palette is the #32 spread, largest first.
-func TestCategorical(t *testing.T) {
-	th := theme.Default
-	p := Categorical(th, 5)
-	if p[0] != th.G {
-		t.Error("the largest takes the theme's gradient")
+// TestColorsStable (#111): a category takes the next palette color the
+// first time it's seen and keeps it, whatever its rank later.
+func TestColorsStable(t *testing.T) {
+	var c Colors
+	for i, k := range []string{"eastus", "westus", "northeurope"} {
+		if c.For(k) != render.Flat(Palette[i]) {
+			t.Errorf("%s: %v", k, c.For(k))
+		}
 	}
-	if p[1] != render.Flat(th.G.At(1)) || p[4] != render.Flat(th.G.At(0.35)) {
-		t.Errorf("spread: %v", p)
+	if c.For("northeurope") != render.Flat(Palette[2]) || c.For("eastus") != render.Flat(Palette[0]) {
+		t.Error("a re-ranked category keeps its color")
 	}
-	if two := Categorical(th, 2); two[1] != render.Flat(th.G.At(1)) {
-		t.Error("two: the second is the gradient's top")
+	for i := range len(Palette) * 2 {
+		c.For(string(rune('a' + i)))
 	}
-	if len(Categorical(th, 0)) != 0 {
-		t.Error("none")
-	}
-	if Other(th) == th.G.At(0.5) {
-		t.Error("other is muted")
+	if Other(theme.Default) != render.Other {
+		t.Error("other is slate in every theme")
 	}
 }

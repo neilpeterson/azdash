@@ -33,7 +33,7 @@ The look is the product: slick, modern and smooth. See the Chart styles and Pane
 - Two text tones: dim labels, bright right-aligned values.
 - Gradient meters (per-cell color along the bar) in tables.
 - Truecolor only.
-- Themes are first-class: panes reference a theme (a 3-stop gradient plus 4xx/5xx colors); the theme defines colors.
+- Themes are first-class: panes reference a theme (a 3-stop gradient) for their look. Meaning never comes from the theme: status colors (ok, info, warn, error) and the categorical palette are fixed in every theme (#111).
 
 ## Performance rules
 

@@ -378,7 +378,7 @@ func color(b widgets.Category, status bool, t theme.Theme) render.Gradient {
 		return render.Flat(col)
 	}
 	if status {
-		return widgets.ClassColor(b.Label, t)
+		return widgets.ClassColor(b.Label)
 	}
 	return t.G
 }

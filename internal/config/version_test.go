@@ -68,10 +68,12 @@ func TestVersionRules(t *testing.T) {
 		old      bool
 	}{
 		{src: body},                  // no key: the current format, not rewritten
-		{src: "version: 2\n" + body}, // the current version
+		{src: "version: 3\n" + body}, // the current version
 		{src: "version: 1\n" + body, old: true},
 		{src: "style: glow\n" + body, old: true}, // no key, but version 1's style key (#154)
-		{src: "version: 3\n" + body, err: "this file is version 3; this termetry reads up to version 2: upgrade termetry"},
+		{src: "version: 2\n" + body, old: true},
+		{src: "theme: neon\n" + body, old: true}, // no key, but a theme dropped in #111 (version 2)
+		{src: "version: 4\n" + body, err: "this file is version 4; this termetry reads up to version 3: upgrade termetry"},
 		{src: "version: 0\n" + body, err: "0 isn't a version"},
 		{src: "version: two\n" + body, err: "use a whole number"},
 		{src: "version: -1\n" + body, err: "use a whole number"},
@@ -91,7 +93,7 @@ func TestVersionRules(t *testing.T) {
 		}
 	}
 	out, _ := Marshal(&Dashboard{Name: "x"})
-	if !strings.HasPrefix(string(out), "version: 2\n") {
+	if !strings.HasPrefix(string(out), "version: 3\n") {
 		t.Errorf("Marshal writes the version first:\n%s", out)
 	}
 }

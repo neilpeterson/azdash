@@ -63,6 +63,8 @@ func Accepts(fs []frame.Frame) error {
 
 // Pane is a line chart.
 type Pane struct {
+	// colors keeps each category's palette color for the session (#111).
+	colors  widgets.Colors
 	spec    config.Pane
 	results widgets.Results
 	conv    map[string]converted   // frames read as series, per window
@@ -288,12 +290,12 @@ func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 		return []chart.Line{{Key: "total", Label: s.Labels["total"], Vals: v, G: t.G, Fill: true}}
 	}
 	if s.Combined {
-		return combinedLines(s, t)
+		return combinedLines(s, t, &p.colors)
 	}
 	if s.ByValue {
-		return valueLines(s, t)
+		return valueLines(s, t, &p.colors)
 	}
-	col := statusColors(t)
+	col := statusColors()
 	var out []chart.Line
 	for _, k := range order {
 		if v, ok := s.Dims[k]; ok {
@@ -304,7 +306,7 @@ func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 			if l == "" {
 				l = k
 			}
-			out = append(out, chart.Line{Key: k, Label: l, Vals: v, G: col[k], Fill: k == "2xx"})
+			out = append(out, chart.Line{Key: k, Label: l, Vals: v, G: col[k], Fill: k == "2xx", Error: k == "5xx"})
 		}
 	}
 	// The first line fills: if there is no 2xx, the back-most line does.
@@ -324,7 +326,7 @@ const OtherKey = "\x00other"
 // valueLines draws a split by a dimension's own values, colored by the
 // shared categorical palette: the largest (by total) at the back and
 // filled, and any values past MaxValues summed into a muted "other" line.
-func valueLines(s Series, t theme.Theme) []chart.Line {
+func valueLines(s Series, t theme.Theme, cs *widgets.Colors) []chart.Line {
 	type kv struct {
 		k   string
 		v   []float64
@@ -355,9 +357,8 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 		all = all[:MaxValues]
 	}
 	var out []chart.Line
-	pal := widgets.Categorical(t, len(all))
 	for i, e := range all {
-		g := pal[i]
+		g := cs.For(e.k)
 		label := e.k
 		if l, ok := s.Labels[e.k]; ok {
 			label = l
@@ -372,11 +373,12 @@ func valueLines(s Series, t theme.Theme) []chart.Line {
 	return out
 }
 
-// statusColors are the status classes' colors in theme t.
-func statusColors(t theme.Theme) map[string]render.Gradient {
+// statusColors are the status classes' colors, the same in every theme
+// (#111).
+func statusColors() map[string]render.Gradient {
 	return map[string]render.Gradient{
-		"2xx": t.G, "3xx": render.Flat(render.C3xx), "1xx": render.Flat(render.Other),
-		"other": render.Flat(render.Other), "4xx": render.Flat(t.C4), "5xx": render.Flat(t.C5),
+		"2xx": widgets.ClassColor("2xx"), "3xx": widgets.ClassColor("3xx"), "1xx": render.Flat(render.Other),
+		"other": render.Flat(render.Other), "4xx": widgets.ClassColor("4xx"), "5xx": widgets.ClassColor("5xx"),
 	}
 }
 
@@ -384,17 +386,16 @@ func statusColors(t theme.Theme) map[string]render.Gradient {
 // the only split) in its status colors at the back, then every other series
 // largest first in the categorical palette (the back-most filled), then the
 // queries' muted "other" lines.
-func combinedLines(s Series, t theme.Theme) []chart.Line {
-	col := statusColors(t)
+func combinedLines(s Series, t theme.Theme, cs *widgets.Colors) []chart.Line {
+	col := statusColors()
 	var out, others []chart.Line
 	for _, st := range order {
 		for _, k := range sortedKeys(s.Dims) {
 			if s.Status[k] == st {
-				out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: col[st], Fill: st == "2xx"})
+				out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: col[st], Fill: st == "2xx", Error: st == "5xx"})
 			}
 		}
 	}
-	nStatus := len(out)
 	var vals []string
 	for _, k := range sortedKeys(s.Dims) {
 		switch {
@@ -406,13 +407,9 @@ func combinedLines(s Series, t theme.Theme) []chart.Line {
 		}
 	}
 	sortBySum(vals, s.Dims)
-	off := 0
-	if nStatus > 0 {
-		off = 1 // the theme's gradient is 2xx's
-	}
-	pal := widgets.Categorical(t, len(vals)+off)
-	for i, k := range vals {
-		out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: pal[min(i+off, len(pal)-1)]})
+
+	for _, k := range vals {
+		out = append(out, chart.Line{Key: k, Label: s.Labels[k], Vals: s.Dims[k], G: cs.For(k)})
 	}
 	if len(out) > 0 && !out[0].Fill {
 		out[0].Fill = true
@@ -545,7 +542,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
 			v = render.Value(last(l.Vals), unit)
 		}
-		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key]}
+		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key], Error: l.Error}
 		if col, ok := levelColor(s, l, ctx.Theme); ok {
 			e.Tone, e.Toned = col, true
 		}
@@ -580,13 +577,14 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	chart.Rules(c, gr, sc, rules, tops)
 	chart.TimeAxis(c, gr, axisY, in.X+in.W-1, p.tm)
 
-	// last-value tags: the main series, 4xx and any series at a threshold
-	// level, to stay uncluttered; a level takes its color
+	// last-value tags: the main series, 4xx, errors (5xx, tagged with a !,
+	// #111) and any series at a threshold level, to stay uncluttered; a
+	// level takes its color
 	used := map[int]bool{}
 	for li := len(lines) - 1; li >= 0; li-- {
 		l := lines[li]
 		lc, leveled := levelColor(s, l, ctx.Theme)
-		if li >= len(tops) || len(tops[li]) == 0 || chart.Sum(l.Vals) == 0 || (li != 0 && s.StatusOf(l.Key) != "4xx" && !leveled) {
+		if li >= len(tops) || len(tops[li]) == 0 || chart.Sum(l.Vals) == 0 || (li != 0 && s.StatusOf(l.Key) != "4xx" && !l.Error && !leveled) {
 			continue
 		}
 		top := tops[li][len(tops[li])-1]
@@ -594,7 +592,11 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if leveled {
 			col = lc
 		}
-		chart.Tag(c, gr.X+gr.W+1, gr, top, render.Value(last(l.Vals), unit), col, used)
+		tag := render.Value(last(l.Vals), unit)
+		if l.Error {
+			tag = "!" + tag // not by color alone (#111)
+		}
+		chart.Tag(c, gr.X+gr.W+1, gr, top, tag, col, used)
 	}
 	chart.RuleTags(c, gr.X+gr.W+1, gr, sc, rules, used) // a last-value tag wins a row
 	if ctx.Drag != nil {

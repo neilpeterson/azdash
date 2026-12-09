@@ -1,5 +1,5 @@
 // Package app is the Bubble Tea model: layout, header, keys, selection, full
-// screen, scrolling, zoom, help, disco and style cycling. It owns the panes
+// screen, scrolling, zoom, help, the theme cycle and the disco ball. It owns the panes
 // and wires data fetches, the pixels compositor and history.
 package app
 
@@ -80,12 +80,10 @@ type Model struct {
 	help              helpState
 
 	themeIdx  int // -1 = as configured; else theme.Named[themeIdx] everywhere
-	disco     bool
 	discoGen  int
 	discoBeat int
 	discoAt   time.Time // when the ball appeared: its spin clock
-	ball      bool      // the disco ball and its light (b), independent of disco (d)
-	discoTh   []theme.Theme
+	ball      bool      // the hidden disco ball and its light (b)
 
 	note    string // a short message in the header (undo, a reload)
 	noteAt  time.Time
@@ -387,13 +385,10 @@ func (m *Model) zoomTo(pi int, a, b float64) tea.Cmd {
 
 // ---------- themes and styles ----------
 
-// themeFor resolves pane i's theme: disco, then `C`, then the pane's, the
+// themeFor resolves pane i's theme: `c`, then the pane's, the
 // dashboard's, then the default.
 func (m *Model) themeFor(i int) theme.Theme {
-	switch {
-	case m.disco && len(m.discoTh) > 0:
-		return m.discoTh[i%len(m.discoTh)]
-	case m.themeIdx >= 0:
+	if m.themeIdx >= 0 {
 		return theme.Named[m.themeIdx]
 	}
 	if i < len(m.dash.Panes) && m.dash.Panes[i].Theme != "" {
@@ -411,8 +406,8 @@ func (m *Model) baseTheme() theme.Theme {
 }
 
 func (m *Model) cycleTheme() {
-	m.disco, m.ball = false, false
-	m.discoGen++ // stop the beat
+	m.ball = false
+	m.discoGen++ // stop the ball's beat
 	if m.themeIdx < 0 {
 		m.themeIdx = theme.Index(m.dash.Theme)
 	}
@@ -425,32 +420,18 @@ func discoTick(gen int) tea.Cmd {
 	return tea.Tick(625*time.Millisecond, func(time.Time) tea.Msg { return discoMsg{gen} })
 }
 
-// toggleDisco handles d (ball false): theme rerolls and the DISCO badge, and
-// b (ball true): the ball and its light. Each key toggles only its own mode,
-// so both can run at once. One beat drives both while either is on.
-func (m *Model) toggleDisco(ball bool) tea.Cmd {
-	wasOn := m.disco || m.ball
-	if ball {
-		m.ball = !m.ball
-		if m.ball {
-			m.discoAt = m.o.Now()
-		}
-	} else {
-		m.disco = !m.disco
-		if m.disco {
-			m.discoTh = theme.Random(max(1, len(m.ps)), nil)
-		}
+// toggleBall handles b, the hidden disco ball and its light (#47). Disco
+// mode (d, random themes) was removed in #111; the ball keeps its own beat,
+// which shifts its light's hue.
+func (m *Model) toggleBall() tea.Cmd {
+	m.ball = !m.ball
+	m.discoGen++
+	if !m.ball {
+		return nil // the beat stops
 	}
-	switch on := m.disco || m.ball; {
-	case !on:
-		m.discoGen++ // stop the beat
-		return nil
-	case !wasOn:
-		m.discoGen++
-		m.discoBeat++
-		return tea.Batch(discoTick(m.discoGen), m.ensureTick())
-	}
-	return m.ensureTick()
+	m.discoAt = m.o.Now()
+	m.discoBeat++
+	return tea.Batch(discoTick(m.discoGen), m.ensureTick())
 }
 
 // ballPane is the pane the disco ball hangs in: always the first line pane
@@ -469,11 +450,8 @@ func (m *Model) ballPane() int {
 }
 
 func (m *Model) onDisco(msg discoMsg) tea.Cmd {
-	if !(m.disco || m.ball) || msg.gen != m.discoGen {
+	if !m.ball || msg.gen != m.discoGen {
 		return nil
-	}
-	if m.disco {
-		m.discoTh = theme.Random(max(1, len(m.ps)), nil)
 	}
 	m.discoBeat++
 	return discoTick(m.discoGen)
