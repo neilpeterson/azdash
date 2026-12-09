@@ -262,6 +262,7 @@ panes:
 
 | Command | What it does |
 |---|---|
+| `termetry` | Pick a dashboard to open (the dashboard picker) |
 | `termetry <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/termetry/dashboards/` (Windows: `%APPDATA%\termetry\dashboards\`) |
 | `termetry list` | Show the dashboards termetry can find |
 | `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
@@ -270,6 +271,7 @@ panes:
 | `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
+| `termetry help` | Print the commands and flags |
 
 Flags when opening a dashboard (`termetry demo` takes them too):
 
@@ -292,6 +294,7 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 | `o` `O` | Sort the selected table; reverse |
 | `u` `U`, `h` | Undo / redo a change; history |
 | `c` | Next theme |
+| `l` | Switch dashboards: type to filter, `enter` opens (or click the dashboard's name in the header) |
 | `p` | Dashboard parameters: pick an environment, subscription or resource group |
 | `r` | Refresh now, in full (preset ranges also refresh on their own, every 1 to 15 minutes by range) |
 | `q` | Quit (`esc` never quits) |

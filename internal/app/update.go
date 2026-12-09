@@ -64,6 +64,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.picker.open {
+		return m, m.pickerKey(msg)
+	}
 	if m.hist.open {
 		return m, m.histKey(k)
 	}
@@ -123,6 +126,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.redo()
 	case "h":
 		return m, m.openHistory()
+	case "l":
+		m.openPicker()
+		return m, nil
 	case "p":
 		return m, m.openParams()
 	case "c":
@@ -265,6 +271,22 @@ func (m *Model) paneAt(x, y int) int {
 }
 
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
+	if m.picker.open { // the picker is modal: the wheel moves its cursor
+		if msg.Action == tea.MouseActionPress {
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				return m.pickerKey(tea.KeyMsg{Type: tea.KeyUp})
+			case tea.MouseButtonWheelDown:
+				return m.pickerKey(tea.KeyMsg{Type: tea.KeyDown})
+			}
+		}
+		return nil
+	}
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && msg.Y == 0 &&
+		msg.X >= m.nameSpan[0] && msg.X < m.nameSpan[1] && m.o.Dashboards != nil {
+		m.openPicker() // the dashboard's name in the header
+		return nil
+	}
 	if msg.Action == tea.MouseActionPress && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
 		d := 3
 		if msg.Button == tea.MouseButtonWheelUp {
