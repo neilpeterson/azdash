@@ -3,6 +3,7 @@
 //	termetry <name or path>      open a dashboard
 //	termetry list                dashboards in this folder and the config folder
 //	termetry validate <name>     check a file; non-zero exit on errors
+//	termetry check <name>        run its queries; report what each pane would show
 //	termetry new [-from <sample>] <name>  write a starter dashboard here
 //	termetry edit <name>         open the file in $EDITOR
 //	termetry audit               print the audit log's path
@@ -58,6 +59,8 @@ const usage = `usage:
   termetry [flags] <name or path>   open a dashboard
   termetry list                     show the dashboards termetry can find
   termetry validate <name or path>  check a dashboard file (non-zero exit on errors)
+  termetry check [-range r] [-param n=v] [-json] [-strict] <name or path>
+                                    run its queries and report what each pane would show
   termetry new [-from <sample>] <name>  write a starter dashboard in this folder
   termetry edit <name or path>      open a dashboard file in $EDITOR
   termetry audit                    print the path of the request audit log
@@ -161,6 +164,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return need(rest, stderr, func(n string) int { return validate(n, stdout, stderr) })
 	case "new":
 		return newCommand(rest[1:], stdout, stderr)
+	case "check":
+		return checkCommand(rest[1:], stdout, stderr)
 	case "edit":
 		return need(rest, stderr, func(n string) int { return edit(n, stderr) })
 	case "audit":

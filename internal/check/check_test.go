@@ -1,0 +1,154 @@
+package check_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/neilpeterson/termetry/internal/catalog"
+	"github.com/neilpeterson/termetry/internal/check"
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/frame"
+)
+
+const res = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Cdn/profiles/edge"
+
+// Dashboard is a pane for each outcome check reports.
+const Dashboard = `name: checked
+range: 1h
+panes:
+  - title: requests
+    type: line
+    query: {kind: metrics, resource: ` + res + `, metric: RequestCount, aggregation: sum}
+  - title: broken
+    type: line
+    query: {kind: metrics, resource: ` + res + `, metric: Nope, aggregation: sum}
+  - title: quiet
+    type: table
+    query: {kind: logs, resource: ` + res + `, kql: Empty}
+  - title: busy
+    type: table
+    query: {kind: logs, resource: ` + res + `, kql: Capped}
+  - title: words
+    type: line
+    query: {kind: logs, resource: ` + res + `, kql: Words}
+  - title: notes
+    type: text
+    options: {content: hello}
+  - title: unfilled
+    type: line
+    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/rg/providers/Microsoft.Cdn/profiles/edge, metric: RequestCount, aggregation: sum}
+  - title: slow
+    type: line
+    query: {kind: metrics, resource: ` + res + `, metric: Slow, aggregation: sum}
+`
+
+func fields(q connect.Query) (metric, kql string) {
+	var v struct{ Metric, KQL string }
+	json.Unmarshal(q.Fields, &v)
+	return v.Metric, v.KQL
+}
+
+func series(w data.Window) []frame.Frame {
+	var ts, vs []any
+	for t := w.Start; t.Before(w.End); t = t.Add(w.Grain) {
+		ts, vs = append(ts, t), append(vs, 1.0)
+	}
+	return []frame.Frame{{Meta: frame.Meta{Type: frame.Series, Grain: w.Grain}, Fields: []frame.Field{
+		{Name: "time", Type: frame.Time, Values: ts},
+		{Name: "RequestCount", Type: frame.Number, Values: vs, Config: frame.FieldConfig{Unit: "Count", Aggregation: "sum"}},
+	}}}
+}
+
+func table(n, capped int) []frame.Frame {
+	var ts, ws []any
+	for i := range n {
+		ts, ws = append(ts, time.Unix(int64(i), 0)), append(ws, "word")
+	}
+	return []frame.Frame{{Meta: frame.Meta{Type: frame.Table, Capped: capped}, Fields: []frame.Field{
+		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
+		{Name: "word", Type: frame.String, Values: ws},
+	}}}
+}
+
+func fake() *connect.Fake {
+	return &connect.Fake{Fn: func(q connect.Query, w data.Window) ([]frame.Frame, error) {
+		m, kql := fields(q)
+		switch {
+		case m == "Nope":
+			return nil, errors.New(`metric "Nope" isn't defined for this resource`)
+		case m == "Slow":
+			time.Sleep(30 * time.Millisecond)
+			return series(w), nil
+		case m != "":
+			return series(w), nil
+		case kql == "Empty":
+			return []frame.Frame{}, nil
+		case kql == "Capped":
+			return table(200, 200), nil
+		default:
+			return table(3, 0), nil
+		}
+	}}
+}
+
+func run(t *testing.T, timeout time.Duration) check.Report {
+	t.Helper()
+	catalog.Use()
+	d, err := config.Parse([]byte(Dashboard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := data.PresetWindow("1h", time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	return check.Run(context.Background(), d, check.Options{
+		File: "checked.yaml", Window: w, Timeout: timeout,
+		Connections: map[string]connect.Connection{config.DefaultConnection: fake()},
+	})
+}
+
+// TestRun: each pane gets the outcome its pane would show (#167).
+func TestRun(t *testing.T) {
+	r := run(t, 0)
+	want := []struct {
+		status  check.Status
+		problem string
+	}{
+		{check.OK, ""},
+		{check.Error, `metric "Nope" isn't defined`},
+		{check.Warn, "no data"},
+		{check.Warn, "200-row cap"},
+		{check.Error, "this line pane can't show this data"},
+		{check.OK, ""},
+		{check.Warn, "not run: fill in <subscription-id>"},
+		{check.OK, ""},
+	}
+	if len(r.Panes) != len(want) {
+		t.Fatalf("panes: %d", len(r.Panes))
+	}
+	for i, w := range want {
+		p := r.Panes[i]
+		if p.Status != w.status || w.problem == "" && len(p.Problems) > 0 || w.problem != "" && !strings.Contains(strings.Join(p.Problems, "; "), w.problem) {
+			t.Errorf("pane %d %q: %s %q, want %s %q", p.Index, p.Title, p.Status, p.Problems, w.status, w.problem)
+		}
+	}
+	if p := r.Panes[0]; p.Rows != 60 || p.Series != 1 || p.Queries[0].First == nil || !p.Queries[0].First.Equal(r.Start) {
+		t.Errorf("rows, series and span: %+v", p.Queries[0])
+	}
+	if r.Status != check.Error || r.OK != 3 || r.Warnings != 3 || r.Errors != 2 {
+		t.Errorf("totals: %s %d/%d/%d", r.Status, r.OK, r.Warnings, r.Errors)
+	}
+}
+
+// TestTimeout: a query that runs past the limit is an error that says
+// so, even when its connection doesn't stop.
+func TestTimeout(t *testing.T) {
+	p := run(t, 10*time.Millisecond).Panes[7]
+	if p.Status != check.Error || !strings.Contains(strings.Join(p.Problems, ""), "timed out after 10ms") {
+		t.Fatalf("%+v", p)
+	}
+}
