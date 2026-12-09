@@ -1,6 +1,6 @@
 # termetry
 
-A terminal (TUI) replacement for Azure Dashboards. Run `termetry <dashboard>` and a dashboard renders in the terminal, fed by Log Analytics KQL queries and Azure Monitor metrics.
+Terminal (TUI) dashboards for telemetry: Grafana in the terminal. Run `termetry <dashboard>` and a dashboard renders in the terminal; today it reads Azure Monitor metrics and Log Analytics KQL queries.
 
 **Where it's going:** Grafana in the terminal, for any telemetry source. Azure is the first source, not the boundary, and the product will likely be renamed or spun off. Build toward that: keep the core, the file format and new features source-neutral, and ask of every design "would this still be right if Azure were one connector of five?" Read the Direction section of [docs/spec.md](docs/spec.md) before designing anything.
 
