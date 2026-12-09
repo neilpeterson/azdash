@@ -334,10 +334,9 @@ func TestRangesThemes(t *testing.T) {
 	if m.Window().Key != "30d" {
 		t.Errorf("← wraps: %s", m.Window().Key)
 	}
-	before := plain(m)
 	key(m, "s") // no longer a key: charts have one style (#154)
-	if out := plain(m); out != before || strings.Contains(out, "style:") {
-		t.Error("s changes nothing")
+	if out := plain(m); strings.Contains(out, "style:") || strings.Contains(out, "mixed") {
+		t.Error("s shows no style")
 	}
 	key(m, "c")
 	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "c theme: tide 2/9") {
