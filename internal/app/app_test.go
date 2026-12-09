@@ -175,7 +175,7 @@ func TestSampleDashboard(t *testing.T) {
 	m := newModel(t, 160, 50, 40)
 	out := plain(m)
 	for _, want := range []string{"termetry  ›  sample", "front door", "apim requests", "RequestCount (sum)", "Requests (sum) by GatewayResponseCodeCategory",
-		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated", "blocks · front door"} {
+		"logs · AzureDiagnostics · 40 rows", "1h", "30d", "updated"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -192,20 +192,21 @@ func TestSampleDashboard(t *testing.T) {
 	}
 }
 
-// TestHintsToggle: . hides the header hints down to "? commands" and back.
+// TestHintsToggle: the header starts with only "? commands"; . shows the
+// hints and hides them again (#151).
 func TestHintsToggle(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	header := func() string { return strings.SplitN(plain(m), "\n", 2)[0] }
-	if !strings.Contains(header(), "style:") {
-		t.Fatalf("hints shown by default: %q", header())
+	if h := header(); strings.Contains(h, "theme:") || !strings.Contains(h, "? commands") {
+		t.Fatalf("hidden by default: %q", h)
 	}
 	key(m, ".")
-	if h := header(); strings.Contains(h, "style:") || !strings.Contains(h, "? commands") {
-		t.Errorf("hidden: %q", h)
+	if !strings.Contains(header(), "theme:") {
+		t.Errorf("shown: %q", header())
 	}
 	key(m, ".")
-	if !strings.Contains(header(), "style:") {
-		t.Errorf("shown again: %q", header())
+	if h := header(); strings.Contains(h, "theme:") || !strings.Contains(h, "? commands") {
+		t.Errorf("hidden again: %q", h)
 	}
 }
 
@@ -253,17 +254,17 @@ func TestTooSmall(t *testing.T) {
 func TestSelectionAndFullScreen(t *testing.T) {
 	m := newModel(t, 160, 50, 120)
 	plain(m)
-	key(m, "tab")
+	key(m, "]")
 	if !m.sel.on || m.sel.pos != 0 {
-		t.Fatal("first tab selects pane 1")
+		t.Fatal("first ] selects pane 1")
 	}
-	key(m, "shift+tab")
+	key(m, "[")
 	if m.sel.pos != len(m.ps)-1 {
-		t.Fatalf("shift+tab wraps to the last pane, pos %d", m.sel.pos)
+		t.Fatalf("[ wraps to the last pane, pos %d", m.sel.pos)
 	}
-	key(m, "tab")
-	key(m, "tab")
-	key(m, "tab")
+	key(m, "]")
+	key(m, "]")
+	key(m, "]")
 	if m.sel.pos != 2 {
 		t.Fatalf("table should be third, pos %d", m.sel.pos)
 	}
@@ -282,9 +283,9 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	if !m.sel.full || !strings.Contains(out, "›  apim requests · apim") || strings.Contains(out, "RequestCount (sum)") {
 		t.Errorf("full screen should show only the table with a breadcrumb\n%s", out)
 	}
-	key(m, "tab") // flips panes while full screen
+	key(m, "]") // flips panes while full screen
 	if out = plain(m); !strings.Contains(out, "RequestCount (sum)") {
-		t.Error("tab in full screen should wrap to the first chart")
+		t.Error("] in full screen should wrap to the first chart")
 	}
 	key(m, "esc")
 	if m.sel.full || !m.sel.on {
@@ -296,8 +297,9 @@ func TestSelectionAndFullScreen(t *testing.T) {
 	}
 }
 
-func TestRangesStylesThemes(t *testing.T) {
+func TestRangesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
+	key(m, ".") // show the header hints
 	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
 	n := f.Count()
 	key(m, "1")
@@ -332,16 +334,10 @@ func TestRangesStylesThemes(t *testing.T) {
 	if m.Window().Key != "30d" {
 		t.Errorf("← wraps: %s", m.Window().Key)
 	}
-	if got := m.styleFor(0); got != "blocks" {
-		t.Errorf("default style without pixels: %s", got)
-	}
-	key(m, "s")
-	if m.styleLabel() != "mixed" || m.styleFor(1) != "blocks" || m.styleFor(0) != "pixels" {
-		t.Errorf("mixed: %s %s", m.styleFor(0), m.styleFor(1))
-	}
-	key(m, "s")
-	if m.styleFor(2) != "pixels" {
-		t.Error("then each style everywhere")
+	before := plain(m)
+	key(m, "s") // no longer a key: charts have one style (#154)
+	if out := plain(m); out != before || strings.Contains(out, "style:") {
+		t.Error("s changes nothing")
 	}
 	key(m, "c")
 	if m.baseTheme().Name != "tide" || !strings.Contains(plain(m), "c theme: tide 2/9") {
@@ -661,8 +657,8 @@ func TestDiscoBallPinned(t *testing.T) {
 	if first < 0 || m.ps[first].spec.Type != "line" {
 		t.Fatalf("ball pane %d", first)
 	}
-	key(m, "tab")
-	key(m, "tab")
+	key(m, "]")
+	key(m, "]")
 	key(m, "enter")
 	if m.ballPane() != first {
 		t.Errorf("ball moved to %d with the selection", m.ballPane())
@@ -805,6 +801,7 @@ func TestDiscoBallLinePane(t *testing.T) {
 // it clears the selection.
 func TestLegendIsolate(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
+	key(m, ".") // show the header hints
 	plain(m)
 	pi := -1
 	for i, p := range m.ps {

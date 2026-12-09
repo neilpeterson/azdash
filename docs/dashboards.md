@@ -77,7 +77,6 @@ panes:
 | `name` | Shown in the header. Required. |
 | `range` | The range it opens on: `15m`, `1h`, `4h` (the default), `1d`, `7d` or `30d`. The `-range` flag overrides it. |
 | `theme` | `ember` (the default), `tide`, `dusk`, `lagoon`, `neon`, `steel`, `copper`, `orchid` or `azure`. |
-| `style` | The chart style for every line pane: `pixels`, `blocks`, `hd`, `glow`, `braille` or `sextant`. See the README for what each looks like. |
 | `parameters` | Values you pick while the dashboard is open, used as `${name}` (see [Parameters](#parameters)). Optional. |
 | `connections` | Named connections (see [Connections](#connections)). Optional. |
 | `panes` | The panes, in order. Required. |
@@ -96,7 +95,7 @@ Unknown keys are errors, here and everywhere in the file.
 | `options` | The widget's own settings. `line` and `table` have none yet; see [Stat panes](#stat-panes) for `stat`'s, [Bar panes](#bar-panes) for `bar`'s, [Pie panes](#pie-panes) for `pie`'s, [Heatmap panes](#heatmap-panes) for `heatmap`'s and [Text panes](#text-panes) for `text`'s. Unknown options are errors. |
 | `width` | The pane's share of a row: `1/4`, `1/3`, `1/2` (the default), `2/3`, `3/4` or `full`. See [Layout](#layout). |
 | `height` | A fixed height in rows, borders and padding included, at least the widget's minimum (16 for `line` and `table`, 7 for `stat`, 10 for `bar`, `pie` and `heatmap`, 3 for `text`; the error names both). Every pane keeps a blank row under its title and above its caption, so a stat pane needs `height: 11` for big digits. Leave it out and the height comes from the layout (see [Layout](#layout)). |
-| `style`, `theme` | Override the dashboard's for this pane. |
+| `theme` | Override the dashboard's for this pane. |
 
 ## Queries on the azure connection
 

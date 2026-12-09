@@ -31,7 +31,7 @@ internal/connect/demo/      the demo connection (termetry demo): deterministic b
 internal/data/              windows and grains, fetch scheduling, backoff, memory + disk cache (of frames)
 internal/prepare/           frames prepared for a widget (#109): series-long pivoted for widgets that want a series; later, pane-level transforms
 internal/render/            canvas, colors, gradients, box, text, meter, number and time formatting
-internal/render/chart/      line chart styles: braille, glow, blocks, hd, sextant; curves, axes, tags, hover overlay
+internal/render/chart/      line charts as text (blocks, braille lines); curves, axes, tags, hover overlay
 internal/render/pixels/     Kitty graphics: detection, cell size, rasterizer, image compositor
 internal/theme/             named themes, disco generator
 internal/widgets/           Widget, Type, the capability interfaces, DrawContext, shared helpers (states, border, field settings)
@@ -172,7 +172,7 @@ type Style interface {
 }
 ```
 
-`pixels` is a `Style` whose `Draw` reserves the graph area and returns an image request; the `pixels.Compositor`, owned by `app`, rasterizes in the background, then transmits and places images on the header row after each frame (see spec, Chart styles, for why).
+Charts draw as `pixels` when the terminal supports Kitty graphics, else as text with `chart.Draw` (#154). The pixels path reserves the graph area and returns an image request; the `pixels.Compositor`, owned by `app`, rasterizes in the background, then transmits and places images on the header row after each frame (see spec, Chart styles, for why).
 
 ### Widgets (`internal/widgets`)
 

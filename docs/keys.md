@@ -4,7 +4,8 @@ Every key, grouped as termetry's `?` panel groups them. Press `?` in termetry fo
 
 The keys follow a few rules, so most can be guessed:
 - One key per action. The only alias is a vim letter next to its arrow (`↑` `↓`, `j` `k`).
-- Shift reverses: `g` `G`, `o` `O`, `u` `U`, `tab` `shift+tab`.
+- Shift reverses: `g` `G`, `o` `O`, `u` `U`.
+- `[` and `]` step back and forward through the panes.
 - `esc` backs out one step at a time and never quits. `q` quits.
 
 ## Time
@@ -21,7 +22,7 @@ The keys follow a few rules, so most can be guessed:
 
 | Key | What it does |
 |---|---|
-| `tab` `shift+tab`, click | Select the next / previous pane (its border lights up). While full screen, flip to the next / previous pane |
+| `]` `[`, click | Select the next / previous pane (its border lights up). While full screen, flip to the next / previous pane |
 | `enter`, double-click | Full screen the selected pane |
 | `esc` | Back: show all of a line chart's series, leave full screen, then clear the selection |
 | `↑` `↓`, `j` `k`, wheel | Scroll the dashboard |
@@ -72,12 +73,11 @@ See [agent.md](agent.md).
 
 | Key | What it does |
 |---|---|
-| `s` | Cycle chart styles: as set, mixed, then each style everywhere |
 | `c` | Next theme, across the whole dashboard (doesn't change the file) |
 | hover over a chart | Crosshair across every chart, markers and a tooltip with exact values |
 | `i` | Inspect on / off |
 | `d` | Disco: new random themes every 0.6 seconds |
-| `.` | Header key hints on / off |
+| `.` | Header key hints on / off. They start off: the header shows only `? commands` until you press `.` |
 
 ## App
 

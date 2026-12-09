@@ -10,7 +10,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/render/chart"
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"

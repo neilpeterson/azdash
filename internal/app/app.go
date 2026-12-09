@@ -79,7 +79,7 @@ type Model struct {
 	drag              dragState
 	hover             float64
 	noInspect         bool
-	noHints           bool // header shows only "? commands" (toggled with .)
+	showHints         bool // header shows its key hints; off by default, . toggles (#151)
 	help              helpState
 
 	themeIdx  int // -1 = as configured; else theme.Named[themeIdx] everywhere

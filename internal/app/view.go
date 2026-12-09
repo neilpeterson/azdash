@@ -292,12 +292,12 @@ func (m *Model) hints() []widgets.Hint {
 	if m.pp.open {
 		return append(hs, m.paramHints()...)
 	}
-	if m.noHints {
+	if !m.showHints {
 		return hs
 	}
 	switch {
 	case m.sel.full:
-		hs = append(hs, widgets.Hint{Key: "esc", Desc: "back to dashboard"}, widgets.Hint{Key: "tab", Desc: "next pane"})
+		hs = append(hs, widgets.Hint{Key: "esc", Desc: "back to dashboard"}, widgets.Hint{Key: "]", Desc: "next pane"})
 	case len(m.zooms) > 0:
 		hs = append(hs, widgets.Hint{Key: "esc", Desc: "zoom out"})
 	}
@@ -342,7 +342,7 @@ var helpSections = []struct {
 	keys  [][2]string
 }{
 	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← →", "previous / next range"}, {"drag", "zoom in"}, {"esc", "zoom out"}, {"r", "refresh"}}},
-	{"panes", [][2]string{{"tab shift+tab", "next / previous pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
+	{"panes", [][2]string{{"[ ]", "previous / next pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"agent", [][2]string{{"/", "chat"}, {"ctrl+f", "chat full screen"}, {"ctrl+y", "copy last reply"}, {"u U", "undo / redo"}, {"h", "history"}}},

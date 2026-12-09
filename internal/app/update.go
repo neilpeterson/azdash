@@ -144,10 +144,10 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "i":
 		m.noInspect = !m.noInspect
 	case ".":
-		m.noHints = !m.noHints
-	case "shift+tab":
+		m.showHints = !m.showHints
+	case "[":
 		m.moveSel(-1)
-	case "tab":
+	case "]":
 		m.moveSel(1)
 	case "enter":
 		m.toggleFull()

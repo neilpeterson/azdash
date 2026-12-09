@@ -107,7 +107,7 @@ A pane's `type:` picks its widget. Each one below says what it shows, the data i
 Time series on one smooth chart: one line per series, with a legend of totals (or last values), the peak, a last-value tag and a crosshair on hover. Drag across it to zoom every pane.
 
 - **Data**: time series: a `metrics` query, or a `logs` query that bins time by `_grain` (`summarize count() by bin(TimeGenerated, _grain), ResultCode`; see [Line charts from KQL](docs/dashboards.md#line-charts-from-kql)). A `split` (or a KQL text column) draws one line per value; HTTP status classes (2xx, 4xx, 5xx) get the theme's status colors. Several `queries:` share the chart on one time axis, each named by its `label:` (see [Several queries](docs/dashboards.md#several-queries)).
-- **Options**: none yet. `style:` picks how it's drawn (see Chart styles); `fields:` sets units, and its `thresholds` draw as dotted warning and critical lines, coloring a series whose last value reaches them.
+- **Options**: none yet. `fields:` sets units, and its `thresholds` draw as dotted warning and critical lines, coloring a series whose last value reaches them.
 
 ```yaml
 name: line-example
@@ -278,8 +278,7 @@ Flags when opening a dashboard (`termetry demo` takes them too):
 | Flag | Default | Meaning |
 |---|---|---|
 | `-range` | the file's `range`, else `4h` | `15m`, `1h`, `4h`, `1d`, `7d` or `30d` |
-| `-style` | `pixels` where supported, else `blocks` | Chart style (see below) |
-| `-pixels` | `auto` | Kitty graphics: `auto` (detect), `on` (force) or `off` |
+| `-pixels` | `auto` | Kitty graphics for charts: `auto` (detect), `on` (force) or `off` (text); see How charts draw |
 | `-model` | Copilot's default | The agent's model |
 | `-param` | the file's defaults | A [parameter](docs/dashboards.md#parameters)'s starting value, `name=value`; repeat it for several |
 
@@ -292,27 +291,18 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 | `1`–`6`, `←` `→` | Time range: 15m, 1h, 4h, 1d, 7d, 30d |
 | drag, `esc` | Zoom every pane to a window; step back out |
 | hover, `i` | Crosshair and exact values; `i` turns them off |
-| click, `tab` `shift+tab` | Select a pane; `enter` opens it full screen, `esc` backs out |
+| click, `]` `[` | Select a pane; `enter` opens it full screen, `esc` backs out |
 | `o` `O` | Sort the selected table; reverse |
 | `/` | Agent chat |
 | `u` `U`, `h` | Undo / redo a change; history |
-| `s`, `c` | Cycle chart styles; next theme |
+| `c` | Next theme |
 | `p` | Dashboard parameters: pick an environment, subscription or resource group |
 | `r` | Refresh now (live ranges refresh every 60 seconds) |
 | `q` | Quit (`esc` never quits) |
 
-## Chart styles
+## How charts draw
 
-Every style needs a truecolor terminal. `pixels` draws real anti-aliased images through the Kitty graphics protocol; where the terminal doesn't support it, panes fall back to `blocks`.
-
-| Style | How it draws | Terminals |
-|---|---|---|
-| `pixels` | An image at the terminal's real pixel size: smooth stroke, glow, gradient fill | Ghostty, Kitty, WezTerm, Rex (detected automatically); not VS Code's terminal, Terminal.app, iTerm2, Windows Terminal or tmux |
-| `hd` | Half-block pixels (`▀`) with anti-aliased lines | Any truecolor terminal |
-| `glow` | Braille line with a soft halo | Any truecolor terminal |
-| `blocks` | Eighth-block area chart (`▁▂▃▄▅▆▇█`) | Any truecolor terminal |
-| `sextant` | 2×3 solid sub-cells | Terminals with Unicode 13 fonts |
-| `braille` | 2×4 dots per cell | Any truecolor terminal |
+Charts need a truecolor terminal and draw one way, chosen by the terminal: real anti-aliased images (smooth stroke, glow, gradient fill) through the Kitty graphics protocol where it's supported (Ghostty, Kitty, WezTerm, Rex; detected automatically), and eighth-block text (`▁▂▃▄▅▆▇█`) everywhere else (VS Code's terminal, Terminal.app, iTerm2, Windows Terminal, tmux). `-pixels off` forces text; `-pixels on` forces images.
 
 ## The agent
 
