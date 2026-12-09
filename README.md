@@ -269,6 +269,7 @@ panes:
 | `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
 | `termetry check <name>` | Run every pane's queries and report what each would show: rows, series, errors, no data, a row cap, slow queries. `-json` for scripts and AI agents; exit 1 on errors, and on warnings too with `-strict`. Takes `-range` and `-param` like opening |
+| `termetry skills` | Show the AI agent skill; `termetry skills install` writes it where your agent reads skills (`-dir` picks the folder; see [With an AI agent](#with-an-ai-agent)) |
 | `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
@@ -281,6 +282,16 @@ Flags when opening a dashboard (`termetry demo` takes them too):
 | `-range` | the file's `range`, else `4h` | `15m`, `1h`, `4h`, `1d`, `7d` or `30d` |
 | `-pixels` | `auto` | Kitty graphics for charts: `auto` (detect), `on` (force) or `off` (text); see How charts draw |
 | `-param` | the file's defaults | A [parameter](docs/dashboards.md#parameters)'s starting value, `name=value`; repeat it for several |
+
+## With an AI agent
+
+A dashboard is a YAML file that termetry reloads every time it's saved, so any AI agent that edits files can build one with you: Claude Code, GitHub Copilot, Codex and the like. termetry ships a skill that teaches an agent the file format, KQL that charts well, how to choose a pane, and to run `termetry check` after each edit so it sees what each pane would show instead of guessing. Install it where your agent reads skills:
+
+```bash
+termetry skills install -dir .claude/skills
+```
+
+That's Claude Code's folder for this project (`~/.claude/skills` for every project); GitHub Copilot reads `.github/skills`, and with no `-dir` it goes to `.agents/skills`, which Codex, Cursor, OpenCode and others read. Run it again after upgrading termetry. Then ask, for example: *add a pane for checkout p95 latency by region*. termetry itself only reads; the skill points the agent at read-only `az` commands, but what else it may run is up to your agent's own permissions.
 
 ## Keys
 
