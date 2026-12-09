@@ -255,6 +255,11 @@ func NiceRange(mn, mx float64, percent bool) (lo, step float64) {
 	}
 	pad := (mx - mn) * 0.05
 	mn, mx = mn-pad, mx+pad
+	if percent && mx > 100 {
+		// the padding never carries a percent axis past 100 (#142): a 99%
+		// peak would otherwise need a step of 50 and a 0–200% axis
+		mx = math.Max(100, mx-pad)
+	}
 	if mn < 0 && (percent || mn+pad >= 0) {
 		mn = 0
 	}
