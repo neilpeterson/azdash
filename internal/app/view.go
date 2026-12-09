@@ -19,7 +19,7 @@ import (
 const edgeMargin, colGap, rowGap = 1, 2, 1
 
 // MinW and MinH are the smallest usable terminal.
-const MinW, MinH = 100, 18
+const MinW, MinH = 60, 18
 
 // layout places the panes for a dashboard dw columns wide with vh rows
 // below the header (see layoutPanes).
@@ -37,7 +37,7 @@ func (m *Model) View() string {
 	m.canvas = c
 	m.o.Pixels.BeginFrame()
 	if w < MinW || h < MinH {
-		c.Text(1, 1, fmt.Sprintf("terminal too small (need %dx%d)", MinW, MinH), render.Accent, true)
+		c.Text(1, 1, fmt.Sprintf("terminal too small: %dx%d, need %dx%d", w, h, MinW, MinH), render.Accent, true)
 		m.frame = frameInfo{}
 		m.o.Pixels.Place(c, 0, render.Rect{}, nil)
 		return c.String()
@@ -170,29 +170,43 @@ func (m *Model) View() string {
 
 func (m *Model) header(c *render.Canvas, dw int) {
 	w := m.w
-	x := c.Text(2, 0, config.Name, render.Title, true)
-	x = c.Text(x, 0, "  ›  ", render.Dim, false)
-	x = c.Text(x, 0, m.dash.Name, render.Text, false)
-	if m.o.Demo != nil { // demo mode: built-in data, nothing saved
-		x += 2
-		for i := range len(" demo ") {
-			c.Paint(x+i, 0, render.Lerp(render.Bg, m.baseTheme().G[1], 0.55))
+	status := m.status()
+	zoom := ""
+	if len(m.zooms) > 0 {
+		zoom = " ⌕ " + render.Window(m.Window().Start, m.Window().End) + " "
+	}
+	// The right side (range tabs, the zoom, the status) gives way before
+	// the left (termetry › name) is clipped (#171): first the status, then
+	// the tabs shrink to the selected range, then the zoom.
+	compact := false
+	right := func() int {
+		n := tabsWidth(compact) + 1 + render.Width(status)
+		if zoom != "" {
+			n += render.Width(zoom) + 2
 		}
-		x = c.Text(x, 0, " demo ", render.Title, true)
+		return n
 	}
-	if p := m.selectedPane(); m.sel.full && p != nil {
-		x = c.Text(x, 0, "  ›  ", render.Dim, false)
-		x = c.Text(x, 0, p.name(), render.Title, true)
+	leftW := m.headerLeftWidth()
+	fits := func() bool { return 2+leftW+2 <= w-1-right() }
+	if !fits() {
+		status = ""
 	}
+	if !fits() {
+		compact = true
+	}
+	if !fits() {
+		zoom = ""
+	}
+	x := m.headerLeft(c, w-1-right()-2)
 
 	// range tabs on the right
-	tabsW := 0
-	for _, r := range data.Presets {
-		tabsW += len(r.Label) + 3
-	}
+	tabsW := tabsWidth(compact)
 	tx := w - 1 - tabsW
-	for i, r := range data.Presets {
-		if i == m.rangeIdx && len(m.zooms) == 0 {
+	if compact {
+		r := data.Presets[m.rangeIdx]
+		tx = w - 1 - (len(r.Label) + 6) // right-aligned to the label shown
+		tx = c.Text(tx, 0, "◂ ", render.Dim, false)
+		if len(m.zooms) == 0 {
 			for k := 0; k < len(r.Label)+2; k++ {
 				c.Paint(tx+k, 0, render.Lerp(render.Bg, render.Accent, 0.85))
 			}
@@ -200,28 +214,28 @@ func (m *Model) header(c *render.Canvas, dw int) {
 		} else {
 			c.Text(tx+1, 0, r.Label, render.Dim, false)
 		}
-		tx += len(r.Label) + 3
+		c.Text(tx+len(r.Label)+2, 0, " ▸", render.Dim, false)
+	} else {
+		for i, r := range data.Presets {
+			if i == m.rangeIdx && len(m.zooms) == 0 {
+				for k := 0; k < len(r.Label)+2; k++ {
+					c.Paint(tx+k, 0, render.Lerp(render.Bg, render.Accent, 0.85))
+				}
+				c.Text(tx+1, 0, r.Label, render.Title, true)
+			} else {
+				c.Text(tx+1, 0, r.Label, render.Dim, false)
+			}
+			tx += len(r.Label) + 3
+		}
 	}
 
-	status := ""
-	switch {
-	case m.note != "" && m.o.Now().Sub(m.noteAt) < 4*time.Second:
-		status = m.note + "   "
-	case m.anyLoading():
-		status = "● loading   "
-	case !m.cachedAt.IsZero():
-		status = "cached " + m.cachedAt.Local().Format("3:04 PM") + "   "
-	case !m.updated.IsZero():
-		status = "updated " + m.updated.Local().Format("3:04:05 PM") + "   "
-	}
 	limit := w - 1 - tabsW - 2 - render.Width(status)
-	if len(m.zooms) > 0 {
-		z := " ⌕ " + render.Window(m.Window().Start, m.Window().End) + " "
-		zx := limit - render.Width(z)
-		for i := range []rune(z) {
+	if zoom != "" {
+		zx := limit - render.Width(zoom)
+		for i := range []rune(zoom) {
 			c.Paint(zx+i, 0, render.Lerp(render.Bg, m.baseTheme().G[0], 0.55))
 		}
-		c.Text(zx, 0, z, render.Title, true)
+		c.Text(zx, 0, zoom, render.Title, true)
 		limit = zx - 2
 	}
 	c.RightText(w-1-tabsW-1, 0, status, render.Dim, false)
@@ -250,6 +264,94 @@ func (m *Model) header(c *render.Canvas, dw int) {
 			c.Set(kx+i, 0, r, render.HSL(float64(m.discoBeat*67+i*40), 1, 0.65), true)
 		}
 	}
+}
+
+// status is the header's status: a note, loading, or when the data on
+// screen was fetched ("" for none), with its trailing gap.
+func (m *Model) status() string {
+	switch {
+	case m.note != "" && m.o.Now().Sub(m.noteAt) < 4*time.Second:
+		return m.note + "   "
+	case m.anyLoading():
+		return "● loading   "
+	case !m.cachedAt.IsZero():
+		return "cached " + m.cachedAt.Local().Format("3:04 PM") + "   "
+	case !m.updated.IsZero():
+		return "updated " + m.updated.Local().Format("3:04:05 PM") + "   "
+	}
+	return ""
+}
+
+// tabsWidth is the range tabs' width: every preset, or (compact) only the
+// selected one between ◂ ▸, the ← → keys that change it.
+func tabsWidth(compact bool) int {
+	if compact {
+		n := 0
+		for _, r := range data.Presets {
+			n = max(n, len(r.Label))
+		}
+		return n + 6 // "◂ " + padded label + " ▸"
+	}
+	n := 0
+	for _, r := range data.Presets {
+		n += len(r.Label) + 3
+	}
+	return n
+}
+
+// headerLeft parts: "termetry  ›  <name>", the demo badge, and in full
+// screen "  ›  <pane>".
+const headerSep, demoBadge = "  ›  ", " demo "
+
+func (m *Model) headerLeftWidth() int {
+	n := render.Width(config.Name) + render.Width(headerSep) + render.Width(m.dash.Name)
+	if m.o.Demo != nil {
+		n += 2 + render.Width(demoBadge)
+	}
+	if p := m.selectedPane(); m.sel.full && p != nil {
+		n += render.Width(headerSep) + render.Width(p.name())
+	}
+	return n
+}
+
+// headerLeft draws the left of the header so it ends by column limit:
+// the full-screen pane's name is clipped first, then the dashboard's
+// (#171). It returns the column after it.
+func (m *Model) headerLeft(c *render.Canvas, limit int) int {
+	name := m.dash.Name
+	pane := ""
+	if p := m.selectedPane(); m.sel.full && p != nil {
+		pane = p.name()
+	}
+	over := 2 + m.headerLeftWidth() - limit
+	if over > 0 && pane != "" {
+		cut := min(over, render.Width(pane))
+		if render.Width(pane)-cut < 4 { // too short to read: drop it
+			over -= render.Width(headerSep) + render.Width(pane)
+			pane = ""
+		} else {
+			pane = render.Clip(pane, render.Width(pane)-cut)
+			over -= cut
+		}
+	}
+	if over > 0 {
+		name = render.Clip(name, max(1, render.Width(name)-over))
+	}
+	x := c.Text(2, 0, config.Name, render.Title, true)
+	x = c.Text(x, 0, headerSep, render.Dim, false)
+	x = c.Text(x, 0, name, render.Text, false)
+	if m.o.Demo != nil { // demo mode: built-in data, nothing saved
+		x += 2
+		for i := range len(demoBadge) {
+			c.Paint(x+i, 0, render.Lerp(render.Bg, m.baseTheme().G[1], 0.55))
+		}
+		x = c.Text(x, 0, demoBadge, render.Title, true)
+	}
+	if pane != "" {
+		x = c.Text(x, 0, headerSep, render.Dim, false)
+		x = c.Text(x, 0, pane, render.Title, true)
+	}
+	return x
 }
 
 func (m *Model) anyLoading() bool {

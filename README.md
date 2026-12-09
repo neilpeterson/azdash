@@ -30,7 +30,7 @@ Or download an archive for your platform from [Releases](https://github.com/neil
 
 ### Your first dashboard
 
-You need the Azure CLI signed in (`az login`) and a truecolor terminal at least 100×18 cells. The commands below run termetry from a clone of this repo with Go (`go run ./cmd/termetry`); with termetry installed, type `termetry` instead. Start a dashboard from a sample:
+You need the Azure CLI signed in (`az login`) and a truecolor terminal at least 60×18 cells. The commands below run termetry from a clone of this repo with Go (`go run ./cmd/termetry`); with termetry installed, type `termetry` instead. Start a dashboard from a sample:
 
 ```bash
 go run ./cmd/termetry new mydash

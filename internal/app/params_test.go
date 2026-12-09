@@ -249,10 +249,15 @@ func TestParamsChipsClip(t *testing.T) {
 	}
 	src += "panes:\n  - {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M}}\n"
 	m := open(t, Options{Dashboard: parse(t, src), Connections: conns(conn(5))})
-	m.Update(tea.WindowSizeMsg{Width: MinW, Height: 30})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	head := firstLines(plain(m), 1)
 	if !strings.Contains(head, "…") || strings.Contains(head, "alpha") || !strings.HasSuffix(strings.TrimSpace(head), "30d") {
-		t.Errorf("at the minimum width, chips give way first:\n%s", head)
+		t.Errorf("at 100 columns, chips give way first:\n%s", head)
+	}
+	m.Update(tea.WindowSizeMsg{Width: MinW, Height: 30})
+	head = firstLines(plain(m), 1)
+	if strings.Contains(head, "alpha") || !strings.Contains(head, "termetry  ›  clip") || !strings.HasSuffix(strings.TrimSpace(head), "30d") {
+		t.Errorf("at the minimum width, chips give way and the tabs stay:\n%s", head)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	head = firstLines(plain(m), 1)
