@@ -44,7 +44,7 @@ That writes the `edge` sample (Front Door and API Management). `-from` starts fr
 | `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; a failed-requests table |
 | `aks` | AKS node CPU and memory, pod count, log volume by namespace and a container log table |
 | `functions-servicebus` | Function executions and errors, Service Bus active and dead-lettered messages, and an exceptions table |
-| `demo` | Every widget type but `text` (the demo dashboard) |
+| `demo` | An API platform: edge, gateway, availability tests, capacity and a request log (the demo dashboard) |
 
 ```bash
 go run ./cmd/termetry new -from aks mydash
@@ -58,7 +58,7 @@ go run ./cmd/termetry mydash
 
 Dashboard files hold real resource IDs, so `.gitignore` keeps `*.yaml` and `*.yml` out of git, except the placeholder samples and GitHub's own config.
 
-To look around without Azure, run the demo: a dashboard with every chart and table widget, on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing. Name a sample to see it on built-in data first:
+To look around without Azure, run the demo: an API platform dashboard (edge, gateway, availability tests, capacity and a request log) on built-in data that refreshes every 5 seconds. It needs no sign-in, makes no Azure calls and saves nothing. Name a sample to see it on built-in data first:
 
 ```bash
 go run ./cmd/termetry demo
@@ -100,7 +100,7 @@ The full format, with workspace and Application Insights queries, several querie
 
 ## Widget types
 
-A pane's `type:` picks its widget. Each one below says what it shows, the data it takes and its options, with a whole dashboard you can paste. `termetry demo` shows every type but `text` with realistic data.
+A pane's `type:` picks its widget. Each one below says what it shows, the data it takes and its options, with a whole dashboard you can paste.
 
 ### `line`
 
@@ -267,7 +267,7 @@ panes:
 | `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see Getting started). An unknown sample name lists the samples |
 | `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |
-| `termetry demo [sample]` | Open the demo dashboard (every widget type but `text`), or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
+| `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
 
