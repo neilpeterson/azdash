@@ -333,7 +333,7 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 		title += "● "
 	}
 	c.Text(er.X+2, er.Y, render.Clip(title, er.W-4), render.Title, true)
-	foot := " ctrl+r run · ctrl+s save · ctrl+p preview · esc close "
+	foot := " ctrl+r run · ctrl+s save · ctrl+p results · esc close "
 	if ed.onPreview {
 		foot = " "
 		if ed.preview != nil {
@@ -341,7 +341,7 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 				foot += h.Key + " " + h.Desc + " · "
 			}
 		}
-		foot += "ctrl+p or esc back to the text "
+		foot += "ctrl+p or esc back to the query "
 	}
 	if ed.confirm {
 		foot = " unsaved changes: discard them? y / n "
