@@ -88,7 +88,7 @@ func TestEditorOpen(t *testing.T) {
 		t.Fatal("e opens the editor on the selected pane")
 	}
 	out := plain(m)
-	for _, s := range []string{"edit · requests", "title: requests", "metric: Requests", "ctrl+r run · ctrl+s save · esc close", "ok · 1 query"} {
+	for _, s := range []string{"edit · requests", "title: requests", "metric: Requests", "ctrl+r run · ctrl+s save · ctrl+p preview · esc close", "ok · 1 query"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("editor screen lacks %q\n%s", s, out)
 		}
@@ -258,5 +258,55 @@ func TestEditorBlockText(t *testing.T) {
 	}
 	if slashComment([]rune(`    | where u == "http://a" // b`)) != 28 {
 		t.Error("// in quotes isn't a comment")
+	}
+}
+
+type sorter interface{ SortCol() (int, bool) }
+
+// TestEditorPreviewTable: the preview table sorts and scrolls as on the
+// dashboard: ctrl+p gives it the keys (esc gives them back), a header click
+// sorts, and its sort carries across ctrl+r.
+func TestEditorPreviewTable(t *testing.T) {
+	m, _, _ := edModel(t)
+	key(m, "]")
+	key(m, "]")
+	key(m, "e")
+	ctrl(m, tea.KeyCtrlP)
+	if !m.ed.onPreview || !strings.Contains(plain(m), "ctrl+p or esc back to the text") {
+		t.Fatal("ctrl+p focuses the preview")
+	}
+	key(m, "o")
+	if col, _ := m.ed.preview.Widget.(sorter).SortCol(); col != 1 || m.ed.dirty {
+		t.Fatalf("o sorts the preview, not typed: col %d, dirty %v", col, m.ed.dirty)
+	}
+	key(m, "esc")
+	if m.ed.onPreview || !m.ed.open {
+		t.Fatal("esc on the preview goes back to the text")
+	}
+	// a header click: find the url_s header on screen
+	y, x := -1, -1
+	for i, l := range strings.Split(plain(m), "\n") {
+		if j := strings.Index(l, " url "); j >= 0 && y < 0 {
+			y, x = i, len([]rune(l[:j]))
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no url header:\n%s", plain(m))
+	}
+	m.Update(tea.MouseMsg{X: x + 1, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m.Update(tea.MouseMsg{X: x + 1, Y: y, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	if col, _ := m.ed.preview.Widget.(sorter).SortCol(); col != 2 || !m.ed.onPreview {
+		t.Fatalf("a header click sorts by it and focuses the preview: col %d", col)
+	}
+	ctrl(m, tea.KeyCtrlR)
+	plain(m)
+	if col, _ := m.ed.preview.Widget.(sorter).SortCol(); col != 2 {
+		t.Errorf("the sort carries across ctrl+r: col %d", col)
+	}
+	// clicking the text gives it the keys back and places the cursor
+	r := m.ed.textR
+	m.Update(tea.MouseMsg{X: r.X + 5 + 3, Y: r.Y + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if m.ed.onPreview || m.ed.te.row != 1 || m.ed.te.col != 3 {
+		t.Errorf("click in the text: preview %v, at %d,%d", m.ed.onPreview, m.ed.te.row, m.ed.te.col)
 	}
 }

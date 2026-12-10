@@ -16,8 +16,18 @@ import (
 type textEdit struct {
 	lines     [][]rune
 	row, col  int
-	top, left int // the first line and column shown
-	rows      int // lines shown at the last draw, for page keys
+	top, left int         // the first line and column shown
+	rows      int         // lines shown at the last draw, for page keys
+	drawn     render.Rect // where it was drawn, for clicks
+}
+
+const gutter = 4 // line numbers' columns
+
+// click moves the cursor to the screen cell x, y.
+func (t *textEdit) click(x, y int) {
+	r := t.drawn
+	t.row = max(0, min(len(t.lines)-1, t.top+y-r.Y))
+	t.col = max(0, min(len(t.lines[t.row]), t.left+x-(r.X+gutter+1)))
 }
 
 func newTextEdit(s string) *textEdit {
@@ -187,8 +197,7 @@ func (t *textEdit) newline() {
 // Draw draws the text in r with line numbers, YAML keys and comments
 // tinted, and the cursor when focused.
 func (t *textEdit) Draw(c *render.Canvas, r render.Rect, accent render.RGB, focus bool) {
-	const gutter = 4
-	t.rows = r.H
+	t.rows, t.drawn = r.H, r
 	w := r.W - gutter - 1
 	if r.H <= 0 || w <= 0 {
 		return

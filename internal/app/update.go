@@ -55,7 +55,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseMsg:
 		if m.ed.open {
-			return m, nil // the editor is keyboard only
+			m.editorMouse(msg)
+			return m, nil
 		}
 		return m, m.mouse(msg)
 	case tea.KeyMsg:

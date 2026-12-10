@@ -40,7 +40,8 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `e` | Open the editor on the selected pane |
 | `ctrl+r` | Run the text as a preview: the file isn't touched. An error in the text shows the file's own message; the data's outcome reads as `termetry check` says it (`ok · 1 query · 2 series · 48 rows`, `no data`, `this line pane can't show this data: …`) |
 | `ctrl+s` | Save: only this pane's lines in the file change, comments and everything else stay as written. It's one version `u` undoes. If the pane changed in the file while you were editing, the save is refused |
-| `esc` | Close; with unsaved changes, `y` discards them and `n` keeps editing |
+| `ctrl+p`, click the preview | Give the preview the keys, as a selected pane on the dashboard has them (a table's `o` `O` sort, scroll keys). Its mouse works either way: click a header to sort, drag a column edge, wheel its rows. `ctrl+p`, `esc` or a click in the text gives the keys back. A table keeps its sort and column widths when you run again |
+| `esc` | Close (from the preview: back to the text); with unsaved changes, `y` discards them and `n` keeps editing |
 | arrows, `home` `end` (`ctrl+a` `ctrl+e`), `pgup` `pgdn` | Move |
 | `enter` | New line, indented like this one (one step more after a `key:` or `\|`) |
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |

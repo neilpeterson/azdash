@@ -33,6 +33,11 @@ type editorState struct {
 	te      *textEdit
 	dirty   bool
 	confirm bool // esc with unsaved changes: discard? y / n
+	// onPreview: keys go to the preview's widget (a table's sort, scroll),
+	// not the text; ctrl+p or esc switches back.
+	onPreview bool
+	prevR     render.Rect // where the preview and the text were drawn, for the mouse
+	textR     render.Rect
 
 	preview *pane
 	win     data.Window
@@ -137,6 +142,11 @@ func (m *Model) runEditor() tea.Cmd {
 	}
 	ed.err = nil
 	p := m.newPane(d, d.Panes[ed.idx])
+	if old := ed.preview; old != nil { // keep a table's sort and column widths across runs
+		if c, ok := p.Widget.(widgets.Carrier); ok {
+			c.CarryFrom(old.Widget)
+		}
+	}
 	ed.preview, ed.win = p, m.Window()
 	ed.status = check.Pane{Index: ed.idx + 1, Title: p.spec.Title, Type: p.spec.Type, Status: check.OK}
 	if len(p.srcs) == 0 { // text, or a placeholder left: nothing to fetch
@@ -215,7 +225,14 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch k {
+	case "ctrl+p":
+		ed.onPreview = !ed.onPreview && ed.preview != nil
+		return nil
 	case "esc":
+		if ed.onPreview {
+			ed.onPreview = false
+			return nil
+		}
 		if ed.dirty {
 			ed.confirm = true
 			return nil
@@ -226,6 +243,12 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 		return m.runEditor()
 	case "ctrl+s":
 		return m.saveEditor()
+	}
+	if ed.onPreview {
+		if ed.preview != nil {
+			ed.preview.Key(k)
+		}
+		return nil
 	}
 	if ed.te.Key(msg) {
 		ed.dirty = ed.te.Value() != ed.base
@@ -291,21 +314,35 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 		}
 		p.Draw(c, pr, p.context(widgets.DrawContext{
 			Window: ed.win, Theme: th, Pixels: m.o.Pixels, OnScreen: true, Hover: -1,
-			Hotkey: ed.idx + 1, ID: previewID, Now: m.o.Now(), Loading: loading,
+			Hotkey: ed.idx + 1, ID: previewID, Now: m.o.Now(), Loading: loading, Selected: ed.onPreview,
 		}))
 	} else {
 		c.Frame(pr, render.Border)
 		c.CenterText(pr, "nothing to preview yet: fix the text below", render.Dim)
 	}
 
+	ed.prevR = pr
 	er := render.Rect{X: view.X, Y: view.Y + prevH, W: view.W, H: view.H - prevH}
-	c.Frame(er, render.Lerp(render.Border, th.G[1], 0.7))
+	edge := render.Lerp(render.Border, th.G[1], 0.7)
+	if ed.onPreview {
+		edge = render.Border
+	}
+	c.Frame(er, edge)
 	title := " edit · " + ed.title + " "
 	if ed.dirty {
 		title += "● "
 	}
 	c.Text(er.X+2, er.Y, render.Clip(title, er.W-4), render.Title, true)
-	foot := " ctrl+r run · ctrl+s save · esc close "
+	foot := " ctrl+r run · ctrl+s save · ctrl+p preview · esc close "
+	if ed.onPreview {
+		foot = " "
+		if ed.preview != nil {
+			for _, h := range ed.preview.Hints() {
+				foot += h.Key + " " + h.Desc + " · "
+			}
+		}
+		foot += "ctrl+p or esc back to the text "
+	}
 	if ed.confirm {
 		foot = " unsaved changes: discard them? y / n "
 	}
@@ -320,7 +357,8 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 		c.Text(in.X, in.Y+i, render.Clip(l.s, in.W), l.col, l.bold)
 	}
 	tr := render.Rect{X: in.X - 1, Y: in.Y + len(lines) + 1, W: in.W + 1, H: in.H - len(lines) - 1}
-	ed.te.Draw(c, tr, th.G[1], !ed.confirm)
+	ed.textR = tr
+	ed.te.Draw(c, tr, th.G[1], !ed.confirm && !ed.onPreview)
 	return view
 }
 
@@ -406,4 +444,35 @@ func seconds(d time.Duration) string {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
 	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+// editorMouse: the preview takes the mouse as a pane on the dashboard does
+// (a table's header click sorts, an edge drags to resize, the wheel scrolls
+// its rows) and clicking it gives it the keys; clicking the text gives them
+// back and places the cursor; the wheel over the text scrolls it.
+func (m *Model) editorMouse(msg tea.MouseMsg) {
+	ed := &m.ed
+	if ed.confirm {
+		return
+	}
+	press := msg.Action == tea.MouseActionPress
+	wheel := press && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown)
+	switch {
+	case ed.prevR.Contains(msg.X, msg.Y) && ed.preview != nil:
+		if press && !wheel {
+			ed.onPreview = true
+		}
+		ed.preview.Mouse(msg)
+	case !press && ed.preview != nil: // motion and release: a column drag goes on, or ends, outside
+		ed.preview.Mouse(msg)
+	case wheel && ed.textR.Contains(msg.X, msg.Y):
+		d := 3
+		if msg.Button == tea.MouseButtonWheelUp {
+			d = -3
+		}
+		ed.te.moveRow(d)
+	case press && msg.Button == tea.MouseButtonLeft && ed.textR.Contains(msg.X, msg.Y):
+		ed.onPreview = false
+		ed.te.click(msg.X, msg.Y)
+	}
 }

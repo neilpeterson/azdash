@@ -6,6 +6,7 @@ package table
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -71,6 +72,7 @@ type Pane struct {
 	userW    map[string]int
 	resized  string // the column dragged last: columns right of it give up room
 	expanded string
+	sortName string        // a carried sort (CarryFrom), by column name: applied at the next draw
 	edges    []render.Rect // the gap after each header: drag it to resize
 	hoverE   int           // the edge under the pointer, or -1
 	names    []string      // the shown columns' names, this frame
@@ -161,6 +163,20 @@ func (p *Pane) Hints() []widgets.Hint {
 
 // SortCol is the 1-based sort column (0 = query order) and direction.
 func (p *Pane) SortCol() (int, bool) { return p.sortCol, p.sortDesc }
+
+// CarryFrom takes the sort and the session's column widths from the table
+// this one replaces (the query editor's preview after ctrl+r, #181): the
+// sort follows its column by name; the widths stay while the columns do.
+func (p *Pane) CarryFrom(old widgets.Widget) {
+	o, ok := old.(*Pane)
+	if !ok {
+		return
+	}
+	if names := strings.Split(o.cols, "\x00"); o.sortCol > 0 && o.sortCol <= len(names) && o.cols != "" {
+		p.sortName, p.sortDesc = names[o.sortCol-1], o.sortDesc
+	}
+	p.cols, p.userW, p.resized, p.expanded = o.cols, maps.Clone(o.userW), o.resized, o.expanded
+}
 
 // Scroll is the first row shown.
 func (p *Pane) Scroll() int { return p.scroll }
@@ -528,6 +544,15 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	t, e, ok := p.current()
 	if ctx.Rejected != nil {
 		t, ok = Table{}, false
+	}
+	if ok && p.sortName != "" { // the carried sort follows its column by name
+		p.sortCol = 0
+		for i, col := range t.Cols {
+			if col.Name == p.sortName {
+				p.sortCol = i + 1
+			}
+		}
+		p.sortName = ""
 	}
 	in := c.Box(r, ctx.Hotkey, widgets.Title("table", p.spec.Title, ctx.Name()), p.caption(ctx, t, ok))
 	widgets.Border(c, r, ctx)
