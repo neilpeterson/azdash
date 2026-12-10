@@ -32,6 +32,10 @@ type Series struct {
 	Aggs map[string]string
 	// Conf is each series' field settings (thresholds).
 	Conf map[string]config.FieldConfig
+	// Display marks series named by their field's displayName (#209): their
+	// Labels entry is that name ("" = none), and a query label doesn't
+	// replace it.
+	Display map[string]bool
 	// Combined: the series come from several queries (combine).
 	Combined bool
 	// Status maps a combined series to its status class, when a status
@@ -151,7 +155,7 @@ func splitLabel(fl frame.Field) (string, bool) {
 // or by the value itself when any value isn't a status class (or the field
 // settings say how). Series with the same key are summed.
 func toSeries(f frame.Frame, fields *config.Fields) Series {
-	s := Series{Dims: map[string][]float64{}, Labels: map[string]string{}, Aggs: map[string]string{}, Conf: map[string]config.FieldConfig{}}
+	s := Series{Dims: map[string][]float64{}, Labels: map[string]string{}, Aggs: map[string]string{}, Conf: map[string]config.FieldConfig{}, Display: map[string]bool{}}
 	if tf, ok := f.Field(frame.Time); ok {
 		if t, ok := tf.Time(0); ok {
 			s.Start = t
@@ -205,29 +209,35 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 	}
 	for _, fl := range nums {
 		raw, _ := splitLabel(fl)
-		key := "total"
+		key, sv := "total", "" // sv: the split value, for displayName's ${value}
 		switch {
 		case multi && strings.TrimSpace(raw) == "" && len(fl.Labels) == 0:
 			key = fl.Name
 		case multi:
-			v := raw
-			if strings.TrimSpace(v) == "" {
-				v = "None"
+			sv = raw
+			if strings.TrimSpace(sv) == "" {
+				sv = "None"
 			}
-			key = fl.Name + " · " + v
+			key = fl.Name + " · " + sv
 		case split && s.ByValue && strings.TrimSpace(raw) == "":
-			key = "none"
+			key, sv = "none", "None"
 		case split && s.ByValue:
-			key = raw
+			key, sv = raw, raw
 		case split:
 			key = statusKey(raw)
+			sv = s.name(key)
 		default:
 			s.Labels[key] = fl.Name
 		}
 		vals := s.Dims[key]
 		if vals == nil {
 			vals = make([]float64, len(fl.Values))
-			s.Conf[key] = widgets.Settings(fields, fl)
+			c := widgets.Settings(fields, fl)
+			s.Conf[key] = c
+			if n := c.DisplayName; n != nil {
+				s.Labels[key] = strings.ReplaceAll(*n, "${value}", sv)
+				s.Display[key] = true
+			}
 			if a := fl.Config.Aggregation; a != "" {
 				s.Aggs[key] = a
 			}
@@ -246,7 +256,7 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 // name is series k's legend name within its own query.
 func (s Series) name(k string) string {
 	switch l := s.Labels[k]; {
-	case l != "":
+	case s.Display[k], l != "":
 		return l
 	case k == OtherKey:
 		return "other"
@@ -264,7 +274,9 @@ func relabel(s Series, label string) Series {
 	}
 	ls := map[string]string{}
 	for k := range s.Dims {
-		if s.Split {
+		if s.Display[k] {
+			ls[k] = s.Labels[k]
+		} else if s.Split {
 			ls[k] = label + " · " + s.name(k)
 		} else {
 			ls[k] = label
@@ -401,6 +413,7 @@ func combine(ss []Series, labels, shorts []string) Series {
 	type entry struct {
 		key, name string
 		q         int
+		display   bool
 	}
 	var es []entry
 	for i, s := range ss {
@@ -433,7 +446,7 @@ func combine(ss []Series, labels, shorts []string) Series {
 					name = label + " · other"
 				}
 			}
-			es = append(es, entry{key, name, i})
+			es = append(es, entry{key, name, i, s.Display[k]})
 		}
 	}
 	count := map[string]int{}
@@ -443,6 +456,10 @@ func combine(ss []Series, labels, shorts []string) Series {
 	seen := map[string]int{}
 	for _, e := range es {
 		name := e.name
+		if e.display && name == "" { // hidden: nothing to tell apart
+			out.Labels[e.key] = name
+			continue
+		}
 		if count[name] > 1 && at(labels, e.q) == "" && at(shorts, e.q) != "" {
 			name += " · " + at(shorts, e.q)
 		}
