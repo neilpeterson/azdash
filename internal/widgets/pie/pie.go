@@ -62,6 +62,7 @@ var Type = widgets.Type{
 		`"limit":{"type":"integer","minimum":2,"maximum":8,"description":"most slices shown (default 5); the rest are summed into an other slice"}}}`),
 	Prepare:   prepare.Series,
 	Accepts:   Accepts,
+	Lint:      widgets.LintCategories,
 	New:       New,
 	MinHeight: 10,
 	MinWidth:  32,
@@ -564,12 +565,12 @@ func newLegend(slices []widgets.Category, total float64, labels bool) legend {
 	for _, s := range slices {
 		l.vals = append(l.vals, widgets.Format(s.Settings, s.Value))
 		l.pcts = append(l.pcts, Percent(s.Value, total))
-		l.labels = append(l.labels, s.Label)
+		l.labels = append(l.labels, s.Text())
 		l.other = append(l.other, s.Other)
 		l.vw = max(l.vw, render.Width(l.vals[len(l.vals)-1]))
 		l.pw = max(l.pw, render.Width(l.pcts[len(l.pcts)-1]))
 		if labels {
-			l.lw = max(l.lw, render.Width(s.Label))
+			l.lw = max(l.lw, render.Width(s.Text()))
 		}
 	}
 	l.lw = min(l.lw, 24)
@@ -671,7 +672,7 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect, i int) render.Rect {
 	s := p.slices[i]
 	val := bar.Exact(s.Settings, s.Value)
 	share := strconv.FormatFloat(s.Value/p.total*100, 'f', 1, 64) + "% of total"
-	w := min(max(render.Width(s.Label), render.Width(val), render.Width(share))+4, in.W)
+	w := min(max(render.Width(s.Name()), render.Width(val), render.Width(share))+4, in.W)
 	h := 5
 	x := p.mouse.x + 2
 	if x+w > in.X+in.W {
@@ -684,7 +685,7 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect, i int) render.Rect {
 	box := render.Rect{X: x, Y: y, W: w, H: h}
 	c.Fill(box, render.TipBg)
 	c.Frame(box, render.Border)
-	c.Text(x+2, y+1, render.Clip(s.Label, w-4), render.Title, true)
+	c.Text(x+2, y+1, render.Clip(s.Name(), w-4), render.Title, true)
 	c.Text(x+2, y+2, render.Clip(val, w-4), render.Text, false)
 	c.Text(x+2, y+3, render.Clip(share, w-4), render.Dim, false)
 	return box

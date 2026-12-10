@@ -2,6 +2,7 @@ package widgets_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,5 +136,72 @@ func TestStatusCategories(t *testing.T) {
 	}
 	if !widgets.StatusCategories([]widgets.Category{{Label: "404", Settings: config.FieldConfig{Mapping: "http-status"}}}) {
 		t.Error("mapping http-status reads codes as status")
+	}
+}
+
+func sp(s string) *string { return &s }
+
+// TestCategoryText (#213): a category shows its field's displayName with
+// ${value} as its own name; "" hides it; identity (summing, Label) stays
+// the data's name; sort: name sorts by the shown name; SameText warns when
+// every category would read the same.
+func TestCategoryText(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	f := frame.Frame{Meta: frame.Meta{Grain: time.Minute}, Fields: []frame.Field{
+		{Name: "time", Type: frame.Time, Values: []any{t0}},
+		{Name: "Requests", Type: frame.Number, Values: []any{5.0}, Config: frame.FieldConfig{Aggregation: "sum"}},
+		{Name: "Failed", Type: frame.Number, Values: []any{2.0}, Config: frame.FieldConfig{Aggregation: "sum"}},
+	}}
+	fields := &config.Fields{Overrides: []config.FieldOverride{
+		{Match: "Requests", FieldConfig: config.FieldConfig{DisplayName: sp("all requests")}},
+		{Match: "Failed", FieldConfig: config.FieldConfig{DisplayName: sp("${value} (5xx)")}},
+	}}
+	cs, err := widgets.ReadCategories([]frame.Frame{f}, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs[0].Text() != "all requests" || cs[1].Text() != "Failed (5xx)" || cs[0].Label != "Requests" {
+		t.Errorf("fields renamed: %q %q (label %q)", cs[0].Text(), cs[1].Text(), cs[0].Label)
+	}
+	if msg := widgets.SameText(cs); msg != "" {
+		t.Errorf("distinct names warn: %s", msg)
+	}
+
+	// a table's rows: a template, and summing by the data's name
+	tbl := frame.Frame{Fields: []frame.Field{
+		{Name: "ApiId", Type: frame.String, Values: []any{"orders", "users", "orders", "cart"}},
+		{Name: "count_", Type: frame.Number, Values: []any{10.0, 5.0, 2.0, 7.0}},
+	}}
+	tmpl := &config.Fields{Defaults: config.FieldConfig{DisplayName: sp("${value} api")}}
+	cs, _ = widgets.ReadCategories([]frame.Frame{tbl}, tmpl)
+	if got := []string{cs[0].Text(), cs[1].Text(), cs[2].Text()}; !reflect.DeepEqual(got, []string{"orders api", "users api", "cart api"}) || cs[0].Value != 12 {
+		t.Errorf("template: %v, orders %v", got, cs[0].Value)
+	}
+	widgets.SortCategories(cs, "name")
+	if got := labels(cs); !reflect.DeepEqual(got, []string{"cart", "orders", "users"}) {
+		t.Errorf("sort name: %v", got)
+	}
+	// other: named "other", not templated
+	lim := widgets.LimitCategories(cs, 2)
+	if o := lim[len(lim)-1]; !o.Other || o.Text() != "other" {
+		t.Errorf("other: %q", o.Text())
+	}
+
+	// the same text on every row warns; hidden names don't
+	same := &config.Fields{Defaults: config.FieldConfig{DisplayName: sp("requests")}}
+	cs, _ = widgets.ReadCategories([]frame.Frame{tbl}, same)
+	if msg := widgets.SameText(cs); !strings.Contains(msg, `every category shows "requests"`) || !strings.Contains(msg, "${value}") {
+		t.Errorf("same text: %q", msg)
+	}
+	if msg := widgets.LintCategories([]frame.Frame{tbl}, same); msg == "" {
+		t.Error("lint: no warning")
+	}
+	hidden := &config.Fields{Defaults: config.FieldConfig{DisplayName: sp("")}}
+	cs, _ = widgets.ReadCategories([]frame.Frame{tbl}, hidden)
+	if cs[0].Text() != "" || cs[0].Name() != "orders" || widgets.SameText(cs) != "" {
+		t.Errorf("hidden: text %q name %q warn %q", cs[0].Text(), cs[0].Name(), widgets.SameText(cs))
+	}
+	if o := widgets.LimitCategories(cs, 1); o[len(o)-1].Text() != "" {
+		t.Errorf("hidden other: %q", o[len(o)-1].Text())
 	}
 }

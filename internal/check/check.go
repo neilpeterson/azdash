@@ -177,14 +177,14 @@ func pane(ctx context.Context, d *config.Dashboard, i int, spec config.Pane, con
 	}
 	wg.Wait()
 
-	return Judge(p, k, results, o.Window)
+	return Judge(p, k, spec.Fields, results, o.Window)
 }
 
 // Judge fills in a pane's totals and status from its queries' outcomes
 // (p.Queries, from Describe) and their frames (results, by query), the
 // way the pane would show them: errors, no data, a row cap, data the
 // widget can't show, slow. The query editor uses it for its preview.
-func Judge(p Pane, k widgets.Type, results [][]frame.Frame, w data.Window) Pane {
+func Judge(p Pane, k widgets.Type, fields *config.Fields, results [][]frame.Frame, w data.Window) Pane {
 	var all []frame.Frame
 	for j, q := range p.Queries {
 		p.Rows += q.Rows
@@ -213,6 +213,10 @@ func Judge(p Pane, k widgets.Type, results [][]frame.Frame, w data.Window) Pane 
 	}
 	if err != nil {
 		p.problem(Error, fmt.Sprintf("this %s pane can't show this data: %v", k.Name, err))
+	} else if k.Lint != nil {
+		if msg := k.Lint(prepared, fields); msg != "" {
+			p.problem(Warn, msg)
+		}
 	}
 	if p.Took > Slow {
 		p.problem(Warn, fmt.Sprintf("slow (%ds): the caption says so; a first load waits up to %ds", int(p.Took.Seconds()), int(data.Timeout.Seconds())))

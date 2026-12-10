@@ -54,7 +54,10 @@ type Type struct {
 	// Accepts says why prepared frames can't be shown by this widget (nil =
 	// they can).
 	Accepts func(fs []frame.Frame) error
-	New     func(spec config.Pane) (Widget, error)
+	// Lint says what about prepared frames shows, but likely not as meant
+	// (a `termetry check` warning; "" = nothing). Optional.
+	Lint func(fs []frame.Frame, fields *config.Fields) string
+	New  func(spec config.Pane) (Widget, error)
 
 	// MinHeight is the fewest rows the widget draws in, borders included;
 	// a pane's height: must be at least this.

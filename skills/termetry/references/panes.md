@@ -65,6 +65,7 @@ One horizontal bar per category.
 
 - A table: the first text column labels the bars, the first number column sizes them (`summarize count() by ApiId`). Or a split time series: one bar per split value, totaled for sums and counts, else the last value.
 - Status classes (`2xx`, `4xx`) take their status colors; `thresholds` color a bar at warn or critical.
+- `fields … displayName` renames the bars: `"${value} api"` for each category (a template on a table query; without `${value}` every bar reads the same and `termetry check` warns), an override per metrics field, or `""` to hide the labels. Colors and status classes keep the data's name.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -75,7 +76,7 @@ One horizontal bar per category.
 
 ## pie
 
-Shares of a whole, as a donut (total in the center) or a pie. Reads the same data as `bar`.
+Shares of a whole, as a donut (total in the center) or a pie. Reads the same data as `bar`, and names slices with `displayName` the same way (`""` drops the legend's labels).
 
 | Option | Default | Meaning |
 |---|---|---|

@@ -478,3 +478,20 @@ func rowOf(t *testing.T, cv *render.Canvas, label string) int {
 	t.Fatalf("no row %q:\n%s", label, cv.Plain())
 	return -1
 }
+
+// TestDisplayName (#214): the legend shows the field's displayName
+// (${value} the category's name); "" drops the legend's labels but keeps
+// value and percent.
+func TestDisplayName(t *testing.T) {
+	name := func(s string) *config.Fields { return &config.Fields{Defaults: config.FieldConfig{DisplayName: &s}} }
+	p := newPane(t, config.Pane{Fields: name("${value} replies")})
+	cv := draw(p, status, 60, 16, ctx(theme.Default))
+	if y := rowOf(t, cv, "2xx replies"); !strings.Contains(lines(cv)[y], "83%") {
+		t.Errorf("renamed legend row: %q", lines(cv)[y])
+	}
+	q := newPane(t, config.Pane{Fields: name("")})
+	cv = draw(q, status, 60, 16, ctx(theme.Default))
+	if out := cv.Plain(); strings.Contains(out, "2xx") || !strings.Contains(out, "83%") || !strings.Contains(out, "8.0k") {
+		t.Errorf("hidden labels:\n%s", out)
+	}
+}
