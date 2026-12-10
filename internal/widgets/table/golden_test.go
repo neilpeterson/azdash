@@ -84,7 +84,7 @@ func TestGoldenNoFields(t *testing.T) {
 	p := New(config.Pane{Title: "requests", Type: "table"})
 	p.SetData(w, f, nil)
 	c := render.NewCanvas(140, 20)
-	p.Draw(c, render.Rect{W: 140, H: 20}, widgets.DrawContext{Window: w, Theme: theme.ByName("ember"), Hover: -1, Hotkey: 3, Now: gnow.Add(time.Hour),
+	p.Draw(c, render.Rect{W: 140, H: 20}, widgets.DrawContext{Window: w, Theme: theme.ByName("ember"), Hover: -1, Now: gnow.Add(time.Hour),
 		Desc: []connect.Description{{Name: "apim", Caption: "logs · AzureDiagnostics", From: "Log Analytics"}}})
 	golden(t, "table-plain", c.String())
 }

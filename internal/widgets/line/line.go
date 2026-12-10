@@ -453,7 +453,7 @@ func shorts(ctx widgets.DrawContext) []string {
 // Draw renders the legend, chart, tags, axes and hover overlay.
 func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	pixels := ctx.Pixels != nil && ctx.Pixels.Enabled
-	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx))
+	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx))
 	widgets.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 

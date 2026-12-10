@@ -251,27 +251,18 @@ func (c *Canvas) Frame(r Rect, col RGB) {
 	c.Set(x1, y1, '╯', col, false)
 }
 
-var superDigit = []rune("⁰¹²³⁴⁵⁶⁷⁸⁹")
-
 // BoxPad is the blank rows a Box keeps between its borders and what's
 // inside: under the title and above the caption (#144). Fixed, not a
 // setting. Compact panes grow by it (see the app's layout).
 const BoxPad = 1
 
-// Box draws a rounded frame with a superscript hotkey and the title inset in
-// the top border, and a dim caption in the bottom border. It returns the
-// inside rectangle.
-func (c *Canvas) Box(r Rect, hotkey int, title, footer string) Rect {
+// Box draws a rounded frame with the title inset in the top border, and a
+// dim caption in the bottom border. It returns the inside rectangle.
+func (c *Canvas) Box(r Rect, title, footer string) Rect {
 	c.Frame(r, Border)
 	y1 := r.Y + r.H - 1
 	c.Set(r.X+2, r.Y, ' ', Border, false)
 	nx := r.X + 3
-	if hotkey > 0 {
-		for _, d := range fmt.Sprint(hotkey) {
-			c.Set(nx, r.Y, superDigit[d-'0'], Accent, true)
-			nx++
-		}
-	}
 	tx := c.Text(nx, r.Y, Clip(title, r.W-(nx-r.X)-3), Title, true)
 	c.Set(tx, r.Y, ' ', Border, false)
 	if footer != "" {

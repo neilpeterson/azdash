@@ -1,6 +1,6 @@
   termetry  ›  demo   demo      ? commands                                                                   updated 2:07:30 PM     15m   1h   4h   1d   7d   30d
 
- ╭─ ¹edge · front-door-profile ─────────────────────────────────────────────────╮  ╭─ ²gateway · apim-service ────────────────────────────────────────────────────╮
+ ╭─ edge · front-door-profile ──────────────────────────────────────────────────╮  ╭─ gateway · apim-service ─────────────────────────────────────────────────────╮
  │                                                                              │  │                                                                              │
  │                                                                              │  │                                                                              │
  │   ━━ RequestCount 70.7k                                       peak 1.8k/5m   │  │   ━━ 2xx 20.6k   ━━ 4xx 1.1k   ━! 5xx 223   ━━ 3xx 1.3k        peak 477/5m   │
@@ -60,7 +60,7 @@
  │                                                                              │  │                                                                              │
  ╰─ RequestCount (sum) · demo data ─────────────────────────────────────────────╯  ╰─ Requests (sum) by GatewayResponseCodeCategory · demo data ──────────────────╯
 
- ╭─ ³availability · app-insights ───────────────────────────────────────────────╮  ╭─ ⁴gateway capacity · apim-service ───────────────────────────────────────────╮
+ ╭─ availability · app-insights ────────────────────────────────────────────────╮  ╭─ gateway capacity · apim-service ────────────────────────────────────────────╮
  │                                                                              │  │                                                                              │
  │                                                                              │  │                                                                              │
  │   ━━ checkout api 96%   ━━ sign-in 99.9%   ━━ home page 99.9%   peak 99.9%   │  │   ━━ Southeast Asia 54.5%   ━━ East US 45.2%                    peak 69.7%   │
@@ -120,7 +120,7 @@
  │                                                                              │  │                                                                              │
  ╰─ availabilityResults/availabilityPercentage (avg) by availabilityResult/na… ─╯  ╰─ Capacity (avg) by Location · demo data ─────────────────────────────────────╯
 
- ╭─ ⁵gateway requests · apim-service ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ ╭─ gateway requests · apim-service ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │                                                                                                                                                                │
  │                                                                                                                                                                │
  │  TimeGenerated   │ method   │ url           │   responseCode │                DurationMs │                                                                     │

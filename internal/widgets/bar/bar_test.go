@@ -44,8 +44,7 @@ func newPane(t *testing.T, spec config.Pane) *Pane {
 
 func ctx(th theme.Theme) widgets.DrawContext {
 	w := data.PresetWindow("4h", now)
-	return widgets.DrawContext{Window: w, Theme: th, Hover: -1, Inspect: true, Hotkey: 1,
-		Now: now.Add(time.Hour), Desc: []connect.Description{{Name: "apim", Caption: "logs · ApiManagementGatewayLogs"}}}
+	return widgets.DrawContext{Window: w, Theme: th, Hover: -1, Inspect: true, Now: now.Add(time.Hour), Desc: []connect.Description{{Name: "apim", Caption: "logs · ApiManagementGatewayLogs"}}}
 }
 
 // draw renders a pane at w×h and returns the canvas.

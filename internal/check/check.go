@@ -56,7 +56,7 @@ type Report struct {
 
 // Pane is one pane's outcome.
 type Pane struct {
-	Index   int     `json:"index"` // 1-based, the pane's hotkey
+	Index   int     `json:"index"` // 1-based, the pane's position in the file
 	Title   string  `json:"title"`
 	Type    string  `json:"type"`
 	Status  Status  `json:"status"`

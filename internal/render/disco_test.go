@@ -5,7 +5,7 @@ import "testing"
 func TestDiscoBall(t *testing.T) {
 	c := NewCanvas(120, 30)
 	area := Rect{X: 0, Y: 0, W: 120, H: 30}
-	c.Box(area, 1, "chart", "")
+	c.Box(area, "chart", "")
 	c.Text(5, 5, "data", Text, false)
 	before := append([]Cell(nil), c.Cells...)
 	ball := DiscoBall(c, area, 1.3, 40)

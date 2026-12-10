@@ -117,7 +117,6 @@ func (m *Model) View() string {
 			Hover:    m.hover,
 			Inspect:  !m.noInspect,
 			Drag:     drag,
-			Hotkey:   i + 1,
 			ID:       i,
 			Now:      now,
 			Flash:    flash,

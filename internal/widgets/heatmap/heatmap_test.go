@@ -77,7 +77,7 @@ func latency(i, b int) any {
 }
 
 func ctxFor(w data.Window) widgets.DrawContext {
-	return widgets.DrawContext{Window: w, Theme: theme.Named[0], Hover: -1, Hotkey: 1, Now: now}
+	return widgets.DrawContext{Window: w, Theme: theme.Named[0], Hover: -1, Now: now}
 }
 
 func draw(t *testing.T, spec config.Pane, w data.Window, fs []frame.Frame, cw, ch int, ctx widgets.DrawContext) (*Pane, *render.Canvas) {

@@ -42,8 +42,7 @@ func newPane(t *testing.T, spec config.Pane) *Pane {
 }
 
 func ctx(th theme.Theme) widgets.DrawContext {
-	return widgets.DrawContext{Window: data.PresetWindow("4h", now), Theme: th, Hover: -1, Inspect: true, Hotkey: 1,
-		Now: now, Desc: []connect.Description{{Name: "apim", Caption: "logs · ApiManagementGatewayLogs"}}}
+	return widgets.DrawContext{Window: data.PresetWindow("4h", now), Theme: th, Hover: -1, Inspect: true, Now: now, Desc: []connect.Description{{Name: "apim", Caption: "logs · ApiManagementGatewayLogs"}}}
 }
 
 func draw(p *Pane, fs []frame.Frame, w, h int, c widgets.DrawContext) *render.Canvas {
