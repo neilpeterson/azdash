@@ -113,6 +113,11 @@ type FieldConfig struct {
 	// palette color or a status color (Colors). Today a stat pane's filled
 	// tiles use it.
 	Color string `yaml:"color,omitempty" json:"color,omitempty"`
+	// DisplayName replaces the name a widget shows for the field (#209):
+	// "" hides it, nil keeps the widget's own. ${value} stands for a split
+	// value; ${param} parameters are filled in when the file resolves.
+	// Today a stat tile's label reads it.
+	DisplayName *string `yaml:"displayName,omitempty" json:"displayName,omitempty"`
 }
 
 // Thresholds are the values where a field turns warn and critical. Good is
@@ -128,6 +133,10 @@ func (t Thresholds) GoodHigh() bool { return t.Good == "high" }
 
 // clone deep-copies the pointer keys.
 func (c FieldConfig) clone() FieldConfig {
+	if c.DisplayName != nil {
+		n := *c.DisplayName
+		c.DisplayName = &n
+	}
 	if c.Decimals != nil {
 		d := *c.Decimals
 		c.Decimals = &d
@@ -180,6 +189,9 @@ func (c FieldConfig) over(o FieldConfig) FieldConfig {
 	}
 	if o.Color != "" {
 		c.Color = o.Color
+	}
+	if o.DisplayName != nil {
+		c.DisplayName = o.DisplayName
 	}
 	return c
 }

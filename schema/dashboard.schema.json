@@ -333,6 +333,10 @@
                       "meter"
                     ]
                   },
+                  "displayName": {
+                    "description": "Replaces the name shown for the field; \"\" hides it. ${value} is a split value; ${param} parameters work. Today a stat tile's label reads it.",
+                    "type": "string"
+                  },
                   "mapping": {
                     "enum": [
                       "http-status"
@@ -429,6 +433,10 @@
                         "status",
                         "meter"
                       ]
+                    },
+                    "displayName": {
+                      "description": "Replaces the name shown for the field; \"\" hides it. ${value} is a split value; ${param} parameters work. Today a stat tile's label reads it.",
+                      "type": "string"
                     },
                     "mapping": {
                       "enum": [

@@ -448,6 +448,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 | `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
 | `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
 | `thresholds` | `{ good, warn, critical }`: levels that color values in the warning (amber) and critical (red) colors. See below. |
+| `displayName` | The name shown for the field, instead of the one from the data; `""` hides it. `${value}` is a split value (`"${value} runs"`), and `${param}` parameters work. Today only a [stat](#stat-panes) tile's label uses it. |
 | `color` | A fixed color by name: `blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn` or `error`. Today only a stat pane's [filled tiles](#stat-panes) use it. |
 
 **Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Those colors are the same in every theme; the file never names them.
@@ -662,6 +663,31 @@ panes:
 3. Otherwise, the theme. Every filled tile without a `color` takes the next color along its theme's gradient, in file order, spread evenly from its first color to its last: four filled tiles on `ember` are blue, violet, magenta and pink. Tiles on the same theme share a spread, so panes with their own `theme:` spread over that theme among themselves. They keep their colors on every launch, and `t` recolors them all with the next theme.
 
 A filled tile that's fine keeps its color; only warning and critical stand out. Give the pane `height: 11` for big digits.
+
+**Labels.** A tile's top line is its field's name (rename the column in the query, or set `displayName`), or for a single time series how it was reduced (`total`, `last`). The [`displayName`](#field-settings) field setting replaces it: `displayName: "requests (30d)"`, `"${value} runs"` for each value of a split, or `""` to show just the number.
+
+```yaml
+name: labels
+panes:
+  - title: CI
+    type: stat
+    height: 11
+    fields:
+      defaults: { displayName: "${value} runs" }      # success runs, failure runs, …
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: AppRequests | summarize count() by bin(TimeGenerated, _grain), ResultCode
+  - title: errors
+    type: stat
+    height: 11
+    fields:
+      defaults: { displayName: "" }                  # just the number
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: Http5xx
+```
 
 ```yaml
 name: scorecard
