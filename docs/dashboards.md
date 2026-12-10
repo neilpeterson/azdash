@@ -448,7 +448,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 | `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
 | `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
 | `thresholds` | `{ good, warn, critical }`: levels that color values in the warning (amber) and critical (red) colors. See below. |
-| `displayName` | The name shown for the field, instead of the one from the data; `""` hides it. `${value}` is a split value (`"${value} runs"`), and `${param}` parameters work. Today a [stat](#stat-panes) tile's label, a [line](#line-panes) chart's series names (legend and hover) and a [table](#table-panes)'s column headers use it (in a table `${value}` is empty). |
+| `displayName` | The name shown for the field, instead of the one from the data; `""` hides it. `${value}` is a split value (`"${value} runs"`), and `${param}` parameters work. A [stat](#stat-panes) tile's label, a [line](#line-panes) chart's series names (legend and hover), a [table](#table-panes)'s column headers (in a table `${value}` is empty), and [bar](#bar-panes) and [pie](#pie-panes) category names use it. |
 | `color` | A fixed color by name: `blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn` or `error`. Today only a stat pane's [filled tiles](#stat-panes) use it. |
 
 **Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Those colors are the same in every theme; the file never names them.
@@ -737,6 +737,8 @@ Several queries' bars are shown together. Data with no number column shows `it h
 
 The scale starts at 0 with a round top; `fields:` `min` and `max` fix it, and negative values grow left from 0. With `thresholds`, a bar at warn or critical is drawn flat in the warn or critical color. Categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. When bars don't fit, the bottom border counts them (`+3 more`); select the pane and scroll with `↑↓`, `pgup`/`pgdn`, `g`/`G` or the wheel. Hover a bar for its exact value and share of the total.
 
+**Names.** A bar's label is its category's name. The [`displayName`](#field-settings) field setting changes it: `${value}` stands for the category's own name, so `displayName: "${value} api"` reads `orders api`, `users api`. For metrics fields (no split), an override renames each field: `{ match: Requests, displayName: all requests }`. Without `${value}`, every bar from a table query reads the same, and `termetry check` warns about it. `displayName: ""` hides the labels and the bars take the width; hover still shows the name. A renamed `2xx` keeps its status color.
+
 ```yaml
 name: bar-example
 panes:
@@ -762,7 +764,7 @@ A `pie` pane shows shares of a whole: a donut with the total in its center, or a
 | `shape` | `donut` | `donut` (a ring with the total in the center) or `pie` (a full disc). |
 | `limit` | `5` | How many slices show, 2 to 8. The rest are added into one muted `other` slice. |
 
-Slices take the shared series palette, the same in every theme; categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. `thresholds` don't apply. A slice under 1% still gets a thin wedge (2°); the legend shows its percent to one significant digit, such as `0.4%`. The legend sits to the right of the circle, or below it in a tall narrow pane; under 40 columns it drops the labels. When the pane is too short for a circle (fewer than 6 rows), it shows a one-row stacked bar with the legend below. Hover a slice or a legend row to light it and see its exact value and share. In the `pixels` style the circle is a real anti-aliased image; in the text styles it is drawn with half-block pixels.
+Slices take the shared series palette, the same in every theme; categories that read as HTTP status classes (`2xx`, `4xx`) take their status colors. `thresholds` don't apply. A slice under 1% still gets a thin wedge (2°); the legend shows its percent to one significant digit, such as `0.4%`. The legend sits to the right of the circle, or below it in a tall narrow pane; under 40 columns it drops the labels. When the pane is too short for a circle (fewer than 6 rows), it shows a one-row stacked bar with the legend below. Hover a slice or a legend row to light it and see its exact value and share. Slice names follow the [bar pane's](#bar-panes) `displayName` rules; `displayName: ""` drops the legend's labels. In the `pixels` style the circle is a real anti-aliased image; in the text styles it is drawn with half-block pixels.
 
 ```yaml
 name: pie-example

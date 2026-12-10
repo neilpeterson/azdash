@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -20,6 +21,60 @@ type Category struct {
 	Settings config.FieldConfig
 	// Other marks the muted category that sums the ones past a limit.
 	Other bool
+}
+
+// Text is the category's shown name (#213): its number field's displayName
+// with ${value} as the category's own name; "" when displayName hides it;
+// else its name. Label stays its identity: colors, status classes and
+// summing duplicates use Label, so a rename never recolors or merges.
+func (c Category) Text() string {
+	n := c.Settings.DisplayName
+	switch {
+	case n == nil:
+		return c.Label
+	case c.Other && *n != "":
+		return c.Label // "other" sums the rest; a template doesn't name it
+	}
+	return strings.ReplaceAll(*n, "${value}", c.Label)
+}
+
+// Name is what hover shows: the shown name, else (hidden) the category's
+// own.
+func (c Category) Name() string {
+	if t := c.Text(); t != "" {
+		return t
+	}
+	return c.Label
+}
+
+// SameText warns when two or more categories would all show one name
+// (a displayName without ${value}, #213); "" when they don't.
+func SameText(cs []Category) string {
+	var t string
+	n := 0
+	for _, c := range cs {
+		if c.Other {
+			continue
+		}
+		if n > 0 && c.Text() != t {
+			return ""
+		}
+		t, n = c.Text(), n+1
+	}
+	if n < 2 || t == "" || cs[0].Settings.DisplayName == nil {
+		return ""
+	}
+	return fmt.Sprintf("every category shows %q: add ${value} to its displayName to tell them apart", t)
+}
+
+// LintCategories is the bar and pie widgets' Lint: SameText over the
+// frames' categories.
+func LintCategories(fs []frame.Frame, fields *config.Fields) string {
+	cs, err := ReadCategories(fs, fields)
+	if err != nil {
+		return ""
+	}
+	return SameText(cs)
 }
 
 // The reasons ReadCategories gives for frames it can't read.
@@ -137,11 +192,11 @@ func SortCategories(cs []Category, by string) {
 		sort.SliceStable(cs, func(i, j int) bool { return cs[i].Value > cs[j].Value })
 	case "name":
 		sort.SliceStable(cs, func(i, j int) bool {
-			a, b := strings.ToLower(cs[i].Label), strings.ToLower(cs[j].Label)
+			a, b := strings.ToLower(cs[i].Name()), strings.ToLower(cs[j].Name())
 			if a != b {
 				return a < b
 			}
-			return cs[i].Label < cs[j].Label
+			return cs[i].Name() < cs[j].Name()
 		})
 	}
 }

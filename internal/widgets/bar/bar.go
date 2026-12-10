@@ -53,6 +53,7 @@ var Type = widgets.Type{
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"most bars shown (default 10); the rest are summed into an other bar"}}}`),
 	Prepare:   prepare.Series,
 	Accepts:   Accepts,
+	Lint:      widgets.LintCategories,
 	New:       New,
 	MinHeight: 10,
 	MinWidth:  32,
@@ -267,7 +268,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	lw := 0
 	if !onTrack {
 		for _, b := range bars {
-			lw = max(lw, render.Width(b.Label))
+			lw = max(lw, render.Width(b.Text()))
 		}
 		lw = min(lw, int(0.35*float64(area.W)))
 	}
@@ -316,10 +317,11 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			vcol = render.Dim
 		}
 		c.RightText(area.X+area.W, y, vals[p.scroll+i], vcol, false)
-		if onTrack {
-			labelOnTrack(c, track.X, y, track.W, b.Label)
-		} else {
-			c.Text(area.X, y, render.Clip(b.Label, lw), render.Dim, false)
+		switch {
+		case onTrack:
+			labelOnTrack(c, track.X, y, track.W, b.Text())
+		case lw > 0:
+			c.Text(area.X, y, render.Clip(b.Text(), lw), render.Dim, false)
 		}
 	}
 
@@ -538,7 +540,7 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect) render.Rect {
 		if rw.total > 0 {
 			share = strconv.FormatFloat(math.Abs(rw.c.Value)/rw.total*100, 'f', 1, 64) + "% of total"
 		}
-		w := max(render.Width(rw.c.Label), render.Width(val), render.Width(share)) + 4
+		w := max(render.Width(rw.c.Name()), render.Width(val), render.Width(share)) + 4
 		w = min(w, in.W)
 		h := 4
 		if share != "" {
@@ -555,7 +557,7 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect) render.Rect {
 		box := render.Rect{X: x, Y: y, W: w, H: h}
 		c.Fill(box, render.TipBg)
 		c.Frame(box, render.Border)
-		c.Text(x+2, y+1, render.Clip(rw.c.Label, w-4), render.Title, true)
+		c.Text(x+2, y+1, render.Clip(rw.c.Name(), w-4), render.Title, true)
 		c.Text(x+2, y+2, render.Clip(val, w-4), render.Text, false)
 		if share != "" {
 			c.Text(x+2, y+3, render.Clip(share, w-4), render.Dim, false)

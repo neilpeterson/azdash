@@ -206,7 +206,7 @@ func (m *Model) onEditorRun(msg editorRunMsg) {
 	st := ed.status
 	st.Queries = qs
 	if k, ok := catalog.Type(p.spec.Type); ok {
-		st = check.Judge(st, k, results, ed.win)
+		st = check.Judge(st, k, p.spec.Fields, results, ed.win)
 	}
 	ed.status = st
 }

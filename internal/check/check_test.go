@@ -165,3 +165,27 @@ func TestDescribeDetail(t *testing.T) {
 		t.Errorf("%q", q.Error)
 	}
 }
+
+// TestJudgeLint (#213): a bar or pie whose categories would all show one
+// displayName is a warning; distinct names are fine.
+func TestJudgeLint(t *testing.T) {
+	catalog.Use()
+	w := data.PresetWindow("1h", time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
+	fs := []frame.Frame{{Meta: frame.Meta{Type: frame.Table}, Fields: []frame.Field{
+		{Name: "ApiId", Type: frame.String, Values: []any{"orders", "users"}},
+		{Name: "count_", Type: frame.Number, Values: []any{3.0, 4.0}},
+	}}}
+	name := func(s string) *config.Fields { return &config.Fields{Defaults: config.FieldConfig{DisplayName: &s}} }
+	for _, typ := range []string{"bar", "pie"} {
+		k, _ := catalog.Type(typ)
+		p := check.Pane{Status: check.OK, Queries: []check.Query{{Rows: 2}}}
+		got := check.Judge(p, k, name("requests"), [][]frame.Frame{fs}, w)
+		if got.Status != check.Warn || !strings.Contains(strings.Join(got.Problems, " "), `every category shows "requests"`) {
+			t.Errorf("%s same text: %s %v", typ, got.Status, got.Problems)
+		}
+		got = check.Judge(p, k, name("${value} api"), [][]frame.Frame{fs}, w)
+		if got.Status != check.OK {
+			t.Errorf("%s template: %s %v", typ, got.Status, got.Problems)
+		}
+	}
+}

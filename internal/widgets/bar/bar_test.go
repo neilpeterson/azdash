@@ -414,3 +414,40 @@ func TestRasterize(t *testing.T) {
 		t.Errorf("empty row: %d,%d,%d", r>>8, g>>8, bl>>8)
 	}
 }
+
+func sp(s string) *string { return &s }
+
+// TestDisplayName (#213): bars show the field's displayName (${value} the
+// category's name) but keep their status colors; "" drops the label column
+// so the bars take the width, and hover still names the bar.
+func TestDisplayName(t *testing.T) {
+	th := theme.Default
+	p := newPane(t, config.Pane{Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: sp("${value} responses")}}})
+	cv := draw(p, table([]string{"2xx", "5xx"}, []float64{90, 20}), 60, 14, ctx(th))
+	if got, ok := barColor(cv, rowOf(t, cv, "2xx responses")); !ok || got != render.StatusOK {
+		t.Errorf("renamed 2xx keeps its class color: %v", got)
+	}
+	if !strings.Contains(cv.Plain(), "5xx responses") {
+		t.Error("5xx not renamed")
+	}
+
+	width := func(name *string) int {
+		q := newPane(t, config.Pane{Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: name}}})
+		cv := draw(q, table([]string{"orders", "users"}, []float64{100, 100}), 60, 14, ctx(th))
+		return strings.Count(lines(cv)[3], "█")
+	}
+	if shown, hidden := width(nil), width(sp("")); hidden <= shown {
+		t.Errorf("hidden labels: bar %d cells, with labels %d", hidden, shown)
+	}
+	q := newPane(t, config.Pane{Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: sp("")}}})
+	cv = draw(q, table([]string{"orders", "users"}, []float64{100, 50}), 60, 14, ctx(th))
+	if strings.Contains(cv.Plain(), "orders") {
+		t.Errorf("hidden label drawn:\n%s", cv.Plain())
+	}
+	q.Mouse(tea.MouseMsg{X: 30, Y: 3, Action: tea.MouseActionMotion})
+	cv = render.NewCanvas(60, 14)
+	q.Draw(cv, render.Rect{W: 60, H: 14}, ctx(th))
+	if !strings.Contains(cv.Plain(), "orders") {
+		t.Errorf("hover names the bar:\n%s", cv.Plain())
+	}
+}
