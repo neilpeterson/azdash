@@ -448,7 +448,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 | `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
 | `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
 | `thresholds` | `{ good, warn, critical }`: levels that color values in the warning (amber) and critical (red) colors. See below. |
-| `displayName` | The name shown for the field, instead of the one from the data; `""` hides it. `${value}` is a split value (`"${value} runs"`), and `${param}` parameters work. Today only a [stat](#stat-panes) tile's label uses it. |
+| `displayName` | The name shown for the field, instead of the one from the data; `""` hides it. `${value}` is a split value (`"${value} runs"`), and `${param}` parameters work. Today a [stat](#stat-panes) tile's label and a [table](#table-panes)'s column headers use it (in a table `${value}` is empty). |
 | `color` | A fixed color by name: `blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn` or `error`. Today only a stat pane's [filled tiles](#stat-panes) use it. |
 
 **Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Those colors are the same in every theme; the file never names them.
@@ -457,7 +457,7 @@ An override's keys apply one by one over `defaults`, except `thresholds`, which 
 
 Widgets pick these keys up as each one supports them. Today's `line` and `table` panes accept every key; a table applies them all (below), and a line chart reads `unit` and draws `thresholds` as threshold lines (see [Several queries](#several-queries)), with `decimals`, `min` and `max` taking effect in it later. A `stat` pane uses `unit`, `decimals` and `thresholds` for its value, and `min` and `max` for its sparkline.
 
-**In a table.** A table has no settings of its own: each column formats through its field settings. Choosing, ordering and naming columns stays with the query (KQL's `project` and `project-rename`, a github query's `columns`), and `match` takes the column's name as the query returns it.
+**In a table.** A table has no settings of its own: each column formats through its field settings. Choosing and ordering columns stays with the query (KQL's `project`, a github query's `columns`), and `match` takes the column's name as the query returns it. `displayName` sets a column's header (`""` blanks it and keeps the column); otherwise the header is the query's name.
 - `number` and `meter` columns format by `unit` and `decimals`: `3.4 MB`, `99.52%`, `1.2 s`. A text value that reads as a number is formatted too; one that doesn't shows as is. A column with neither key keeps the plain format: whole numbers bare, others to one decimal.
 - With `thresholds`, a `number` value at warning or critical is drawn in the warning or critical color. A `meter` keeps its gradient while it's fine and turns solid warning or critical at that level. Only the value and its meter are colored, never the row.
 - A meter fills from `min` (default `0`) to `max` (default the largest value loaded); a value at or below `min` draws an empty track. Each meter column scales on its own.
@@ -579,7 +579,7 @@ panes:
 A `table` pane shows the rows of one query. Select it to scroll its rows; sort with `o` `O` or a header click, drag the line after a header to resize a column, and double-click a header to widen that column to its longest value (see [keys](keys.md#table-while-a-table-is-selected)). Status codes are colored by class and durations draw as gradient meters; [field settings](#field-settings) format any column by unit (`3.4 MB`, `99.52%`), draw it as a meter on a fixed or fitted scale, and color values at warning or critical thresholds.
 
 - **Data**: one frame, such as a `logs` query; a summarized one (`summarize … by`) works too. Give it two queries and it says so: `this table pane can't show this data: 2 queries; a table shows one`.
-- **Options**: none. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`), its `unit` and `decimals`, a meter's `min` and `max`, `thresholds`, and status colors (`mapping: http-status`).
+- **Options**: none. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`), its header (`displayName`), `unit` and `decimals`, a meter's `min` and `max`, `thresholds`, and status colors (`mapping: http-status`).
 
 ```yaml
 name: table-example
