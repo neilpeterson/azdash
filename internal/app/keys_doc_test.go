@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestKeysDocumented: every key in the ? panel is in docs/keys.md, so the
+// TestKeysDocumented: every key in the ? panel is in docs/guide/keys.md, so the
 // guide can't fall behind the app.
 func TestKeysDocumented(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "keys.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "guide", "keys.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestKeysDocumented(t *testing.T) {
 					want = "`" + tok + "`"
 				}
 				if !strings.Contains(doc, want) {
-					t.Errorf("? lists %q (%s), but docs/keys.md has no %s", k[0], k[1], want)
+					t.Errorf("? lists %q (%s), but docs/guide/keys.md has no %s", k[0], k[1], want)
 				}
 			}
 		}

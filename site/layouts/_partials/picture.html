@@ -1,0 +1,7 @@
+{{- /* The picture of the dashboard in a YAML example, or false. */ -}}
+{{- $src := false -}}
+{{- with findRESubmatch `\A\s*name: (.+)` . 1 -}}
+  {{- $f := printf "pictures/%s.svg" (partial "slug.html" (index (index . 0) 1)) -}}
+  {{- if os.FileExists (printf "static/%s" $f) }}{{ $src = relURL $f }}{{ end -}}
+{{- end -}}
+{{- return $src -}}

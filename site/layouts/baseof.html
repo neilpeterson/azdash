@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="{{ index hugo.Data.themes 0 }}" data-themes="{{ delimit hugo.Data.themes " " }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{- $t := cond .IsHome site.Params.tagline (partial "title.html" .) }}
+<title>{{ if .IsHome }}{{ site.Title }}: {{ lower (substr $t 0 1) }}{{ substr $t 1 }}{{ else }}{{ $t }} · {{ site.Title }}{{ end }}</title>
+<meta name="description" content="{{ if .IsHome }}{{ site.Params.description }}{{ else }}{{ .Summary | plainify | htmlUnescape | truncate 155 }}{{ end }}">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="{{ $t }}">
+<meta property="og:site_name" content="{{ site.Title }}">
+<link rel="canonical" href="{{ .Permalink }}">
+<link rel="icon" href="{{ "icon.svg" | relURL }}" type="image/svg+xml">
+{{- $css := slice (resources.Get "themes.css") (resources.Get "site.css") | resources.Concat "site.css" | minify | fingerprint }}
+<link rel="stylesheet" href="{{ $css.RelPermalink }}">
+<script>try{var t=localStorage.theme;if(t&&document.documentElement.dataset.themes.split(" ").indexOf(t)>=0)document.documentElement.dataset.theme=t}catch(e){}</script>
+{{- $js := resources.Get "site.js" | minify | fingerprint }}
+<script src="{{ $js.RelPermalink }}" defer></script>
+</head>
+<body class="{{ if .IsHome }}home{{ else }}docs{{ end }}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a class="name" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
+    {{- range .Ancestors.Reverse }}{{ if not .IsHome }}<span aria-hidden="true">›</span><a href="{{ .RelPermalink }}">{{ .Path | path.Base }}</a>{{ end }}{{ end }}
+    {{- if not .IsHome }}<span aria-hidden="true">›</span><b aria-current="page">{{ .Path | path.Base }}</b>{{ end }}
+  </nav>
+  <div class="tools">
+    {{ if .IsHome }}<a href="{{ "docs/" | relURL }}">Docs</a>{{ end }}
+    <a href="{{ site.Params.repo }}">GitHub</a>
+    <button type="button" id="theme" title="Next theme"><kbd>t</kbd> <span id="theme-name">theme</span></button>
+    <button type="button" id="search-open" title="Search the docs"><kbd>/</kbd> search</button>
+  </div>
+</header>
+{{ block "main" . }}{{ end }}
+<footer class="foot">
+  <span>{{ site.Title }} is open source under the <a href="{{ site.Params.repo }}/blob/{{ site.Params.branch }}/LICENSE">Apache License 2.0</a>.</span>
+  <span>This site sets no cookies and loads nothing from anywhere else.</span>
+</footer>
+<dialog id="search" data-index="{{ "search.json" | relURL }}" aria-label="Search the docs">
+  <div class="box"><span class="box-title">search</span>
+    <input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false">
+    <ol id="results"></ol>
+    <p id="search-note" role="status">Type to search. ↑ ↓ pick, enter opens, esc closes.</p>
+  </div>
+</dialog>
+</body>
+</html>

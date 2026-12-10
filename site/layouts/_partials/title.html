@@ -1,0 +1,5 @@
+{{- /* A page's title, from data/nav.yaml: the guides are plain Markdown, with no front matter. */ -}}
+{{- $t := "" -}}
+{{- range hugo.Data.nav }}{{ range .pages }}{{ if eq .path $.Path }}{{ $t = .title }}{{ end }}{{ end }}{{ end -}}
+{{- if not $t }}{{ $t = strings.TrimPrefix "# " (index (split .RawContent "\n") 0) }}{{ end -}}
+{{- return $t -}}

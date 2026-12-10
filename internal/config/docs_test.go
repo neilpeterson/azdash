@@ -20,12 +20,16 @@ var realID = regexp.MustCompile(`(?i)/subscriptions/[0-9a-f]{8}-`)
 // guides is valid, and none holds a real subscription ID.
 func TestDocExamples(t *testing.T) {
 	files := []string{filepath.Join(root(t), "README.md")}
-	guides, _ := filepath.Glob(filepath.Join(root(t), "docs", "*.md"))
-	for _, g := range guides {
-		if b := filepath.Base(g); b != "spec.md" && b != "design.md" && b != "architecture.md" && b != "workflow.md" {
-			files = append(files, g)
+	err := filepath.WalkDir(filepath.Join(root(t), "docs", "guide"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && filepath.Ext(p) == ".md" {
+			files = append(files, p)
 		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	files = append(files, filepath.Join(root(t), "docs", "connectors.md"))
 	n := 0
 	for _, f := range files {
 		// A Windows checkout may have CRLF line endings.
@@ -43,11 +47,8 @@ func TestDocExamples(t *testing.T) {
 			}
 		}
 	}
-	if n < 7 {
-		t.Errorf("found %d dashboard examples; expected the README's and docs/dashboards.md's", n)
-	}
-	if _, err := os.Stat(filepath.Join(root(t), "docs", "dashboards.md")); err != nil {
-		t.Error(err)
+	if n < 20 {
+		t.Errorf("found %d dashboard examples; expected the README's and the guides'", n)
 	}
 }
 

@@ -93,4 +93,4 @@ Optional, found by type assertion on the connection: `Describer` (a query's shor
 3. One line in `catalog.Connectors()`.
 4. Answers for its queries in the demo connector, so `termetry demo` and tests work without the source.
 5. A conformance test with `connecttest`.
-6. The user guide for its settings and queries (docs/dashboards.md).
+6. The user guide for its settings and queries (a page in docs/guide/connections/, listed in that folder's README.md and in site/data/nav.yaml).

@@ -1,0 +1,7 @@
+{{- /* A pane page's card: its first example with a picture. */ -}}
+{{- $out := false -}}
+{{- $p := . -}}
+{{- range findRESubmatch "(?s)```yaml\n(.*?)```" .RawContent -}}
+  {{- if not $out }}{{ with partial "picture.html" (index . 1) }}{{ $out = dict "src" . "url" $p.RelPermalink "title" (partial "title.html" $p) }}{{ end }}{{ end -}}
+{{- end -}}
+{{- return $out -}}

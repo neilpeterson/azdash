@@ -1,0 +1,19 @@
+{{- /* The guides link to each other and to files in the repo by relative path, as GitHub reads them. Links to guides become links to pages; the rest go to GitHub. A link to a missing guide fails the build. */ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- $href := .Destination -}}
+{{- if and (not $u.IsAbs) $u.Path -}}
+  {{- $dir := path.Dir (partial "source.html" .Page) -}}
+  {{- $file := path.Join $dir $u.Path -}}
+  {{- if strings.HasPrefix $file "docs/guide/" -}}
+    {{- $p := strings.TrimPrefix "docs/guide" $file | replaceRE `/README\.md$` "" | replaceRE `\.md$` "" | printf "/docs%s" -}}
+    {{- with site.GetPage $p -}}
+      {{- $href = .RelPermalink }}{{ with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end -}}
+    {{- else -}}
+      {{- errorf "%s links to %s, which isn't a guide" $dir .Destination -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $href = printf "%s/blob/%s/%s" site.Params.repo site.Params.branch $file }}{{ with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+<a href="{{ $href | safeURL }}">{{ .Text }}</a>
+{{- /**/ -}}

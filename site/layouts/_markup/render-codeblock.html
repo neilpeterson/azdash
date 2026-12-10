@@ -1,0 +1,9 @@
+{{- $lang := .Type | default "text" -}}
+<figure class="box code">
+  <figcaption class="box-title">{{ $lang }}</figcaption>
+  <button type="button" class="copy">copy</button>
+  {{ transform.Highlight .Inner $lang }}
+</figure>
+{{- if eq $lang "yaml" }}{{ with partial "picture.html" .Inner }}
+<a class="pic" href="{{ . }}"><img src="{{ . }}" alt="The dashboard above, as it looks in the terminal" loading="lazy"></a>
+{{- end }}{{ end }}

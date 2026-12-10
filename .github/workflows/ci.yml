@@ -23,7 +23,7 @@ jobs:
           go-version-file: go.mod
       - name: gofmt
         if: runner.os != 'Windows'
-        run: test -z "$(gofmt -l cmd internal examples)" || (gofmt -l cmd internal examples; exit 1)
+        run: test -z "$(gofmt -l cmd internal examples site)" || (gofmt -l cmd internal examples site; exit 1)
       - name: vet
         run: go vet ./...
       - name: test

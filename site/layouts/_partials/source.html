@@ -1,0 +1,4 @@
+{{- /* A page's file in the repo: content/docs is mounted from docs/guide. */ -}}
+{{- $f := strings.TrimPrefix "/docs" .Path -}}
+{{- if .IsSection }}{{ $f = printf "%s/README.md" $f }}{{ else }}{{ $f = printf "%s.md" $f }}{{ end -}}
+{{- return printf "docs/guide%s" $f -}}
