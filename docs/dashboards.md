@@ -31,7 +31,7 @@ Start one from a sample with `termetry new [-from <sample>] <name>`. The samples
 
 A dashboard is a list of **panes**. Each pane is a box on screen and has three parts:
 
-- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value), `bar` (horizontal bars by category), `heatmap` (a distribution over time) or `pie` (shares, as a donut or pie).
+- **A widget**, the pane's `type:`, which decides how the data is drawn: `line` (a time-series chart), `table` (rows), `stat` (one big value), `bar` (horizontal bars by category), `heatmap` (a distribution over time), `pie` (shares, as a donut or pie) or `text` (Markdown notes, with no query). Each has its own section below, from [`line` panes](#line-panes) to [`text` panes](#text-panes).
 - **Queries**, which say what data to fetch. Each query runs on a **connection**, a named data source. A connection's **connector** is the kind of source it is: `azure` (Azure Monitor metrics and Log Analytics) or `github` (issues, pull requests and Actions runs).
 - **Field settings** (`fields:`), which say how values read: their unit, how they're displayed, and whether they're colored as HTTP status codes.
 
@@ -386,50 +386,6 @@ Preset ranges refresh on their own, no faster than their data changes: `15m`, `1
   ```
 - **Slow queries.** A pane with nothing to show yet waits up to 45 seconds and counts the seconds (`loading 7d from Log Analytics… 35s`). Once a pane shows data (fresh or cached from the last run), a refresh may run up to 3 minutes; the old data stays on screen meanwhile, and whatever comes back is cached, so the next launch shows it at once. A pane whose last full fetch took more than 10 seconds says so in its caption: `· slow (43s)`. Per-row parsing (`parse_url`, `parse_json`, `extract`) over a busy table is the usual cause; a column the log already has, or a metric, is often much faster.
 
-## Text panes
-
-A `text` pane shows Markdown notes: a section header, runbook steps, on-call notes, links. It has no query, so it never fetches or shows a loading message. With no `height:`, a row of text panes is as tall as its content needs (at most half the pane area); when the content doesn't fit, select the pane and scroll it with `↑` `↓`, `pgup` `pgdn`, `g` `G` or the wheel (the bottom border shows `↓ N more`).
-
-| Option | Meaning |
-|---|---|
-| `content` | Required. The Markdown to show (see below). |
-
-| Markdown | Shows as |
-|---|---|
-| `#`, `##`, `###` | Headings: the theme's top color, the title color, dim; all bold |
-| plain lines | Paragraphs, word-wrapped; lines next to each other join |
-| `**bold**`, `*italic*` | Bright and bold; bright |
-| `` `code` `` | On a darker background |
-| `-`, `*`, `1.` | Lists with `•` (numbered ones keep their numbers); indent two spaces for one level of nesting |
-| `>` | A quote, with a bar in the theme's color |
-| `---` | A hairline across the pane |
-| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). termetry never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
-
-Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `t` recolors them.
-
-```yaml
-name: notes
-panes:
-  - title: on call
-    type: text
-    width: full
-    options:
-      content: "# Edge · production"
-  - title: runbook
-    type: text
-    width: full
-    options:
-      content: |
-        ## When 5xx climbs
-        1. Check **requests by status** and the `apim requests` table.
-        2. Compare *edge traffic*.
-           - Purge the cache only if the hit ratio is falling.
-        > Page the API team after 15 minutes of 5xx above 1%.
-
-        ---
-        Runbook: [edge runbook](https://wiki.example/runbooks/edge)
-```
-
 ## Several queries
 
 `queries:` takes a list. A `line` pane draws every series from every query on one chart, so you can compare metrics, or the same metric on several resources. A `table` shows one query; give it two and it says so instead of guessing.
@@ -596,7 +552,52 @@ panes:
 
 On a line chart, `mapping: http-status` (or `display: status`) colors a split by status class even when its values are codes like `200` and `404`, and any other `display` draws each value as its own line.
 
-## Stat panes
+## `line` panes
+
+A `line` pane draws time series on one smooth chart: one line per series, a legend of each series' total (or last value), the peak, a last-value tag at the right edge and a crosshair with exact values on hover. Drag across it to zoom every pane on the dashboard; click a legend name to show that series alone (see [keys](keys.md#line-chart)).
+
+- **Data**: time series. A `metrics` query, or a `logs` query that bins time by `_grain` (see [Line charts from KQL](#line-charts-from-kql)). A `split` (or a KQL text column) draws one line per value; HTTP status classes (`2xx`, `4xx`, `5xx`) get their status colors. Several `queries:` share the chart on one time axis, each named by its `label:` (see [Several queries](#several-queries)).
+- **Options**: none yet. `fields:` sets units, and its `thresholds` draw as dotted warning and critical lines, coloring a series whose last value reaches them (see **Threshold lines** under [Several queries](#several-queries)).
+
+```yaml
+name: line-example
+panes:
+  - title: requests by status
+    type: line
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      metric: Requests
+      aggregation: sum
+      split: GatewayResponseCodeCategory
+```
+
+## `table` panes
+
+A `table` pane shows the rows of one query. Select it to scroll its rows; sort with `o` `O` or a header click, drag the line after a header to resize a column, and double-click a header to widen that column to its longest value (see [keys](keys.md#table-while-a-table-is-selected)). Status codes are colored by class and durations draw as gradient meters; [field settings](#field-settings) format any column by unit (`3.4 MB`, `99.52%`), draw it as a meter on a fixed or fitted scale, and color values at warning or critical thresholds.
+
+- **Data**: one frame, such as a `logs` query; a summarized one (`summarize … by`) works too. Give it two queries and it says so: `this table pane can't show this data: 2 queries; a table shows one`.
+- **Options**: none. `fields:` sets how each column displays (`text`, `number`, `time`, `status`, `meter`), its `unit` and `decimals`, a meter's `min` and `max`, `thresholds`, and status colors (`mapping: http-status`).
+
+```yaml
+name: table-example
+panes:
+  - title: slowest operations
+    type: table
+    fields:
+      overrides:
+        - { match: p95_ms, unit: ms, display: meter, thresholds: { warn: 500, critical: 1000 } }
+        - { match: failed, unit: ratio, decimals: 2 }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
+      kql: |
+        AppRequests
+        | summarize requests = count(), failed = countif(not(Success)) * 1.0 / count(), p95_ms = percentile(DurationMs, 95) by OperationName
+        | sort by p95_ms desc
+```
+
+## `stat` panes
 
 A `stat` pane shows one big value: a metric's total over the range, its last value, or the number a one-row logs query returns. Under it, a sparkline of the range and the change from the previous window of the same length (`▲ 12.4%  vs prev 4h`; `new` when the previous value was 0 or missing). Several values (a split, several queries, several number fields) draw a row of tiles, largest first; tiles that don't fit are counted in the bottom border as `+N more`.
 
@@ -652,7 +653,7 @@ panes:
       split: Region
 ```
 
-## Bar panes
+## `bar` panes
 
 A `bar` pane draws one horizontal bar per category: a dim label on the left, a gradient bar, and the value bright on the right. It reads either kind of data:
 
@@ -684,7 +685,7 @@ panes:
         | summarize p95 = percentile(TotalTime, 95) by ApiId
 ```
 
-## Pie panes
+## `pie` panes
 
 A `pie` pane shows shares of a whole: a donut with the total in its center, or a full pie, and a legend of each slice's swatch, label, value and percent, largest first. It reads the same data as a [bar pane](#bar-panes): a table whose first text column labels the slices and first number column sizes them, or time series (a metrics `split`, or a logs query by `_grain`), one slice per split value. A negative value shows `a pie can't show negative values`; a total of 0 shows `no data for this range`.
 
@@ -709,7 +710,7 @@ panes:
         | summarize requests = count() by StatusCodeCategory = strcat(substring(ResultCode, 0, 1), "xx")
 ```
 
-## Heatmap panes
+## `heatmap` panes
 
 A `heatmap` pane draws a distribution over time, such as request latency: time runs across on the same axis as a line chart, buckets go up the side, and each cell's color says how many fell in that bucket at that time. It reads either kind of data:
 
@@ -741,6 +742,50 @@ panes:
       kql: |
         AppRequests
         | summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)
+```
+
+## `text` panes
+
+A `text` pane shows Markdown notes: a section header, runbook steps, on-call notes, links. It has no query, so it never fetches or shows a loading message. With no `height:`, a row of text panes is as tall as its content needs (at most half the pane area); when the content doesn't fit, select the pane and scroll it with `↑` `↓`, `pgup` `pgdn`, `g` `G` or the wheel (the bottom border shows `↓ N more`).
+
+| Option | Meaning |
+|---|---|
+| `content` | Required. The Markdown to show (see below). |
+
+| Markdown | Shows as |
+|---|---|
+| `#`, `##`, `###` | Headings: the theme's top color, the title color, dim; all bold |
+| plain lines | Paragraphs, word-wrapped; lines next to each other join |
+| `**bold**`, `*italic*` | Bright and bold; bright |
+| `` `code` `` | On a darker background |
+| `-`, `*`, `1.` | Lists with `•` (numbered ones keep their numbers); indent two spaces for one level of nesting |
+| `>` | A quote, with a bar in the theme's color |
+| `---` | A hairline across the pane |
+| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](keys.md)). termetry never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
+
+Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `t` recolors them.
+
+```yaml
+name: notes
+panes:
+  - title: on call
+    type: text
+    width: full
+    options:
+      content: "# Edge · production"
+  - title: runbook
+    type: text
+    width: full
+    options:
+      content: |
+        ## When 5xx climbs
+        1. Check **requests by status** and the `apim requests` table.
+        2. Compare *edge traffic*.
+           - Purge the cache only if the hit ratio is falling.
+        > Page the API team after 15 minutes of 5xx above 1%.
+
+        ---
+        Runbook: [edge runbook](https://wiki.example/runbooks/edge)
 ```
 
 ## Connections

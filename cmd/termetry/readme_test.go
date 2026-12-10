@@ -41,33 +41,27 @@ func TestReadmeCommands(t *testing.T) {
 	}
 }
 
-// TestReadmeWidgetTypes: every widget type in the catalog has an entry in
-// the README's Widget types section.
-func TestReadmeWidgetTypes(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+// TestWidgetTypeDocs: every widget type in the catalog has a section in
+// docs/dashboards.md (a ## `<name>` panes heading) with a whole-dashboard
+// example (type: <name>).
+func TestWidgetTypeDocs(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "dashboards.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	readme := strings.ReplaceAll(string(b), "\r\n", "\n")
-	_, section, ok := strings.Cut(readme, "\n## Widget types\n")
-	if !ok {
-		t.Fatal("README has no Widget types section")
-	}
-	if i := strings.Index(section, "\n## "); i >= 0 {
-		section = section[:i]
-	}
+	doc := strings.ReplaceAll(string(b), "\r\n", "\n")
 	for _, k := range catalog.Types() {
-		entry := "\n### `" + k.Name + "`\n"
-		if !strings.Contains(section, entry) {
-			t.Errorf("README's Widget types section has no entry for %s (a ### `%s` heading)", k.Name, k.Name)
+		heading := "\n## `" + k.Name + "` panes\n"
+		_, body, ok := strings.Cut(doc, heading)
+		if !ok {
+			t.Errorf("docs/dashboards.md has no section for %s (a ## `%s` panes heading)", k.Name, k.Name)
 			continue
 		}
-		_, body, _ := strings.Cut(section, entry)
-		if i := strings.Index(body, "\n### "); i >= 0 {
+		if i := strings.Index(body, "\n## "); i >= 0 {
 			body = body[:i]
 		}
-		if !strings.Contains(body, "type: "+k.Name) {
-			t.Errorf("README's %s entry has no whole-dashboard example (type: %s)", k.Name, k.Name)
+		if !strings.Contains(body, "```yaml\n") || !strings.Contains(body, "type: "+k.Name+"\n") {
+			t.Errorf("docs/dashboards.md's %s section has no whole-dashboard example (type: %s)", k.Name, k.Name)
 		}
 	}
 }
