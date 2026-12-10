@@ -65,6 +65,15 @@ type Pane struct {
 	heads    []render.Rect
 	body     render.Rect
 
+	// Sideways scroll (#183): left is the first column shown, maxLeft the
+	// furthest it goes (the last column fully shown), and hidL / hidR the
+	// columns hidden on each side, all from the last draw. reveal is a
+	// column to scroll into view at the next draw (sorted to, expanded).
+	left, maxLeft int
+	hidL, hidR    int
+	reveal        string
+	area          render.Rect // the table inside the box: where the sideways wheel works
+
 	// Column widths for the session (#123), by column name: set by dragging
 	// a header's edge, or one column expanded by a double-click. They're
 	// for the columns in cols, and reset when the columns change.
@@ -158,15 +167,19 @@ func (p *Pane) Hints() []widgets.Hint {
 	if p.maxRows > 0 {
 		h = append(h, widgets.Hint{Key: "↑↓", Desc: "rows"})
 	}
+	if p.hidL > 0 || p.hidR > 0 {
+		h = append(h, widgets.Hint{Key: "shift+←→", Desc: "columns"})
+	}
 	return h
 }
 
 // SortCol is the 1-based sort column (0 = query order) and direction.
 func (p *Pane) SortCol() (int, bool) { return p.sortCol, p.sortDesc }
 
-// CarryFrom takes the sort and the session's column widths from the table
-// this one replaces (the query editor's preview after ctrl+r, #181): the
-// sort follows its column by name; the widths stay while the columns do.
+// CarryFrom takes the sort, the session's column widths and the sideways
+// scroll from the table this one replaces (the query editor's preview after
+// ctrl+r, #181, #183): the sort follows its column by name; the widths and
+// the scroll stay while the columns do.
 func (p *Pane) CarryFrom(old widgets.Widget) {
 	o, ok := old.(*Pane)
 	if !ok {
@@ -176,7 +189,12 @@ func (p *Pane) CarryFrom(old widgets.Widget) {
 		p.sortName, p.sortDesc = names[o.sortCol-1], o.sortDesc
 	}
 	p.cols, p.userW, p.resized, p.expanded = o.cols, maps.Clone(o.userW), o.resized, o.expanded
+	p.left = o.left
 }
+
+// Left is the first column shown (0 = the first column), and the number of
+// columns hidden on the left and right at the last draw (#183).
+func (p *Pane) Left() (left, hidL, hidR int) { return p.left, p.hidL, p.hidR }
 
 // Scroll is the first row shown.
 func (p *Pane) Scroll() int { return p.scroll }
@@ -221,15 +239,20 @@ func (p *Pane) Key(k string) bool {
 		p.scroll = 0
 	case "G", "end":
 		p.scroll = p.maxRows
+	case "shift+left":
+		p.scrollCols(-1)
+	case "shift+right":
+		p.scrollCols(1)
 	default:
 		return false
 	}
 	return true
 }
 
-// Mouse: wheel scrolls rows (passing to the page at the ends); a header
-// click sorts and a double-click expands the column; dragging the gap after
-// a header resizes its column (#123).
+// Mouse: wheel scrolls rows (passing to the page at the ends); a sideways
+// wheel, or shift+wheel, scrolls columns when some are hidden (#183); a
+// header click sorts and a double-click expands the column; dragging the
+// gap after a header resizes its column (#123).
 func (p *Pane) Mouse(m tea.MouseMsg) bool {
 	if m.Action == tea.MouseActionMotion && !p.drag.on {
 		p.hoverE = -1
@@ -249,6 +272,13 @@ func (p *Pane) Mouse(m tea.MouseMsg) bool {
 		return true
 	case p.drag.on && m.Action == tea.MouseActionRelease:
 		p.drag.on = false
+		return true
+	case m.Action == tea.MouseActionPress && p.area.Contains(m.X, m.Y) && sideways(m) != 0:
+		if p.hidL == 0 && p.hidR == 0 && m.Shift { // nothing to scroll sideways: shift+wheel scrolls as the wheel does
+			m.Shift = false
+			return p.Mouse(m)
+		}
+		p.scrollCols(sideways(m))
 		return true
 	case m.Button == tea.MouseButtonWheelUp && p.body.Contains(m.X, m.Y):
 		return p.scrollBy(-3)
@@ -271,6 +301,25 @@ func (p *Pane) Mouse(m tea.MouseMsg) bool {
 	return false
 }
 
+// sideways is the column step of a sideways wheel event: a horizontal wheel
+// (a trackpad's two-finger sideways swipe), or shift+wheel; 0 for others.
+func sideways(m tea.MouseMsg) int {
+	switch {
+	case m.Button == tea.MouseButtonWheelLeft, m.Shift && m.Button == tea.MouseButtonWheelUp:
+		return -1
+	case m.Button == tea.MouseButtonWheelRight, m.Shift && m.Button == tea.MouseButtonWheelDown:
+		return 1
+	}
+	return 0
+}
+
+// scrollCols moves the first shown column by d, within what the last draw
+// allowed.
+func (p *Pane) scrollCols(d int) {
+	p.left = max(0, min(p.maxLeft, p.left+d))
+	p.reveal = ""
+}
+
 // edgePress starts a resize drag on the edge after column i; a second
 // press within 400ms is a double-click instead, fitting the column to its
 // longest value (#123).
@@ -282,7 +331,7 @@ func (p *Pane) edgePress(i, x int) {
 			p.userW = map[string]int{}
 		}
 		p.userW[name] = max(minCol, p.fullW[i])
-		p.resized, p.expanded, p.drag.on = name, "", false
+		p.resized, p.expanded, p.drag.on, p.reveal = name, "", false, name
 		return
 	}
 	p.lastEdge.at, p.lastEdge.col = t, name
@@ -293,20 +342,20 @@ func (p *Pane) edgePress(i, x int) {
 // double-click instead: the first click's sort is undone and the column
 // expands to its longest value, or back (#123).
 func (p *Pane) headClick(i int) {
-	t := now()
+	t, col := now(), p.left+i // i is the shown column; col the table's
 	l := &p.lastHead
-	if l.col == i && !l.at.IsZero() && t.Sub(l.at) < 400*time.Millisecond {
+	if l.col == col && !l.at.IsZero() && t.Sub(l.at) < 400*time.Millisecond {
 		p.sortCol, p.sortDesc = l.sortCol, l.sortDesc
 		l.at = time.Time{}
 		if name := p.names[i]; p.expanded == name {
 			p.expanded = ""
 		} else {
-			p.expanded = name
+			p.expanded, p.reveal = name, name
 		}
 		return
 	}
-	l.at, l.col, l.sortCol, l.sortDesc = t, i, p.sortCol, p.sortDesc
-	p.sortBy(i)
+	l.at, l.col, l.sortCol, l.sortDesc = t, col, p.sortCol, p.sortDesc
+	p.sortBy(col)
 }
 
 // Hit reports whether (x, y) is on a column header or the edge after one
@@ -325,14 +374,15 @@ func (p *Pane) Hit(x, y int) bool {
 // (#123): the expanded column gets its longest value (full) up to the whole
 // width w, the others squeezed to minCol; otherwise resized columns take
 // their width, and the columns right of the one resized last give up room
-// first, down to minCol. The widths reset when the columns change.
+// first, down to minCol. The widths and the sideways scroll reset when the
+// columns change.
 func (p *Pane) sessionWidths(cols []Column, widths, full []int, w int) {
 	names := make([]string, len(cols))
 	for i, c := range cols {
 		names[i] = c.Name
 	}
 	if key := strings.Join(names, "\x00"); key != p.cols {
-		p.cols, p.userW, p.resized, p.expanded = key, nil, "", ""
+		p.cols, p.userW, p.resized, p.expanded, p.left = key, nil, "", "", 0
 	}
 	if e := slices.Index(names, p.expanded); e >= 0 {
 		others := 0
@@ -391,6 +441,7 @@ func (p *Pane) cycleSort() {
 		return
 	}
 	p.sortBy(p.sortCol)
+	p.reveal = t.Cols[p.sortCol-1].Name // a column scrolled out of view comes into it (#183)
 }
 
 // ---------- column kinds ----------
@@ -520,8 +571,10 @@ func Cell(v any, k ColKind, long bool) string {
 	return s
 }
 
-// Caption is the bottom border text.
-func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool) string {
+// Caption is the bottom border text, room wide: then "‹ N" / "N ›" when
+// columns are hidden on the left / right (#183), kept when the text before
+// them is clipped.
+func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool, room int) string {
 	s := ctx.Caption()
 	if !ok {
 		return s
@@ -534,7 +587,18 @@ func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool) string {
 	if p.sortCol > 0 && p.sortCol <= len(t.Cols) {
 		order = "sorted by " + Header(t.Cols[p.sortCol-1].Name)
 	}
-	return widgets.Title(s, rows, order)
+	var hl, hr string
+	if p.hidL > 0 {
+		hl = fmt.Sprintf("‹ %d", p.hidL)
+	}
+	if p.hidR > 0 {
+		hr = fmt.Sprintf("%d ›", p.hidR)
+	}
+	s = widgets.Title(s, rows, order)
+	if hid := widgets.Title(hl, hr); hid != "" {
+		s = widgets.Title(render.Clip(s, room-render.Width(hid)-3), hid)
+	}
+	return s
 }
 
 // Draw renders the header, zebra rows, status colors and duration meters.
@@ -554,10 +618,15 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		}
 		p.sortName = ""
 	}
-	in := c.Box(r, ctx.Hotkey, widgets.Title("table", p.spec.Title, ctx.Name()), p.caption(ctx, t, ok))
+	p.page, p.maxRows, p.hidL, p.hidR = 0, 0, 0, 0
+	long := ctx.Window.End.Sub(ctx.Window.Start) > 20*time.Hour
+	var lay layout
+	if ok && len(t.Rows) > 0 && ctx.Placeholder == "" {
+		lay = p.layout(t, render.Inner(r), long) // first: the caption counts hidden columns
+	}
+	in := c.Box(r, ctx.Hotkey, widgets.Title("table", p.spec.Title, ctx.Name()), p.caption(ctx, t, ok, r.W-6))
 	widgets.Border(c, r, ctx)
 	th := ctx.Theme
-	p.page, p.maxRows = 0, 0
 	if widgets.Waiting(c, in, ctx, ok, e.Err) {
 		return
 	}
@@ -569,74 +638,13 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		widgets.Center(c, in, empty, render.Dim)
 		return
 	}
-
-	long := ctx.Window.End.Sub(ctx.Window.Start) > 20*time.Hour
-	kinds := make([]ColKind, len(t.Cols))
-	widths := make([]int, len(t.Cols))
-	maxes := make([]float64, len(t.Cols)) // per meter column: the largest value loaded
-	for i, col := range t.Cols {
-		kinds[i] = KindOf(col)
-		widths[i] = render.Width(Header(col.Name)) + 2 // room for the sort arrow
-	}
-	for _, row := range t.Rows {
-		for i := range t.Cols {
-			if i >= len(row) {
-				continue
-			}
-			widths[i] = max(widths[i], render.Width(CellFor(row[i], t.Cols[i], kinds[i], long)))
-			if kinds[i] == Duration {
-				if f, ok := num(row[i]); ok {
-					maxes[i] = max(maxes[i], f)
-				}
-			}
-		}
-	}
-	// two blank columns inside each side; a blank row under the title when there's room
-	inner := render.Rect{X: in.X + 2, Y: in.Y, W: in.W - 4, H: in.H}
-	if in.H >= 8 {
-		inner.Y, inner.H = in.Y+1, in.H-1
-	}
-	fixed, nText := 0, 0
-	for i, k := range kinds {
-		if k == Text {
-			nText++
-			continue
-		}
-		if k == Duration {
-			widths[i] += 1 + meterW
-		}
-		fixed += widths[i] + gap
-	}
-	full := slices.Clone(widths) // each column's longest value
-	if nText > 0 {
-		each := max(8, (inner.W-fixed)/nText)
-		for i, k := range kinds {
-			if k == Text {
-				widths[i] = min(widths[i], each)
-			}
-		}
-	}
-
-	p.sessionWidths(t.Cols, widths, full, inner.W)
-
-	// columns that don't fit are left out (a text column is cut to the room
-	// left), so nothing draws past the border
-	shown := 0
-	for x, i := inner.X, 0; i < len(t.Cols); i++ {
-		room := inner.X + inner.W - x
-		if widths[i] > room {
-			if kinds[i] == Text && room >= 4 {
-				widths[i], shown = room, i+1
-			}
-			break
-		}
-		shown, x = i+1, x+widths[i]+gap
-	}
+	kinds, widths, full, maxes, inner := lay.kinds, lay.widths, lay.full, lay.maxes, lay.inner
 
 	// header row
 	x := inner.X
 	p.edges, p.names, p.shownW, p.fullW = p.edges[:0], p.names[:0], p.shownW[:0], p.fullW[:0]
-	for i, col := range t.Cols[:shown] {
+	for i := lay.left; i < lay.end; i++ {
+		col := t.Cols[i]
 		h, hc := Header(col.Name), render.Dim
 		if i == p.sortCol-1 {
 			hc = th.G[1]
@@ -679,6 +687,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	p.page, p.maxRows = page, max(0, len(t.Rows)-page)
 	p.scroll = max(0, min(p.scroll, p.maxRows))
 	p.body = render.Rect{X: in.X, Y: y0, W: in.W, H: page}
+	p.area = render.Rect{X: in.X, Y: inner.Y, W: in.W, H: y0 + page - inner.Y}
 	first := p.scroll
 	rows := p.sorted(t.Rows, kinds)
 	zebra := render.Lerp(render.Bg, render.Grid, 0.55)
@@ -690,7 +699,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			}
 		}
 		x := inner.X
-		for i := range t.Cols[:shown] {
+		for i := lay.left; i < lay.end; i++ {
 			if i >= len(row) {
 				break
 			}
@@ -739,6 +748,115 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			c.Set(in.X+in.W, y, '┃', th.G[0], false)
 		}
 	}
+}
+
+// layout is a table's columns as drawn: their kinds and widths (full: the
+// longest value's), meter scales, the room inside the box and the columns
+// shown, [left, end).
+type layout struct {
+	kinds        []ColKind
+	widths, full []int
+	maxes        []float64
+	inner        render.Rect
+	left, end    int
+}
+
+// layout sizes the columns for the box inside in, then picks the ones shown
+// from the sideways scroll (#183): from the first shown column, those that
+// fit (a text column is cut to the room left at the right edge, and counts
+// as shown), so nothing draws past the border. It sets the scroll's limits
+// and the hidden counts, and brings a column to reveal into view.
+func (p *Pane) layout(t Table, in render.Rect, long bool) layout {
+	n := len(t.Cols)
+	l := layout{kinds: make([]ColKind, n), widths: make([]int, n), maxes: make([]float64, n)}
+	kinds, widths, maxes := l.kinds, l.widths, l.maxes // maxes: per meter column, the largest value loaded
+	for i, col := range t.Cols {
+		kinds[i] = KindOf(col)
+		widths[i] = render.Width(Header(col.Name)) + 2 // room for the sort arrow
+	}
+	for _, row := range t.Rows {
+		for i := range t.Cols {
+			if i >= len(row) {
+				continue
+			}
+			widths[i] = max(widths[i], render.Width(CellFor(row[i], t.Cols[i], kinds[i], long)))
+			if kinds[i] == Duration {
+				if f, ok := num(row[i]); ok {
+					maxes[i] = max(maxes[i], f)
+				}
+			}
+		}
+	}
+	// two blank columns inside each side; a blank row under the title when there's room
+	inner := render.Rect{X: in.X + 2, Y: in.Y, W: in.W - 4, H: in.H}
+	if in.H >= 8 {
+		inner.Y, inner.H = in.Y+1, in.H-1
+	}
+	l.inner = inner
+	fixed, nText := 0, 0
+	for i, k := range kinds {
+		if k == Text {
+			nText++
+			continue
+		}
+		if k == Duration {
+			widths[i] += 1 + meterW
+		}
+		fixed += widths[i] + gap
+	}
+	l.full = slices.Clone(widths) // each column's longest value
+	if nText > 0 {
+		each := max(8, (inner.W-fixed)/nText)
+		for i, k := range kinds {
+			if k == Text {
+				widths[i] = min(widths[i], each)
+			}
+		}
+	}
+
+	p.sessionWidths(t.Cols, widths, l.full, inner.W)
+
+	// the furthest scroll: the first column from which the last one is fully shown
+	p.maxLeft = max(0, n-1)
+	for i, used := n-1, -gap; i >= 0; i-- {
+		if used += widths[i] + gap; used > inner.W {
+			break
+		}
+		p.maxLeft = i
+	}
+	fit := func(left int) (end, cut int) { // cut: the width of a text column cut at the right edge, or 0
+		for x, i := 0, left; i < n; i++ {
+			room := inner.W - x
+			if widths[i] > room {
+				if kinds[i] == Text && room >= 4 {
+					return i + 1, room
+				}
+				return i, 0
+			}
+			x += widths[i] + gap
+		}
+		return n, 0
+	}
+	p.left = max(0, min(p.left, p.maxLeft))
+	if r := slices.IndexFunc(t.Cols, func(c Column) bool { return c.Name == p.reveal }); r >= 0 {
+		if r < p.left {
+			p.left = r
+		}
+		for p.left < min(r, p.maxLeft) {
+			if end, _ := fit(p.left); r < end {
+				break
+			}
+			p.left++
+		}
+	}
+	p.reveal = ""
+	end, cut := fit(p.left)
+	if cut > 0 {
+		widths[end-1] = cut
+	}
+	l.left, l.end = p.left, end
+	p.hidL, p.hidR = p.left, n-end
+	return l
 }
 
 // meterFrac is how full a meter is: from min (default 0) to max (default

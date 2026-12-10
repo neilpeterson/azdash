@@ -456,7 +456,8 @@ func (m *Model) editorMouse(msg tea.MouseMsg) {
 		return
 	}
 	press := msg.Action == tea.MouseActionPress
-	wheel := press && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown)
+	wheel := press && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown ||
+		msg.Button == tea.MouseButtonWheelLeft || msg.Button == tea.MouseButtonWheelRight)
 	switch {
 	case ed.prevR.Contains(msg.X, msg.Y) && ed.preview != nil:
 		if press && !wheel {
@@ -465,7 +466,7 @@ func (m *Model) editorMouse(msg tea.MouseMsg) {
 		ed.preview.Mouse(msg)
 	case !press && ed.preview != nil: // motion and release: a column drag goes on, or ends, outside
 		ed.preview.Mouse(msg)
-	case wheel && ed.textR.Contains(msg.X, msg.Y):
+	case wheel && ed.textR.Contains(msg.X, msg.Y) && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown):
 		d := 3
 		if msg.Button == tea.MouseButtonWheelUp {
 			d = -3

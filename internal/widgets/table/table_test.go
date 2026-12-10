@@ -1,6 +1,7 @@
 package table
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -595,5 +596,177 @@ func TestColumnWidths(t *testing.T) {
 	p.SetData(w2, frames(other), nil)
 	if draw(p, w2, 90, 20); p.userW != nil || p.shownW[0] == minCol {
 		t.Errorf("changed columns keep old widths: %v %v", p.userW, p.shownW)
+	}
+}
+
+// wide is a table of n number columns c00, c01, …, each 7 wide, so a
+// 60-wide pane (54 inside) shows five of them.
+func wide(n int, w data.Window) []frame.Frame {
+	var t Table
+	for i := range n {
+		t.Cols = append(t.Cols, Column{Name: fmt.Sprintf("c%02d", i), Type: frame.Number})
+	}
+	for r := range 5 {
+		row := make([]any, n)
+		for i := range row {
+			row[i] = float64(1000000 + r*10 + i)
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	return frames(t)
+}
+
+// footer is the bottom border's text.
+func footer(out string) string {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	return lines[len(lines)-1]
+}
+
+// TestScrollColumns (#183): a table scrolls sideways one column at a time
+// (shift+arrows, a sideways wheel, shift+wheel), with no pinned column; the
+// bottom border counts the hidden columns on each side, even before any
+// scroll; sorting to or expanding a hidden column scrolls it into view; the
+// scroll lasts like the widths.
+func TestScrollColumns(t *testing.T) {
+	p, w := fake(0)
+	p.SetData(w, wide(12, w), nil)
+	out := draw(p, w, 60, 20)
+	if f := footer(out); !strings.Contains(f, "query order · 7 ›") || strings.Contains(f, "‹") {
+		t.Fatalf("before any scroll, 7 hidden on the right:\n%s", out)
+	}
+	if !slices.Equal(p.names, []string{"c00", "c01", "c02", "c03", "c04"}) {
+		t.Fatalf("shown %v", p.names)
+	}
+	if !slices.ContainsFunc(p.Hints(), func(h widgets.Hint) bool { return h.Key == "shift+←→" }) {
+		t.Error("the hints name the sideways keys while columns are hidden")
+	}
+
+	if !p.Key("shift+right") {
+		t.Fatal("shift+right is the table's")
+	}
+	out = draw(p, w, 60, 20)
+	if f := footer(out); !strings.Contains(f, "‹ 1 · 6 ›") || p.names[0] != "c01" {
+		t.Fatalf("one column right: %v\n%s", p.names, out)
+	}
+	if p.Key("left") || p.Key("right") {
+		t.Error("plain ← → stay the time range's")
+	}
+
+	for range 20 {
+		p.Key("shift+right")
+		draw(p, w, 60, 20)
+	}
+	out = draw(p, w, 60, 20)
+	if f := footer(out); !strings.Contains(f, "‹ 7") || strings.Contains(f, "›") || p.names[len(p.names)-1] != "c11" {
+		t.Fatalf("stops once the last column is fully shown: %v\n%s", p.names, out)
+	}
+	for range 20 {
+		p.Key("shift+left")
+		draw(p, w, 60, 20)
+	}
+	if l, hl, hr := p.Left(); l != 0 || hl != 0 || hr != 7 {
+		t.Fatalf("back at the start: left %d hidden %d %d", l, hl, hr)
+	}
+
+	// the mouse: a sideways wheel and shift+wheel over the table; not outside it
+	in := p.area
+	wheel := func(b tea.MouseButton, shift bool, x, y int) bool {
+		return p.Mouse(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: b, Shift: shift})
+	}
+	if !wheel(tea.MouseButtonWheelRight, false, in.X+2, in.Y+3) || p.left != 1 {
+		t.Fatalf("wheel right: left %d", p.left)
+	}
+	draw(p, w, 60, 20)
+	wheel(tea.MouseButtonWheelDown, true, in.X+2, in.Y+3)
+	draw(p, w, 60, 20)
+	if p.left != 2 || p.scroll != 0 {
+		t.Fatalf("shift+wheel down scrolls right, not rows: left %d rows %d", p.left, p.scroll)
+	}
+	wheel(tea.MouseButtonWheelLeft, false, in.X+2, in.Y+3)
+	wheel(tea.MouseButtonWheelUp, true, in.X+2, in.Y+3)
+	if p.left != 0 {
+		t.Fatalf("wheel left and shift+wheel up: left %d", p.left)
+	}
+	if wheel(tea.MouseButtonWheelRight, false, 200, 200) || p.left != 0 {
+		t.Error("a sideways wheel outside the table isn't the table's")
+	}
+
+	// o to a hidden column scrolls it into view
+	for range 10 {
+		p.Key("o")
+	}
+	out = draw(p, w, 60, 20)
+	if !slices.Contains(p.names, "c09") || p.sortCol != 10 || !strings.Contains(footer(out), "‹ 5 · 2 ›") {
+		t.Fatalf("o to c09 scrolls it into view: %v\n%s", p.names, out)
+	}
+	p.Key("o")
+	draw(p, w, 60, 20)
+	if !slices.Contains(p.names, "c10") {
+		t.Fatalf("o to c10: %v", p.names)
+	}
+
+	// a header click sorts the column clicked, wherever the scroll is
+	p.Key("shift+left")
+	draw(p, w, 60, 20)
+	left := p.left
+	tick(time.Second)
+	press(p, p.heads[1].X+1, p.heads[1].Y)
+	if p.sortCol != left+2 {
+		t.Fatalf("click the second shown header at left %d: sort %d", left, p.sortCol)
+	}
+	// a double-click expands that column, and it stays in view
+	press(p, p.heads[1].X+1, p.heads[1].Y)
+	draw(p, w, 60, 20)
+	want := fmt.Sprintf("c%02d", left+1)
+	if p.expanded != want || !slices.Contains(p.names, want) {
+		t.Fatalf("double-click expands %s: expanded %q shown %v", want, p.expanded, p.names)
+	}
+	press(p, p.heads[0].X+1, p.heads[0].Y) // undo: not a double-click on the same column
+	tick(time.Second)
+	p.expanded = ""
+
+	// it lasts through a refresh, a range change and an editor rerun
+	p.Key("shift+left")
+	draw(p, w, 60, 20)
+	left = p.left
+	p.SetData(w, wide(12, w), nil)
+	draw(p, w, 60, 20)
+	w2 := data.PresetWindow("1d", w.End)
+	p.SetData(w2, wide(12, w2), nil)
+	draw(p, w2, 60, 20)
+	if p.left != left {
+		t.Fatalf("refresh and range change: left %d want %d", p.left, left)
+	}
+	q := New(p.spec)
+	q.CarryFrom(p)
+	q.SetData(w2, wide(12, w2), nil)
+	draw(q, w2, 60, 20)
+	if q.left != left || q.names[0] != fmt.Sprintf("c%02d", left) {
+		t.Fatalf("editor rerun: left %d want %d (%v)", q.left, left, q.names)
+	}
+	// it resets when the columns change
+	q.SetData(w2, wide(11, w2), nil)
+	draw(q, w2, 60, 20)
+	if q.left != 0 {
+		t.Fatalf("new columns: left %d", q.left)
+	}
+}
+
+// TestScrollFits (#183): a table whose columns all fit has nothing to
+// scroll: no counts, and shift+wheel scrolls rows as the wheel does.
+func TestScrollFits(t *testing.T) {
+	p, w := fake(40)
+	out := draw(p, w, 160, 20)
+	if f := footer(out); strings.Contains(f, "‹") || strings.Contains(f, "›") {
+		t.Fatalf("no hidden columns:\n%s", out)
+	}
+	p.Key("shift+right")
+	if p.left != 0 {
+		t.Fatal("nothing to scroll to")
+	}
+	b := p.body
+	p.Mouse(tea.MouseMsg{X: b.X + 2, Y: b.Y + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown, Shift: true})
+	if p.scroll != 3 {
+		t.Fatalf("shift+wheel with every column shown scrolls rows: %d", p.scroll)
 	}
 }

@@ -316,6 +316,14 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.scrollBy(d)
 		return nil
 	}
+	if msg.Action == tea.MouseActionPress && (msg.Button == tea.MouseButtonWheelLeft || msg.Button == tea.MouseButtonWheelRight) {
+		// a sideways wheel (a trackpad's two-finger swipe) goes to the pane
+		// under the pointer: a table scrolls its columns (#183)
+		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
+			m.ps[pi].Mouse(m.toPane(msg))
+		}
+		return nil
+	}
 	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
 		if pi := m.paneAt(msg.X, msg.Y); pi >= 0 {
 			pm := m.toPane(msg)
