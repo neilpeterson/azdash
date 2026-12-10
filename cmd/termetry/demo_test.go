@@ -233,6 +233,20 @@ func TestDemoWritesNothing(t *testing.T) {
 	if m.Dashboard().Theme != "dusk" {
 		t.Errorf("redo: theme %q", m.Dashboard().Theme)
 	}
+	// the query editor (#181) saves to the in-memory copy
+	press(m, "]")
+	press(m, "e")
+	title := m.Dashboard().Panes[0].Title
+	m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	press(m, "!")
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	runCmd(m, cmd)
+	if got := m.Dashboard().Panes[0].Title; got != title+"!" {
+		t.Errorf("the editor's save: title %q", got)
+	}
+	if raw, _ := dm.hist.ReadFile(dm.path); !bytes.Contains(raw, []byte("title: "+title+"!")) {
+		t.Errorf("the in-memory copy wasn't edited:\n%s", raw)
+	}
 	press(m, "r")
 	screen(m)
 	if fs := files(t, dir); len(fs) > 0 {

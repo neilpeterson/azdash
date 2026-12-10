@@ -108,6 +108,7 @@ type Model struct {
 	dw     int
 	frame  frameInfo
 	canvas *render.Canvas
+	ed     editorState // the query editor (#181)
 }
 
 type selection struct {

@@ -318,6 +318,7 @@ The main ones; press `?` in termetry, or see [docs/keys.md](docs/keys.md), for a
 | drag, `esc` | Zoom every pane to a window; step back out |
 | hover, `i` | Crosshair and exact values; `i` turns them off |
 | click, `]` `[` | Select a pane; `enter` opens it full screen, `esc` backs out |
+| `e` | Edit the selected pane's YAML beside a live preview: `ctrl+r` runs it, `ctrl+s` saves just that pane to the file (`u` undoes) |
 | `o` `O` | Sort the selected table; reverse |
 | `u` `U`, `h` | Undo / redo a change; history |
 | `t` | Next theme |

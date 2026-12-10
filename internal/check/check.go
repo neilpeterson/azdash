@@ -20,6 +20,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/prepare"
+	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
 // Slow is when a fetch counts as slow: the pane's caption says so (the
@@ -170,11 +171,19 @@ func pane(ctx context.Context, d *config.Dashboard, i int, spec config.Pane, con
 				fs, err = nil, fmt.Errorf("timed out after %s", o.Timeout)
 			}
 			results[j] = fs
-			p.Queries[j] = describe(p.Queries[j], fs, err, took)
+			p.Queries[j] = Describe(p.Queries[j], fs, err, took)
 		}()
 	}
 	wg.Wait()
 
+	return Judge(p, k, results, o.Window)
+}
+
+// Judge fills in a pane's totals and status from its queries' outcomes
+// (p.Queries, from Describe) and their frames (results, by query), the
+// way the pane would show them: errors, no data, a row cap, data the
+// widget can't show, slow. The query editor uses it for its preview.
+func Judge(p Pane, k widgets.Type, results [][]frame.Frame, w data.Window) Pane {
 	var all []frame.Frame
 	for j, q := range p.Queries {
 		p.Rows += q.Rows
@@ -194,16 +203,15 @@ func pane(ctx context.Context, d *config.Dashboard, i int, spec config.Pane, con
 		return p
 	}
 	if p.Rows == 0 {
-		return p.fail(Warn, "no data: the queries returned no rows for "+o.Window.Label())
+		return p.fail(Warn, "no data: the queries returned no rows for "+w.Label())
 	}
 	// the app's data path: prepare to the widget's shape, then its check
-	want := k.Prepare
-	prepared, err := prepare.Frames(all, want, o.Window.Start)
+	prepared, err := prepare.Frames(all, k.Prepare, w.Start)
 	if err == nil && k.Accepts != nil {
 		err = k.Accepts(prepared)
 	}
 	if err != nil {
-		p.problem(Error, fmt.Sprintf("this %s pane can't show this data: %v", spec.Type, err))
+		p.problem(Error, fmt.Sprintf("this %s pane can't show this data: %v", k.Name, err))
 	}
 	if p.Took > Slow {
 		p.problem(Warn, fmt.Sprintf("slow (%ds): the caption says so; a first load waits up to %ds", int(p.Took.Seconds()), int(data.Timeout.Seconds())))
@@ -230,8 +238,8 @@ func query(ctx context.Context, conn connect.Connection, q connect.Query, w data
 	}
 }
 
-// describe fills a query's outcome from its frames.
-func describe(q Query, fs []frame.Frame, err error, took time.Duration) Query {
+// Describe fills a query's outcome from its frames (or its error).
+func Describe(q Query, fs []frame.Frame, err error, took time.Duration) Query {
 	q.Took, q.Ms = took, took.Milliseconds()
 	if err != nil {
 		q.Error = err.Error()

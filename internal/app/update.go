@@ -47,7 +47,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fileErr = nil
 		m.setNote(msg.Note)
 		return m, m.apply(msg.Dashboard)
+	case editorRunMsg:
+		m.onEditorRun(msg)
+	case editorTickMsg:
+		if m.ed.open && msg.gen == m.ed.gen && !m.ed.started.IsZero() {
+			return m, m.editorTick(msg.gen) // the running… count
+		}
 	case tea.MouseMsg:
+		if m.ed.open {
+			return m, nil // the editor is keyboard only
+		}
 		return m, m.mouse(msg)
 	case tea.KeyMsg:
 		return m.key(msg)
@@ -63,6 +72,9 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	if k == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if m.ed.open {
+		return m, m.editorKey(msg)
 	}
 	if m.picker.open {
 		return m, m.pickerKey(msg)
@@ -131,6 +143,8 @@ func (m *Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "p":
 		return m, m.openParams()
+	case "e": // the query editor (#181)
+		return m, m.openEditor()
 	case "t": // the theme (c before #111)
 		m.cycleTheme()
 	case "b": // hidden: not in the ? fly-out

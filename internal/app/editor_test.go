@@ -1,0 +1,202 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/neilpeterson/termetry/internal/config"
+	"github.com/neilpeterson/termetry/internal/history"
+)
+
+const edRes = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Web/sites/app"
+
+const edFile = `# ops dashboard
+name: ed
+range: 1h
+panes:
+  # the main chart
+  - title: requests
+    type: line
+    query:
+      kind: metrics
+      resource: ` + edRes + `
+      metric: Requests
+
+  # keep this comment
+  - title: log
+    type: table
+    query: {kind: logs, resource: ` + edRes + `, kql: AppRequests}
+`
+
+func edModel(t *testing.T) (*Model, string, *history.Store) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ed.yaml")
+	os.WriteFile(path, []byte(edFile), 0o644)
+	d, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &history.Store{Dir: filepath.Join(dir, "state")}
+	st.SaveBytes(path, []byte(edFile), history.ByStart, "opened")
+	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), History: st})
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 48})
+	run(m, m.load())
+	return m, path, st
+}
+
+func ctrl(m *Model, t tea.KeyType) {
+	_, cmd := m.Update(tea.KeyMsg{Type: t})
+	run(m, cmd)
+}
+
+// edType types s into the editor (newlines as enter).
+func edType(m *Model, s string) {
+	for i, line := range strings.Split(s, "\n") {
+		if i > 0 {
+			ctrl(m, tea.KeyEnter)
+		}
+		if line != "" {
+			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(line)})
+		}
+	}
+}
+
+// TestEditorOpen (#181): e needs a selected pane, and shows its YAML as
+// written, comments and all, with a preview run.
+func TestEditorOpen(t *testing.T) {
+	m, _, _ := edModel(t)
+	key(m, "e")
+	if m.ed.open || !strings.Contains(plain(m), "select a pane to edit") {
+		t.Fatal("e without a selection says to select one")
+	}
+	key(m, "]")
+	key(m, "e")
+	if !m.ed.open || m.ed.idx != 0 {
+		t.Fatal("e opens the editor on the selected pane")
+	}
+	out := plain(m)
+	for _, s := range []string{"edit · requests", "title: requests", "metric: Requests", "ctrl+r run · ctrl+s save · esc close", "ok · 1 query"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("editor screen lacks %q\n%s", s, out)
+		}
+	}
+	key(m, "esc")
+	if m.ed.open {
+		t.Error("esc closes an unchanged editor")
+	}
+}
+
+// TestEditorPreview: ctrl+r runs the text without writing the file; a bad
+// key shows the validator's error and keeps the file.
+func TestEditorPreview(t *testing.T) {
+	m, path, _ := edModel(t)
+	key(m, "]")
+	key(m, "e")
+	m.ed.te.row, m.ed.te.col = 1, len("type: line")
+	for range len("line") {
+		ctrl(m, tea.KeyBackspace)
+	}
+	edType(m, "bar")
+	ctrl(m, tea.KeyCtrlR)
+	if m.ed.err != nil || m.ed.preview.spec.Type != "bar" || !strings.Contains(plain(m), "edit · requests ●") {
+		t.Fatalf("preview as a bar: %v %+v", m.ed.err, m.ed.status)
+	}
+	if b, _ := os.ReadFile(path); string(b) != edFile {
+		t.Error("ctrl+r wrote the file")
+	}
+	ctrl(m, tea.KeyEnd)
+	edType(m, "\ncolour: red")
+	ctrl(m, tea.KeyCtrlR)
+	if m.ed.err == nil || !strings.Contains(plain(m), "colour") {
+		t.Errorf("an unknown key shows the error: %v", m.ed.err)
+	}
+	// esc with unsaved changes asks; n keeps editing, y discards
+	key(m, "esc")
+	if !m.ed.open || !m.ed.confirm || !strings.Contains(plain(m), "discard them? y / n") {
+		t.Fatal("esc with changes asks first")
+	}
+	key(m, "n")
+	if !m.ed.open || m.ed.confirm {
+		t.Error("n keeps editing")
+	}
+	key(m, "esc")
+	key(m, "y")
+	if m.ed.open {
+		t.Error("y discards")
+	}
+	if b, _ := os.ReadFile(path); string(b) != edFile {
+		t.Error("discarding wrote the file")
+	}
+}
+
+// TestEditorSave: ctrl+s writes only that pane, keeps every comment, is one
+// version u undoes, and refuses when the pane changed on disk.
+func TestEditorSave(t *testing.T) {
+	m, path, st := edModel(t)
+	key(m, "]")
+	key(m, "]")
+	key(m, "e")
+	if m.ed.idx != 1 {
+		t.Fatalf("editing pane %d", m.ed.idx+1)
+	}
+	m.ed.te.row, m.ed.te.col = 0, len("title: log")
+	edType(m, "s")
+	ctrl(m, tea.KeyCtrlS)
+	b, _ := os.ReadFile(path)
+	if want := strings.Replace(edFile, "  - title: log\n", "  - title: logs\n", 1); string(b) != want {
+		t.Fatalf("saved file:\n%s", b)
+	}
+	if m.ed.dirty || m.dash.Panes[1].Title != "logs" || !strings.Contains(plain(m), "saved logs") {
+		t.Errorf("after save: dirty %v, title %q", m.ed.dirty, m.dash.Panes[1].Title)
+	}
+	vs, _, _ := st.List(path)
+	if len(vs) != 2 || vs[0].Who != history.ByEditor || vs[0].Summary != "edited logs" {
+		t.Errorf("history: %+v", vs)
+	}
+	// someone else changes this pane in the file: the save is refused
+	os.WriteFile(path, []byte(strings.Replace(string(b), "kql: AppRequests", "kql: AppTraces", 1)), 0o644)
+	edType(m, "!")
+	ctrl(m, tea.KeyCtrlS)
+	if b2, _ := os.ReadFile(path); !strings.Contains(string(b2), "AppTraces") || m.ed.err == nil || !strings.Contains(m.ed.err.Error(), "changed in the file") {
+		t.Errorf("a conflicting change on disk: %v\n%s", m.ed.err, b2)
+	}
+	// u undoes the saved version
+	key(m, "esc")
+	key(m, "y")
+	os.WriteFile(path, b, 0o644)
+	key(m, "u")
+	if got, _ := os.ReadFile(path); string(got) != edFile {
+		t.Errorf("u restores the file before the edit:\n%s", got)
+	}
+}
+
+// TestTextEdit: YAML-friendly editing: enter keeps the indent (one more
+// after a key that opens a block), a paste splits lines, backspace joins.
+func TestTextEdit(t *testing.T) {
+	te := newTextEdit("query:\n  kind: logs\n")
+	te.row, te.col = 0, len("query:")
+	te.Key(tea.KeyMsg{Type: tea.KeyEnter})
+	te.Key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kql: |")})
+	te.Key(tea.KeyMsg{Type: tea.KeyEnter})
+	te.Key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("AppRequests\r\n| take 5"), Paste: true})
+	if got := te.Value(); got != "query:\n  kql: |\n    AppRequests\n| take 5\n  kind: logs\n" {
+		t.Errorf("%q", got)
+	}
+	te.row, te.col = 3, 0
+	te.Key(tea.KeyMsg{Type: tea.KeyBackspace})
+	if got := te.Value(); got != "query:\n  kql: |\n    AppRequests| take 5\n  kind: logs\n" || te.row != 2 || te.col != len("    AppRequests") {
+		t.Errorf("backspace joins: %q at %d,%d", got, te.row, te.col)
+	}
+	te.Key(tea.KeyMsg{Type: tea.KeyShiftTab})
+	if te.lines[2][0] != ' ' || string(te.lines[2][:3]) != "  A" {
+		t.Errorf("shift+tab dedents: %q", string(te.lines[2]))
+	}
+	if keyEnd([]rune("    metric: Requests")) != len("    metric") || keyEnd([]rune("  - title: x")) != len("  - title") || keyEnd([]rune("| where a: 1")) != 0 || commentAt([]rune(`kql: "a # b" # c`)) != 13 {
+		t.Error("highlighting")
+	}
+}
