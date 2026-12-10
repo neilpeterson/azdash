@@ -83,6 +83,9 @@ func (m *Model) View() string {
 	ball := m.ballPane()
 	var ballR render.Rect // the disco ball on screen
 	for i, p := range m.ps {
+		if m.ed.open {
+			break // the query editor covers the panes: only its preview draws (and places an image)
+		}
 		r := rects[i]
 		if m.sel.full {
 			if i != m.sel.pos {
@@ -162,13 +165,14 @@ func (m *Model) View() string {
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
-	if er := m.drawEditor(c, view); !er.Empty() {
-		occluders = append(occluders, er)
-	}
+	m.drawEditor(c, view) // its preview's image, if any, is the only one this frame
 	if pr := m.drawPicker(c, view); !pr.Empty() {
 		occluders = append(occluders, pr)
 	}
 	m.frame.occ = occluders
+	if m.ed.open {
+		dy = 0 // the preview draws on the screen canvas, not the scrolled one
+	}
 	m.o.Pixels.Place(c, dy, view, occluders)
 	return c.String()
 }

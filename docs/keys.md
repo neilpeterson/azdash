@@ -46,7 +46,7 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |
 | `ctrl+k` | Delete to the end of the line |
 
-The preview draws as text, and a stat pane's change from the previous window isn't fetched there.
+The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
 
 ## Line chart
 

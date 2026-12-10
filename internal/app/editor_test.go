@@ -3,6 +3,8 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,6 +12,7 @@ import (
 
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/history"
+	"github.com/neilpeterson/termetry/internal/render/pixels"
 )
 
 const edRes = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Web/sites/app"
@@ -34,6 +37,11 @@ panes:
 
 func edModel(t *testing.T) (*Model, string, *history.Store) {
 	t.Helper()
+	return edModelWith(t, nil)
+}
+
+func edModelWith(t *testing.T, comp *pixels.Compositor) (*Model, string, *history.Store) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ed.yaml")
 	os.WriteFile(path, []byte(edFile), 0o644)
@@ -43,7 +51,7 @@ func edModel(t *testing.T) (*Model, string, *history.Store) {
 	}
 	st := &history.Store{Dir: filepath.Join(dir, "state")}
 	st.SaveBytes(path, []byte(edFile), history.ByStart, "opened")
-	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), History: st})
+	m := New(Options{Path: path, Dashboard: d, Connections: conns(conn(5)), History: st, Pixels: comp})
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 48})
 	run(m, m.load())
 	return m, path, st
@@ -198,5 +206,38 @@ func TestTextEdit(t *testing.T) {
 	}
 	if keyEnd([]rune("    metric: Requests")) != len("    metric") || keyEnd([]rune("  - title: x")) != len("  - title") || keyEnd([]rune("| where a: 1")) != 0 || commentAt([]rune(`kql: "a # b" # c`)) != 13 {
 		t.Error("highlighting")
+	}
+}
+
+// TestEditorPixels: where the terminal shows images, the preview draws as
+// one (placed at its own screen row), and the hidden panes' images aren't.
+func TestEditorPixels(t *testing.T) {
+	comp := pixels.New(true, 8, 16) // Send nil: images render inline
+	m, _, _ := edModelWith(t, comp)
+	key(m, "]")
+	key(m, "e")
+	m.View() // the first frame queues the image; the next places it
+	out := m.View()
+	if !strings.Contains(out, "a=p,i=1052776,") {
+		t.Errorf("the preview's image isn't placed")
+	}
+	for _, id := range []string{"a=p,i=4200,", "a=p,i=4201,"} {
+		if strings.Contains(out, id) {
+			t.Errorf("a hidden pane's image is placed: %s", id)
+		}
+	}
+	// the image sits inside the preview box (rows 3 to 20 here: below the
+	// header, above the edit box), not shifted by the dashboard's scroll
+	at := regexp.MustCompile(`\x1b\[(\d+);\d+H\x1b_Ga=p,i=1052776,`).FindStringSubmatch(out)
+	if at == nil {
+		t.Fatal("no placement for the preview")
+	}
+	if row, _ := strconv.Atoi(at[1]); row < 3 || row > 3+18 {
+		t.Errorf("placement row %d", row)
+	}
+	key(m, "esc")
+	m.View()
+	if out = m.View(); !strings.Contains(out, "a=p,i=4200,") {
+		t.Error("closing the editor brings the pane's image back")
 	}
 }

@@ -17,7 +17,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/history"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/widgets"
 )
 
@@ -58,9 +57,8 @@ type editorOut struct {
 
 type editorTickMsg struct{ gen int }
 
-// noPixels draws the preview as text: the editor sits over the pane
-// area, whose images it hides.
-var noPixels = pixels.New(false, 0, 0)
+// previewID is the preview's image id: apart from the panes' (their index).
+const previewID = 1 << 20
 
 // openEditor opens the editor on the selected pane.
 func (m *Model) openEditor() tea.Cmd {
@@ -292,8 +290,8 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 			loading = max(time.Millisecond, m.o.Now().Sub(ed.started))
 		}
 		p.Draw(c, pr, p.context(widgets.DrawContext{
-			Window: ed.win, Theme: th, Pixels: noPixels, OnScreen: true, Hover: -1,
-			Hotkey: ed.idx + 1, ID: -1 - ed.idx, Now: m.o.Now(), Loading: loading,
+			Window: ed.win, Theme: th, Pixels: m.o.Pixels, OnScreen: true, Hover: -1,
+			Hotkey: ed.idx + 1, ID: previewID, Now: m.o.Now(), Loading: loading,
 		}))
 	} else {
 		c.Frame(pr, render.Border)
