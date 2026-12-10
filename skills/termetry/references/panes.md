@@ -38,7 +38,7 @@ One big value with a sparkline and the change from the previous window (`▲ 12.
 - Needs a time series or a single row. Messages: `<n> rows; summarize to one row`.
 - `height: 11` or more for big digits.
 - `fields` `unit`, `decimals` and `thresholds` apply to the value.
-- With `color: background` a tile fills warn or error at a threshold level, else with the field's `color` (`blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn`, `error`; no hex), else with the next color along the theme's gradient (spread across every filled tile on the dashboard, in file order). For a scorecard, use one one-row query with a column per number and `sparkline: false, delta: none`.
+- With `color: background` a tile fills warn or error at a threshold level, else with the field's `color` (`blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn`, `error`; no hex), else with the next color along the theme's gradient (spread across the dashboard's filled tiles on the same theme, in file order). For a scorecard, use one one-row query with a column per number and `sparkline: false, delta: none`.
 
 ```yaml
 name: availability

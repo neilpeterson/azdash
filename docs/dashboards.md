@@ -659,7 +659,7 @@ panes:
 
 1. The warning or critical color, when the value is at that [threshold](#field-settings).
 2. The field's `color`: a palette color (`blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`) or a status color (`ok`, `info`, `warn`, `error`), the same in every theme.
-3. Otherwise, the dashboard's theme. Every filled tile without a `color` takes the next color along the theme's gradient, in file order, spread evenly from its first color to its last: four filled tiles on `ember` are blue, violet, magenta and pink. They keep those colors on every launch, and `t` recolors them with the next theme.
+3. Otherwise, the theme. Every filled tile without a `color` takes the next color along its theme's gradient, in file order, spread evenly from its first color to its last: four filled tiles on `ember` are blue, violet, magenta and pink. Tiles on the same theme share a spread, so panes with their own `theme:` spread over that theme among themselves. They keep their colors on every launch, and `t` recolors them all with the next theme.
 
 A filled tile that's fine keeps its color; only warning and critical stand out. Give the pane `height: 11` for big digits.
 

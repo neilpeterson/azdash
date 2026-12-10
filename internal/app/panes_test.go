@@ -455,4 +455,18 @@ func TestFilledTilesSpread(t *testing.T) {
 	if got := fill(2); got != render.Bg {
 		t.Errorf("color: value pane is filled: %v", got)
 	}
+
+	// a pane with its own theme spreads over that theme on its own: two
+	// dusk tiles take dusk's first and last stops, and the ember tiles keep
+	// their slots
+	d = parse(t, "name: x\npanes:\n"+pane("a", "background")+pane("b", "background")+
+		pane("c", "background")+"    theme: dusk\n"+pane("d", "background")+"    theme: dusk\n")
+	m = open(t, Options{Dashboard: d, Connections: conns(conn(5))})
+	m.View()
+	ember, dusk := m.themeFor(0), m.themeFor(2)
+	for i, want := range []render.RGB{ember.G.At(0), ember.G.At(1), dusk.G.At(0), dusk.G.At(1)} {
+		if got := fill(i); got != render.Lerp(want, render.Bg, 0.12) {
+			t.Errorf("own theme, pane %d: fill %v, want %v", i, got, render.Lerp(want, render.Bg, 0.12))
+		}
+	}
 }

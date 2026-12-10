@@ -81,19 +81,20 @@ func (m *Model) View() string {
 	}
 	m.frame.screen = make([]render.Rect, len(m.ps))
 	ball := m.ballPane()
-	// filled stat tiles share one spread of the theme's gradient, in file
-	// order (#205), counted at each pane's normal width, so full screen and
-	// scrolling don't repaint them
+	// filled stat tiles on the same theme share one spread of its gradient,
+	// in file order (#205), counted at each pane's normal width, so full
+	// screen and scrolling don't repaint them
 	spread := make([]widgets.Spread, len(m.ps))
-	tiles := 0
+	tiles := map[string]int{}
 	for i, p := range m.ps {
 		if sp, ok := p.Widget.(widgets.Spreader); ok {
-			spread[i].At = tiles
-			tiles += sp.SpreadTiles(p.context(widgets.DrawContext{Window: w0, Parent: m.parent(), Theme: m.themeFor(i)}), rects[i].W)
+			th := m.themeFor(i)
+			spread[i].At = tiles[th.Name]
+			tiles[th.Name] += sp.SpreadTiles(p.context(widgets.DrawContext{Window: w0, Parent: m.parent(), Theme: th}), rects[i].W)
 		}
 	}
 	for i := range spread {
-		spread[i].Of = tiles
+		spread[i].Of = tiles[m.themeFor(i).Name]
 	}
 	var ballR render.Rect // the disco ball on screen
 	for i, p := range m.ps {
