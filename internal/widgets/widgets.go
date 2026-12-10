@@ -122,6 +122,10 @@ type Animator interface {
 // Hint is a header hint: key and what it does.
 type Hint struct{ Key, Desc string }
 
+// Carrier is a widget that can take its view state (a table's sort and
+// column widths) from the widget it replaces when a pane is rebuilt.
+type Carrier interface{ CarryFrom(old Widget) }
+
 // DrawContext is everything a widget needs from the app to draw.
 type DrawContext struct {
 	Window data.Window

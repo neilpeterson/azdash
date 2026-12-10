@@ -53,6 +53,9 @@ func (e *Error) SignInCommand() string {
 }
 func (e *Error) Unwrap() error { return e.Err }
 
+// ErrorDetail is Azure's own explanation (connect.Explained).
+func (e *Error) ErrorDetail() string { return e.Detail }
+
 // Delay is how long a throttled read asks to wait (0 for other failures);
 // the data loader backs off for it.
 func (e *Error) Delay() time.Duration {

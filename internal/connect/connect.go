@@ -229,6 +229,20 @@ func SignInCommand(err error) string {
 	return ""
 }
 
+// Explained is implemented by an error that carries the source's own,
+// longer explanation (where a query failed to parse, say) beside its short
+// message: panes show the message; check and the query editor add this.
+type Explained interface{ ErrorDetail() string }
+
+// ErrorDetail is err's longer explanation, or "".
+func ErrorDetail(err error) string {
+	var e Explained
+	if errors.As(err, &e) {
+		return e.ErrorDetail()
+	}
+	return ""
+}
+
 // ---------- parameter choices ----------
 
 // Choice is one value a dashboard parameter can take: the value

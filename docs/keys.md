@@ -31,6 +31,25 @@ The keys follow a few rules, so most can be guessed:
 
 A selected table, bar or text pane takes the scroll keys for its own rows (the wheel passes to the page at either end).
 
+## Query editor
+
+`e` on the selected pane opens it in the query editor: its live preview on top, and its YAML below exactly as the file has it (comments and `${parameters}` included). Edit the title, type, query, fields or options, and see the result before you save. Without a selected pane, the header says to select one.
+
+| Key | What it does |
+|---|---|
+| `e` | Open the editor on the selected pane |
+| `ctrl+r` | Run the text as a preview: the file isn't touched. An error in the text shows the file's own message; the data's outcome reads as `termetry check` says it (`ok · 1 query · 2 series · 48 rows`, `no data`, `this line pane can't show this data: …`) |
+| `ctrl+s` | Save: only this pane's lines in the file change, comments and everything else stay as written. It's one version `u` undoes. If the pane changed in the file while you were editing, the save is refused |
+| `ctrl+p`, click the preview | Give the preview the keys, as a selected pane on the dashboard has them (a table's `o` `O` sort, scroll keys). Its mouse works either way: click a header to sort, drag a column edge, wheel its rows. `ctrl+p`, `esc` or a click in the text gives the keys back. A table keeps its sort and column widths when you run again |
+| `esc` | Close (from the preview: back to the text); with unsaved changes, `y` discards them and `n` keeps editing |
+| arrows, `home` `end` (`ctrl+a` `ctrl+e`), `pgup` `pgdn` | Move |
+| `enter` | New line, indented like this one (one step more after a `key:` or `\|`) |
+| `tab`, `shift+tab` | Indent two spaces; dedent the line |
+| `ctrl+/` | Comment the line out, or back in: `//` inside a `kql: \|` block (KQL's comment), `#` elsewhere (YAML's), after the line's indent |
+| `ctrl+k` | Delete to the end of the line |
+
+In a `kql: |` block every line is query text, so `#` doesn't comment a line out there: use KQL's `//` (dimmed in the editor), which `ctrl+/` writes for you. The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
+
 ## Line chart
 
 | Key | What it does |

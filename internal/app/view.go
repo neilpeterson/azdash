@@ -83,6 +83,9 @@ func (m *Model) View() string {
 	ball := m.ballPane()
 	var ballR render.Rect // the disco ball on screen
 	for i, p := range m.ps {
+		if m.ed.open {
+			break // the query editor covers the panes: only its preview draws (and places an image)
+		}
 		r := rects[i]
 		if m.sel.full {
 			if i != m.sel.pos {
@@ -162,10 +165,14 @@ func (m *Model) View() string {
 	if hr := m.drawHistory(c, view); !hr.Empty() {
 		occluders = append(occluders, hr)
 	}
+	m.drawEditor(c, view) // its preview's image, if any, is the only one this frame
 	if pr := m.drawPicker(c, view); !pr.Empty() {
 		occluders = append(occluders, pr)
 	}
 	m.frame.occ = occluders
+	if m.ed.open {
+		dy = 0 // the preview draws on the screen canvas, not the scrolled one
+	}
 	m.o.Pixels.Place(c, dy, view, occluders)
 	return c.String()
 }
@@ -389,6 +396,9 @@ func (m *Model) hints() []widgets.Hint {
 	if p != nil && !m.sel.full {
 		hs = append(hs, widgets.Hint{Key: "enter", Desc: "full screen"})
 	}
+	if p != nil && m.o.Path != "" {
+		hs = append(hs, widgets.Hint{Key: "e", Desc: "edit"})
+	}
 	if p != nil {
 		hs = append(hs, p.Hints()...)
 	}
@@ -419,7 +429,7 @@ var helpSections = []struct {
 	keys  [][2]string
 }{
 	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← →", "previous / next range"}, {"drag", "zoom in"}, {"esc", "zoom out"}, {"r", "refresh"}}},
-	{"panes", [][2]string{{"[ ]", "previous / next pane"}, {"enter", "full screen"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
+	{"panes", [][2]string{{"[ ]", "previous / next pane"}, {"enter", "full screen"}, {"e", "edit pane"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
 	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
 	{"history", [][2]string{{"u U", "undo / redo"}, {"h", "versions"}}},

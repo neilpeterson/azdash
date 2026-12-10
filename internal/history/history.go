@@ -28,6 +28,7 @@ const (
 	ByAgent   = "agent"   // the chat agent
 	ByRestore = "restore" // picked from the history list
 	ByStart   = "start"   // first seen when termetry opened it
+	ByEditor  = "editor"  // saved from the query editor (#181)
 )
 
 // Version is one saved state of the file.

@@ -35,6 +35,8 @@ KQL in Log Analytics.
 
 Give `resource` or `workspace`, not both (or neither, when the connection has a `workspace`).
 
+Inside `kql: |` every line is query text: comment a line out with KQL's `//`, never `#` (Azure rejects it as `BadArgumentError`).
+
 **Find where a resource's logs go, and in which tables** (read-only):
 
 ```bash
