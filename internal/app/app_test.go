@@ -160,6 +160,10 @@ func key(m *Model, k string) {
 		msg = tea.KeyMsg{Type: tea.KeyEnter}
 	case "down":
 		msg = tea.KeyMsg{Type: tea.KeyDown}
+	case "shift+left":
+		msg = tea.KeyMsg{Type: tea.KeyShiftLeft}
+	case "shift+right":
+		msg = tea.KeyMsg{Type: tea.KeyShiftRight}
 	default:
 		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 	}
@@ -419,6 +423,45 @@ func TestScrollAndWheel(t *testing.T) {
 	m.Update(tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
 	if m.scroll != before-3 {
 		t.Errorf("page wheel %d", m.scroll)
+	}
+}
+
+// TestTableColumnScroll (#183): shift+→ on a selected table scrolls its
+// columns without changing the range; a sideways wheel over the table
+// scrolls them too, and leaves the page alone.
+func TestTableColumnScroll(t *testing.T) {
+	m := newModel(t, 60, 50, 40) // too narrow for every column
+	plain(m)
+	tp := m.ps[2].Widget.(*table.Pane)
+	if _, _, hr := tp.Left(); hr == 0 {
+		t.Fatalf("expected hidden columns at 60 wide\n%s", plain(m))
+	}
+	for range 3 {
+		key(m, "]")
+	}
+	if m.sel.pos != 2 {
+		t.Fatalf("table should be third, pos %d", m.sel.pos)
+	}
+	rng := m.rangeIdx
+	key(m, "shift+right")
+	plain(m)
+	if l, _, _ := tp.Left(); l != 1 || m.rangeIdx != rng {
+		t.Fatalf("shift+right: left %d, range %d→%d", l, rng, m.rangeIdx)
+	}
+	key(m, "shift+left")
+	plain(m)
+	if l, _, _ := tp.Left(); l != 0 {
+		t.Fatalf("shift+left: left %d", l)
+	}
+	tr, before := m.frame.screen[2], m.scroll
+	m.Update(tea.MouseMsg{X: tr.X + 5, Y: tr.Y + tr.H - 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelRight})
+	plain(m)
+	if l, _, _ := tp.Left(); l != 1 || m.scroll != before {
+		t.Fatalf("wheel right: left %d, page %d→%d", l, before, m.scroll)
+	}
+	m.Update(tea.MouseMsg{X: tr.X + 5, Y: tr.Y + tr.H - 3, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp, Shift: true})
+	if l, _, _ := tp.Left(); l != 0 || m.scroll != before {
+		t.Fatalf("shift+wheel up: left %d, page %d→%d", l, before, m.scroll)
 	}
 }
 

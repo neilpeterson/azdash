@@ -431,7 +431,7 @@ var helpSections = []struct {
 	{"time", [][2]string{{"1-6", "15m 1h 4h 1d 7d 30d"}, {"← →", "previous / next range"}, {"drag", "zoom in"}, {"esc", "zoom out"}, {"r", "refresh"}}},
 	{"panes", [][2]string{{"[ ]", "previous / next pane"}, {"enter", "full screen"}, {"e", "edit pane"}, {"esc", "back"}, {"↑ ↓ j k", "scroll"}, {"pgup pgdn", "page"}, {"g G", "top / bottom"}}},
 	{"line", [][2]string{{"click", "legend: one series"}, {"f", "next series"}}},
-	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}}},
+	{"table", [][2]string{{"o O", "sort / reverse"}, {"click", "sort by column"}, {"shift+← →", "scroll columns"}}},
 	{"history", [][2]string{{"u U", "undo / redo"}, {"h", "versions"}}},
 	{"view", [][2]string{{"t", "theme"}, {"i", "inspect on / off"}, {".", "key hints"}}},
 	{"app", [][2]string{{"l", "dashboards"}, {"p", "parameters"}, {"?", "this panel"}, {"q", "quit"}}},

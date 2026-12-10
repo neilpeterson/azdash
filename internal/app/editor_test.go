@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/neilpeterson/termetry/internal/widgets/table"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -302,6 +303,27 @@ func TestEditorPreviewTable(t *testing.T) {
 	plain(m)
 	if col, _ := m.ed.preview.Widget.(sorter).SortCol(); col != 2 {
 		t.Errorf("the sort carries across ctrl+r: col %d", col)
+	}
+	// a sideways wheel over the preview scrolls its columns (#183) without
+	// taking the keys; with the keys, shift+arrows do
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 40}) // too narrow for every column
+	plain(m)
+	pr := m.ed.prevR
+	m.ed.onPreview = false
+	m.Update(tea.MouseMsg{X: pr.X + 5, Y: pr.Y + pr.H/2, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelRight})
+	plain(m)
+	if m.ed.onPreview {
+		t.Error("a sideways swipe doesn't give the preview the keys")
+	}
+	tp := m.ed.preview.Widget.(*table.Pane)
+	if l, hl, hr := tp.Left(); hl+hr == 0 || l != 1 {
+		t.Errorf("wheel right over the preview: left %d, hidden %d %d", l, hl, hr)
+	}
+	ctrl(m, tea.KeyCtrlP)
+	key(m, "shift+left")
+	plain(m)
+	if l, _, _ := tp.Left(); l != 0 {
+		t.Errorf("shift+left on the preview: left %d", l)
 	}
 	// clicking the text gives it the keys back and places the cursor
 	r := m.ed.textR

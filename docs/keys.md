@@ -40,7 +40,7 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `e` | Open the editor on the selected pane |
 | `ctrl+r` | Run the text as a preview: the file isn't touched. An error in the text shows the file's own message; the data's outcome reads as `termetry check` says it (`ok · 1 query · 2 series · 48 rows`, `no data`, `this line pane can't show this data: …`) |
 | `ctrl+s` | Save: only this pane's lines in the file change, comments and everything else stay as written. It's one version `u` undoes. If the pane changed in the file while you were editing, the save is refused |
-| `ctrl+p`, click the preview | Give the preview the keys, as a selected pane on the dashboard has them (a table's `o` `O` sort, scroll keys). Its mouse works either way: click a header to sort, drag a column edge, wheel its rows. `ctrl+p`, `esc` or a click in the text gives the keys back. A table keeps its sort and column widths when you run again |
+| `ctrl+p`, click the preview | Give the preview the keys, as a selected pane on the dashboard has them (a table's `o` `O` sort, scroll keys, `shift+←` `shift+→` columns). Its mouse works either way: click a header to sort, drag a column edge, wheel its rows, swipe sideways through its columns. `ctrl+p`, `esc` or a click in the text gives the keys back. A table keeps its sort, column widths and sideways scroll when you run again |
 | `esc` | Close (from the preview: back to the text); with unsaved changes, `y` discards them and `n` keeps editing |
 | arrows, `home` `end` (`ctrl+a` `ctrl+e`), `pgup` `pgdn` | Move |
 | `enter` | New line, indented like this one (one step more after a `key:` or `\|`) |
@@ -70,6 +70,7 @@ Hidden series stay in the legend, dimmed. It's only for this session: the file d
 | double-click a header | Widen that column to its longest value (the others squeeze); double-click again to put it back. The sort doesn't change |
 | drag the line after a header | Resize that column, to at least 4 characters (the line lights up under the pointer); the columns to its right give up room. Widths last until you quit, through refreshes and range changes, and reset if the query's columns change |
 | double-click the line after a header | Fit that column to its longest value, so all its text shows; the columns to its right give up room |
+| `shift+←` `shift+→`, sideways swipe, shift+wheel | Scroll the columns one at a time, when they don't all fit. `←` `→` still change the time range. The bottom border shows `‹ N` / `N ›`, the columns hidden on the left / right. Sorting to a hidden column with `o`, or expanding one, scrolls it into view. The scroll lasts like the widths |
 
 ## Text (while a text pane is selected)
 
