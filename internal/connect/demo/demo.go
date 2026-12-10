@@ -4,7 +4,8 @@
 //
 // It answers azure-shaped queries (metrics and logs) and github ones
 // (issues, prs, runs: made-up items through the github connector's own
-// frames), and ignores keys it doesn't know. Every value is a function of the query and the time bucket,
+// frames), and ignores keys it doesn't know. It doesn't run sqlserver
+// queries (#98). Every value is a function of the query and the time bucket,
 // never of the clock or a random seed, so refreshes, zooms, a previous
 // window and tests all see the same numbers. Shapes are chosen from names:
 // a metric's name and split, a log column's name.
@@ -160,6 +161,9 @@ func shortName(id string) string {
 func (c *Connection) Query(_ context.Context, q connect.Query, w data.Window) ([]frame.Frame, error) {
 	v := read(q)
 	now := c.now()
+	if v.Kind == "sql" {
+		return nil, errors.New("the demo doesn't run SQL queries")
+	}
 	if github.IsKind(v.Kind) {
 		return github.Frames(q.Fields, github.DemoItems(q.Fields, w), w, now), nil
 	}

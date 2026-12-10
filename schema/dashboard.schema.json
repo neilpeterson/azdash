@@ -41,6 +41,26 @@
               "type"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "database": {
+                "description": "the database's name",
+                "type": "string"
+              },
+              "server": {
+                "description": "the server's host name, with an optional ,port: <server>.database.windows.net",
+                "type": "string"
+              },
+              "type": {
+                "const": "sqlserver"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -831,6 +851,35 @@
                       "type": "object"
                     }
                   ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "connection": {
+                      "description": "the connection it runs on (default azure)",
+                      "type": "string"
+                    },
+                    "incremental": {
+                      "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "const": "sql"
+                    },
+                    "label": {
+                      "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                      "type": "string"
+                    },
+                    "sql": {
+                      "description": "one SELECT; the window is @_start, @_end (UTC datetime2) and @_grain (seconds)",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "sql"
+                  ],
+                  "type": "object"
                 }
               ]
             },
@@ -1196,6 +1245,35 @@
                     "type": "object"
                   }
                 ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "description": "the connection it runs on (default azure)",
+                    "type": "string"
+                  },
+                  "incremental": {
+                    "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection",
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "sql"
+                  },
+                  "label": {
+                    "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection",
+                    "type": "string"
+                  },
+                  "sql": {
+                    "description": "one SELECT; the window is @_start, @_end (UTC datetime2) and @_grain (seconds)",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "sql"
+                ],
+                "type": "object"
               }
             ]
           },

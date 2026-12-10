@@ -1,13 +1,13 @@
 ---
 name: termetry
-description: Write and edit termetry dashboards, the YAML files termetry renders as telemetry dashboards in the terminal (line, table, stat, bar, pie, heatmap and text panes over Azure Monitor metrics, Log Analytics KQL, and GitHub issues, pull requests and Actions runs). Use when creating, changing, fixing or reviewing a termetry dashboard file, choosing a pane or query for it, or when `termetry check` reports a problem.
+description: Write and edit termetry dashboards, the YAML files termetry renders as telemetry dashboards in the terminal (line, table, stat, bar, pie, heatmap and text panes over Azure Monitor metrics, Log Analytics KQL, GitHub issues, pull requests and Actions runs, and SQL Server queries). Use when creating, changing, fixing or reviewing a termetry dashboard file, choosing a pane or query for it, or when `termetry check` reports a problem.
 ---
 
 # termetry dashboards
 
-termetry renders a dashboard file in the terminal: `termetry <name>` opens it, and an open dashboard reloads every time the file is saved. You edit the file; termetry only reads data (every request is read-only and audited). It never needs a key or token: the azure connection signs in with the user's `az login`, a github connection with their `gh auth login`.
+termetry renders a dashboard file in the terminal: `termetry <name>` opens it, and an open dashboard reloads every time the file is saved. You edit the file; termetry only reads data (every request is read-only and audited). It never needs a key or token: the azure and sqlserver connections sign in with the user's `az login`, a github connection with their `gh auth login`.
 
-Each source has a reference: [references/azure.md](references/azure.md) (metrics and KQL) and [references/github.md](references/github.md) (issues, PRs and Actions runs).
+Each source has a reference: [references/azure.md](references/azure.md) (metrics and KQL) [references/github.md](references/github.md) (issues, PRs and Actions runs) and [references/sqlserver.md](references/sqlserver.md) (SQL queries on Azure SQL).
 
 ## The loop: edit, then check
 
@@ -22,6 +22,7 @@ Each source has a reference: [references/azure.md](references/azure.md) (metrics
 |---|---|
 | `error` with Azure's message (`metric "X" isn't defined`, a KQL syntax error) | Fix the query; see [references/azure.md](references/azure.md) for finding metric names, dimensions and tables |
 | `error` from GitHub (`not found: owner/repo`, `GitHub rejected the query`) | Fix the query; see [references/github.md](references/github.md) |
+| `error` from SQL Server (`only a single SELECT runs`, `no database user`, `can't reach`) | See [references/sqlserver.md](references/sqlserver.md) |
 | `not signed in to …: run az login` / `run gh auth login` | The user signs in; never try to sign in for them |
 | `this line pane can't show this data: …` | The data doesn't fit the widget: change the query's shape (the message says how) or the pane's `type` |
 | `no data: the queries returned no rows` | Wrong resource, a metric with no traffic, or (logs) no diagnostic setting sending that table; try a longer `-range` before changing the query |

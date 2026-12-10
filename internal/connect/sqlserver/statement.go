@@ -1,0 +1,183 @@
+package sqlserver
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// refused are words that never run (#98): statements that write or change
+// the schema, procedures, SELECT … INTO, permissions, the functions that
+// reach another server, and the reserved words that can only start another
+// statement (T-SQL doesn't need a ; between two). All are reserved words,
+// so they can't be unquoted names: a column with one of these names is
+// written [Update].
+var refused = map[string]bool{
+	"INSERT": true, "UPDATE": true, "DELETE": true, "MERGE": true, "TRUNCATE": true,
+	"CREATE": true, "ALTER": true, "DROP": true,
+	"EXEC": true, "EXECUTE": true, "INTO": true,
+	"GRANT": true, "REVOKE": true, "DENY": true,
+	"OPENQUERY": true, "OPENROWSET": true, "OPENDATASOURCE": true,
+	"BULK": true, "WRITETEXT": true, "UPDATETEXT": true,
+	"DECLARE": true, "SET": true, "USE": true, "WAITFOR": true,
+	"BEGIN": true, "COMMIT": true, "ROLLBACK": true, "SAVE": true,
+	"DBCC": true, "BACKUP": true, "RESTORE": true, "KILL": true,
+	"SHUTDOWN": true, "RECONFIGURE": true, "CHECKPOINT": true,
+}
+
+// ErrNotSelect is the error a refused statement wraps.
+var ErrNotSelect = errors.New("only a single SELECT runs")
+
+// token is one word (upper-cased) or symbol of a statement, outside its
+// strings, quoted names and comments.
+type token struct {
+	word string // "" for a symbol
+	sym  byte
+}
+
+// tokens splits a statement into words and symbols, skipping strings
+// ('…', N'…'), quoted names ([…], "…") and comments (--, nested /* */).
+// Words are names, keywords and @variables, upper-cased.
+func tokens(sql string) ([]token, error) {
+	var out []token
+	for i := 0; i < len(sql); {
+		c := sql[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v':
+			i++
+		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
+			for i < len(sql) && sql[i] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
+			depth := 0
+			for {
+				if i+1 >= len(sql) {
+					return nil, errors.New("a /* comment isn't closed")
+				}
+				if sql[i] == '/' && sql[i+1] == '*' {
+					depth++
+					i += 2
+				} else if sql[i] == '*' && sql[i+1] == '/' {
+					depth--
+					i += 2
+					if depth == 0 {
+						break
+					}
+				} else {
+					i++
+				}
+			}
+		case c == '\'':
+			j, err := closeQuote(sql, i, '\'', "a string")
+			if err != nil {
+				return nil, err
+			}
+			out, i = append(out, token{sym: '\''}), j
+		case c == '[':
+			j, err := closeQuote(sql, i, ']', "a [name]")
+			if err != nil {
+				return nil, err
+			}
+			out, i = append(out, token{sym: '['}), j
+		case c == '"':
+			j, err := closeQuote(sql, i, '"', `a "name"`)
+			if err != nil {
+				return nil, err
+			}
+			out, i = append(out, token{sym: '['}), j
+		case isWordStart(c):
+			j := i + 1
+			for j < len(sql) && isWord(sql[j]) {
+				j++
+			}
+			if (c == 'N' || c == 'n') && j == i+1 && j < len(sql) && sql[j] == '\'' {
+				i = j // N'…': the string follows
+				continue
+			}
+			out, i = append(out, token{word: strings.ToUpper(sql[i:j])}), j
+		default:
+			out, i = append(out, token{sym: c}), i+1
+		}
+	}
+	return out, nil
+}
+
+// closeQuote finds the end of a quoted run opened at i, where a doubled
+// closing character (”, ]], "") is part of it; it returns the index after
+// the closing character.
+func closeQuote(sql string, i int, end byte, what string) (int, error) {
+	for j := i + 1; j < len(sql); j++ {
+		if sql[j] != end {
+			continue
+		}
+		if j+1 < len(sql) && sql[j+1] == end {
+			j++
+			continue
+		}
+		return j + 1, nil
+	}
+	return 0, fmt.Errorf("%s isn't closed", what)
+}
+
+func isWordStart(c byte) bool {
+	return c == '_' || c == '@' || c == '#' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x80
+}
+
+func isWord(c byte) bool { return isWordStart(c) || c == '$' || c >= '0' && c <= '9' }
+
+// Check refuses anything but a single SELECT (or WITH … SELECT): another
+// statement after a ;, a statement that starts with something else, and
+// any refused word outside strings, quoted names and comments (#98). It's
+// a safety net that reads text; the database's permissions are the
+// guarantee.
+func Check(sql string) error {
+	ts, err := tokens(sql)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNotSelect, err)
+	}
+	for len(ts) > 0 && ts[len(ts)-1].sym == ';' { // one closing ; is fine
+		ts = ts[:len(ts)-1]
+	}
+	first := ""
+	for _, t := range ts {
+		if t.word != "" {
+			first = t.word
+			break
+		}
+		if t.sym != '(' {
+			break
+		}
+	}
+	switch {
+	case len(ts) == 0:
+		return fmt.Errorf("%w: the query is empty", ErrNotSelect)
+	case first != "SELECT" && first != "WITH":
+		if first == "" {
+			return fmt.Errorf("%w: it doesn't start with SELECT", ErrNotSelect)
+		}
+		return fmt.Errorf("%w: it starts with %s", ErrNotSelect, first)
+	}
+	for _, t := range ts {
+		switch {
+		case t.sym == ';':
+			return fmt.Errorf("%w: found a second statement after ;", ErrNotSelect)
+		case refused[t.word]:
+			return fmt.Errorf("%w: found %s", ErrNotSelect, t.word)
+		}
+	}
+	return nil
+}
+
+// UsesGrain reports whether sql uses @_grain outside strings and comments:
+// such a query bins time by the window's grain, so its result is a time
+// series.
+func UsesGrain(sql string) bool {
+	ts, _ := tokens(sql)
+	for _, t := range ts {
+		if t.word == "@_GRAIN" {
+			return true
+		}
+	}
+	return false
+}

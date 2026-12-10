@@ -157,6 +157,37 @@ func SetAuditPath(p string) {
 // Audit appends one line per outbound request: time, verdict, method and URL
 // without the query string. Never bodies or tokens.
 func Audit(method string, u *url.URL, err error) {
+	verdict := "allow"
+	if err != nil {
+		verdict = "BLOCK"
+	}
+	writeAudit(verdict + " " + method + " " + redact(u))
+}
+
+// AuditQuery appends one line for a query sent over something other than
+// HTTP (#98): time, verdict, the protocol ("SQL"), where it goes
+// (server/database) and the query text on one line, cut at 200
+// characters. A refused query ends with the reason in parentheses.
+// Parameter values are not logged.
+func AuditQuery(protocol, target, text string, err error) {
+	line := "allow " + protocol + " " + target + " " + OneLine(text, 200)
+	if err != nil {
+		line = "BLOCK " + protocol + " " + target + " " + OneLine(text, 200) + " (" + err.Error() + ")"
+	}
+	writeAudit(line)
+}
+
+// OneLine collapses text's whitespace (newlines included) to single
+// spaces and cuts it at n characters, marking a cut with "…".
+func OneLine(text string, n int) string {
+	s := strings.Join(strings.Fields(text), " ")
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n]) + "…"
+	}
+	return s
+}
+
+func writeAudit(line string) {
 	p := AuditPath()
 	audit.Lock()
 	defer audit.Unlock()
@@ -173,9 +204,5 @@ func Audit(method string, u *url.URL, err error) {
 		}
 		audit.f = f
 	}
-	verdict := "allow"
-	if err != nil {
-		verdict = "BLOCK"
-	}
-	fmt.Fprintf(audit.f, "%s %s %s %s\n", time.Now().UTC().Format(time.RFC3339), verdict, method, redact(u))
+	fmt.Fprintf(audit.f, "%s %s\n", time.Now().UTC().Format(time.RFC3339), line)
 }
