@@ -69,7 +69,7 @@ func drawCtx(p *Pane, ctx widgets.DrawContext, W, H int) string {
 func TestTable(t *testing.T) {
 	p, w := fake(40)
 	out := draw(p, w, 160, 20)
-	for _, want := range []string{"table · apim requests · apim", "TimeGenerated", "url", "responseCode", "DurationMs",
+	for _, want := range []string{"apim requests · apim", "TimeGenerated", "url", "responseCode", "DurationMs",
 		"/orders/v1/orders?page=2", "404", "40 rows · query order", "logs · AzureDiagnostics"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q\n%s", want, out)

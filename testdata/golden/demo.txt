@@ -120,7 +120,7 @@
  │                                                                              │  │                                                                              │
  ╰─ availabilityResults/availabilityPercentage (avg) by availabilityResult/na… ─╯  ╰─ Capacity (avg) by Location · demo data ─────────────────────────────────────╯
 
- ╭─ ⁵table · gateway requests · apim-service ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ ╭─ ⁵gateway requests · apim-service ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │                                                                                                                                                                │
  │                                                                                                                                                                │
  │  TimeGenerated   │ method   │ url           │   responseCode │                DurationMs │                                                                     │
