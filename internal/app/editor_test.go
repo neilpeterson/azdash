@@ -241,3 +241,22 @@ func TestEditorPixels(t *testing.T) {
 		t.Error("closing the editor brings the pane's image back")
 	}
 }
+
+// TestEditorBlockText: in a `kql: |` block, # is query text (not dimmed as
+// a YAML comment) and // starts a KQL comment.
+func TestEditorBlockText(t *testing.T) {
+	ls := [][]rune{}
+	for _, l := range strings.Split("title: x # note\nquery:\n  kql: |\n    T\n    # | take 5\n    // | take 5\n\n    | where a: 1\n  kind: logs", "\n") {
+		ls = append(ls, []rune(l))
+	}
+	want := []bool{false, false, false, true, true, true, true, true, false}
+	got := blockLines(ls)
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d %q: block %v", i+1, string(ls[i]), got[i])
+		}
+	}
+	if slashComment([]rune(`    | where u == "http://a" // b`)) != 28 {
+		t.Error("// in quotes isn't a comment")
+	}
+}

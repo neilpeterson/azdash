@@ -152,3 +152,16 @@ func TestTimeout(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+type detailed struct{}
+
+func (detailed) Error() string       { return "bad request: BadArgumentError" }
+func (detailed) ErrorDetail() string { return "Query could not be parsed at '#' on line [2,0]" }
+
+// TestDescribeDetail: a query's error carries the source's own reason.
+func TestDescribeDetail(t *testing.T) {
+	q := check.Describe(check.Query{}, nil, detailed{}, 0)
+	if q.Error != "bad request: BadArgumentError: Query could not be parsed at '#' on line [2,0]" {
+		t.Errorf("%q", q.Error)
+	}
+}

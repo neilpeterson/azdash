@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -243,6 +244,9 @@ func Describe(q Query, fs []frame.Frame, err error, took time.Duration) Query {
 	q.Took, q.Ms = took, took.Milliseconds()
 	if err != nil {
 		q.Error = err.Error()
+		if d := connect.ErrorDetail(err); d != "" && !strings.Contains(q.Error, d) {
+			q.Error += ": " + d // the source's reason: where KQL failed to parse, say
+		}
 		return q
 	}
 	for _, f := range fs {

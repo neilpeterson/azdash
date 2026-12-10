@@ -46,7 +46,7 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |
 | `ctrl+k` | Delete to the end of the line |
 
-The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
+In a `kql: |` block every line is query text, so `#` doesn't comment a line out there: use KQL's `//` (dimmed in the editor). The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
 
 ## Line chart
 

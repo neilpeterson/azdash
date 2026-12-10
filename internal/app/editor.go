@@ -312,7 +312,7 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 	c.Text(er.X+2, er.Y+er.H-1, render.Clip(foot, er.W-4), render.Dim, false)
 
 	in := render.Rect{X: er.X + 2, Y: er.Y + 1, W: er.W - 4, H: er.H - 2}
-	lines := m.editorStatus()
+	lines := m.editorStatus(in.W)
 	for i, l := range lines {
 		if i >= in.H-1 {
 			break
@@ -332,7 +332,7 @@ type statusLine struct {
 
 // editorStatus is the lines above the text: the file's error, or the
 // run's outcome and its problems, as `termetry check` words them.
-func (m *Model) editorStatus() []statusLine {
+func (m *Model) editorStatus(w int) []statusLine {
 	ed := &m.ed
 	if ed.err != nil {
 		var out []statusLine
@@ -367,7 +367,36 @@ func (m *Model) editorStatus() []statusLine {
 		if i == 2 {
 			break
 		}
-		out = append(out, statusLine{p, col, false})
+		for j, l := range wrap(p, w) {
+			if j == 3 {
+				break
+			}
+			out = append(out, statusLine{l, col, false})
+		}
+	}
+	return out
+}
+
+// wrap breaks s into lines of at most w runes, at spaces where it can.
+func wrap(s string, w int) []string {
+	if w <= 0 {
+		return []string{s}
+	}
+	var out []string
+	for rs := []rune(s); len(rs) > 0; {
+		if len(rs) <= w {
+			out = append(out, string(rs))
+			break
+		}
+		cut := w
+		for i := w; i > w/2; i-- {
+			if rs[i] == ' ' {
+				cut = i
+				break
+			}
+		}
+		out = append(out, strings.TrimRight(string(rs[:cut]), " "))
+		rs = []rune(strings.TrimLeft(string(rs[cut:]), " "))
 	}
 	return out
 }

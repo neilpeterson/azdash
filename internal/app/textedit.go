@@ -205,6 +205,7 @@ func (t *textEdit) Draw(c *render.Canvas, r render.Rect, accent render.RGB, focu
 	if t.col >= t.left+w {
 		t.left = t.col - w + 1
 	}
+	block := blockLines(t.lines)
 	for y := 0; y < r.H; y++ {
 		n := t.top + y
 		if n >= len(t.lines) {
@@ -216,8 +217,10 @@ func (t *textEdit) Draw(c *render.Canvas, r render.Rect, accent render.RGB, focu
 		}
 		c.RightText(r.X+gutter-1, r.Y+y, strconv.Itoa(n+1), num, false)
 		line := t.lines[n]
-		key := keyEnd(line)
-		comment := commentAt(line)
+		key, comment := keyEnd(line), commentAt(line)
+		if block[n] { // a query's text: no keys, and # is part of it; // starts a KQL comment
+			key, comment = 0, slashComment(line)
+		}
 		for x := 0; x < w; x++ {
 			i := t.left + x
 			if i >= len(line) {
@@ -272,6 +275,57 @@ func commentAt(line []rune) int {
 		case r == '"' || r == '\'':
 			q = r
 		case r == '#' && (i == 0 || line[i-1] == ' '):
+			return i
+		}
+	}
+	return -1
+}
+
+// blockLines marks the lines that are a block scalar's text (after a key
+// ending in | or >, indented deeper than it): YAML keeps them as written,
+// # included.
+func blockLines(lines [][]rune) []bool {
+	out := make([]bool, len(lines))
+	in, keyIndent := false, 0
+	for i, l := range lines {
+		s := string(l)
+		indent := len(s) - len(strings.TrimLeft(s, " "))
+		if in {
+			if strings.TrimSpace(s) == "" || indent > keyIndent {
+				out[i] = true
+				continue
+			}
+			in = false
+		}
+		t := s
+		if c := commentAt(l); c >= 0 {
+			t = string(l[:c])
+		}
+		t = strings.TrimRight(t, " ")
+		if keyEnd(l) > 0 && (strings.HasSuffix(t, "|") || strings.HasSuffix(t, ">") ||
+			strings.HasSuffix(t, "|-") || strings.HasSuffix(t, ">-") || strings.HasSuffix(t, "|+") || strings.HasSuffix(t, ">+")) {
+			in, keyIndent = true, indent
+			if strings.HasPrefix(strings.TrimLeft(s, " "), "- ") {
+				keyIndent += 2 // `- kql: |`: the key sits after the dash
+			}
+		}
+	}
+	return out
+}
+
+// slashComment is where a // comment starts in a query's text (-1 = none),
+// outside quotes.
+func slashComment(line []rune) int {
+	var q rune
+	for i, r := range line {
+		switch {
+		case q != 0:
+			if r == q {
+				q = 0
+			}
+		case r == '"' || r == '\'':
+			q = r
+		case r == '/' && i+1 < len(line) && line[i+1] == '/':
 			return i
 		}
 	}

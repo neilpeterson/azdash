@@ -49,6 +49,7 @@ Series frames: times are bucket starts in UTC. A missing bucket may be absent or
 - **No data** is a frame of the right kind with no rows. The pane says `no data for this range`.
 - A query succeeds or fails as a whole.
 - **Sign-in:** termetry never signs in. An error that means the user must sign in implements `connect.SignIn` (`SignInCommand() string`, for example `az login` or `gh auth login`), and its message names that command.
+- **Error detail:** keep the message short (panes show it). When the source explains a failure at more length (where a query failed to parse), the error implements `connect.Explained` (`ErrorDetail() string`); `termetry check` and the query editor add it after the message.
 - **Throttling:** an error that implements `data.Delayer` (`Delay() time.Duration`) makes the loader back off for that long.
 - Any other error's message is shown in the pane as is: write it for the user.
 - Honor `ctx`: return when it's cancelled or past its deadline.
