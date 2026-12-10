@@ -108,7 +108,8 @@ type Model struct {
 	dw     int
 	frame  frameInfo
 	canvas *render.Canvas
-	ed     editorState // the query editor (#181)
+	ed     editorState         // the query editor (#181)
+	drafts map[int]editorDraft // unsaved editor text by pane index, kept by a double esc (#186)
 }
 
 type selection struct {

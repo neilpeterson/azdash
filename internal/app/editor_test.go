@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -339,5 +340,132 @@ func TestToggleComment(t *testing.T) {
 	te.Key(key)
 	if got := string(te.lines[4]); got != "    | take 5" {
 		t.Errorf("uncomment without a space: %q", got)
+	}
+}
+
+// TestEditorDoubleEsc (#186): a second esc within 400ms closes without
+// asking, from the text, the preview or the y / n prompt, and keeps unsaved
+// text as a draft that the next e on the pane restores.
+func TestEditorDoubleEsc(t *testing.T) {
+	m, path, _ := edModel(t)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	m.o.Now = func() time.Time { return now }
+	tick := func(d time.Duration) { now = now.Add(d) }
+	key(m, "]")
+	key(m, "e")
+	m.ed.te.row, m.ed.te.col = 0, len("title: requests")
+	edType(m, "!")
+	edited := m.ed.te.Value()
+
+	// a slow second esc is a single esc: it asks, then goes back to editing
+	key(m, "esc")
+	tick(500 * time.Millisecond)
+	key(m, "esc")
+	if !m.ed.open || m.ed.confirm {
+		t.Fatal("an esc after the window answers the prompt as n")
+	}
+	tick(time.Second)
+	// esc esc from the text closes and keeps a draft
+	key(m, "esc")
+	tick(300 * time.Millisecond)
+	key(m, "esc")
+	if m.ed.open {
+		t.Fatal("esc esc from the text closes")
+	}
+	if b, _ := os.ReadFile(path); string(b) != edFile {
+		t.Error("a draft reached the file")
+	}
+	tick(time.Second)
+	key(m, "e")
+	if !m.ed.open || m.ed.te.Value() != edited || !m.ed.dirty || m.ed.te.row != 0 || !strings.Contains(plain(m), "edit · requests ●") || !strings.Contains(plain(m), "draft restored") {
+		t.Fatalf("e restores the draft: %q dirty %v\n%s", m.ed.te.Value(), m.ed.dirty, plain(m))
+	}
+
+	// esc esc from the preview closes and keeps the draft
+	ctrl(m, tea.KeyCtrlP)
+	if !m.ed.onPreview {
+		t.Fatal("ctrl+p gives the preview the keys")
+	}
+	key(m, "esc")
+	key(m, "esc")
+	if m.ed.open {
+		t.Fatal("esc esc from the preview closes")
+	}
+	if _, ok := m.drafts[0]; !ok {
+		t.Fatal("the draft is kept")
+	}
+
+	// y at the prompt deletes the draft
+	tick(time.Second)
+	key(m, "e")
+	key(m, "esc")
+	tick(time.Second)
+	key(m, "y")
+	if m.ed.open || len(m.drafts) != 0 {
+		t.Fatalf("y discards and deletes the draft: %v", m.drafts)
+	}
+	tick(time.Second)
+	key(m, "e")
+	if m.ed.dirty || m.ed.te.Value() != m.ed.base {
+		t.Error("after y, e opens the file's text")
+	}
+
+	// unchanged text leaves no draft
+	key(m, "esc")
+	key(m, "esc")
+	if m.ed.open || len(m.drafts) != 0 {
+		t.Errorf("esc esc on unchanged text: open %v, drafts %v", m.ed.open, m.drafts)
+	}
+}
+
+// TestEditorDraftLifetime (#186): the draft goes away on ctrl+s, when the
+// pane changed in the file, and on switching dashboards.
+func TestEditorDraftLifetime(t *testing.T) {
+	m, path, _ := edModel(t)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	m.o.Now = func() time.Time { return now }
+	keep := func() {
+		t.Helper()
+		m.ed.te.row, m.ed.te.col = 0, len("title: requests")
+		edType(m, "x")
+		key(m, "esc")
+		key(m, "esc")
+		if m.ed.open || len(m.drafts) != 1 {
+			t.Fatalf("esc esc keeps a draft: %v", m.drafts)
+		}
+		now = now.Add(time.Second)
+	}
+	key(m, "]")
+	key(m, "e")
+	keep()
+
+	// the pane changed in the file: e opens the file's text, the draft is gone
+	b, _ := os.ReadFile(path)
+	changed := strings.Replace(string(b), "metric: Requests", "metric: Http5xx", 1)
+	os.WriteFile(path, []byte(changed), 0o644)
+	key(m, "e")
+	if !m.ed.open || m.ed.dirty || !strings.Contains(m.ed.te.Value(), "Http5xx") || len(m.drafts) != 0 || !strings.Contains(plain(m), "draft dropped: the pane changed in the file") {
+		t.Fatalf("a changed pane drops the draft: dirty %v drafts %v\n%s", m.ed.dirty, m.drafts, plain(m))
+	}
+
+	// ctrl+s deletes it
+	keep()
+	key(m, "e")
+	ctrl(m, tea.KeyCtrlS)
+	if m.ed.err != nil || m.ed.dirty || len(m.drafts) != 0 {
+		t.Fatalf("ctrl+s saves and deletes the draft: %v %v", m.ed.err, m.drafts)
+	}
+
+	// switching dashboards deletes it
+	m.ed.te.row, m.ed.te.col = 0, len("title: requestsx")
+	edType(m, "y")
+	key(m, "esc")
+	key(m, "esc")
+	if len(m.drafts) != 1 {
+		t.Fatal("esc esc keeps a draft")
+	}
+	m.switchTo(path, m.dash)
+	if len(m.drafts) != 0 {
+		t.Error("switching dashboards deletes drafts")
 	}
 }

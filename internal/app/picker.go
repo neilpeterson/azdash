@@ -148,6 +148,7 @@ func (m *Model) switchTo(path string, d *config.Dashboard) tea.Cmd {
 	m.hist = histState{}
 	m.pp = paramState{}
 	m.choices = nil
+	m.drafts = nil
 	m.scroll = 0
 	m.dash = d
 	m.resolve(d)

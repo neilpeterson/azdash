@@ -42,6 +42,7 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `ctrl+s` | Save: only this pane's lines in the file change, comments and everything else stay as written. It's one version `u` undoes. If the pane changed in the file while you were editing, the save is refused |
 | `ctrl+p`, click the preview | Give the preview the keys, as a selected pane on the dashboard has them (a table's `o` `O` sort, scroll keys). Its mouse works either way: click a header to sort, drag a column edge, wheel its rows. `ctrl+p`, `esc` or a click in the text gives the keys back. A table keeps its sort and column widths when you run again |
 | `esc` | Close (from the preview: back to the text); with unsaved changes, `y` discards them and `n` keeps editing |
+| `esc` `esc` | Close at once (a second `esc` within 400ms), from the text, the preview or the `y` / `n` question. Unsaved changes are kept as a draft that `e` on the pane restores, until you save, discard with `y`, switch dashboards or quit. If the pane changed in the file since, `e` opens the file's text and drops the draft |
 | arrows, `home` `end` (`ctrl+a` `ctrl+e`), `pgup` `pgdn` | Move |
 | `enter` | New line, indented like this one (one step more after a `key:` or `\|`) |
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |

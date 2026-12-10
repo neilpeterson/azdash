@@ -23,7 +23,20 @@ import (
 // The query editor (#181): `e` on the selected pane edits its YAML, as the
 // file has it, beside a live preview. ctrl+r previews without writing;
 // ctrl+s writes just that pane back into the file (one history version);
-// esc closes, asking first when there are unsaved changes.
+// esc closes, asking first when there are unsaved changes; a double esc
+// closes without asking and keeps unsaved text as a draft (#186).
+
+// doubleEsc is how soon a second esc must follow the first to close the
+// editor without asking.
+const doubleEsc = 400 * time.Millisecond
+
+// editorDraft is unsaved text kept by a double esc, for the next e on its
+// pane: the text, and the pane's text in the file when editing started.
+// Drafts live in memory while termetry runs.
+type editorDraft struct {
+	text string
+	base string
+}
 
 type editorState struct {
 	open    bool
@@ -32,7 +45,8 @@ type editorState struct {
 	base    string // its text in the file when opened (or last saved)
 	te      *textEdit
 	dirty   bool
-	confirm bool // esc with unsaved changes: discard? y / n
+	confirm bool      // esc with unsaved changes: discard? y / n
+	escAt   time.Time // the last key's time when it was esc, for a double esc
 	// onPreview: keys go to the preview's widget (a table's sort, scroll),
 	// not the text; ctrl+p or esc switches back.
 	onPreview bool
@@ -87,6 +101,16 @@ func (m *Model) openEditor() tea.Cmd {
 		return nil
 	}
 	m.ed = editorState{open: true, idx: m.sel.pos, title: p.spec.Title, base: text, te: newTextEdit(text)}
+	if dr, ok := m.drafts[m.sel.pos]; ok {
+		if dr.base == text {
+			m.ed.te = newTextEdit(dr.text)
+			m.ed.dirty = m.ed.te.Value() != text
+			m.setNote("draft restored")
+		} else {
+			delete(m.drafts, m.sel.pos)
+			m.setNote("draft dropped: the pane changed in the file")
+		}
+	}
 	return m.runEditor()
 }
 
@@ -215,9 +239,20 @@ func (m *Model) onEditorRun(msg editorRunMsg) {
 func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 	ed := &m.ed
 	k := msg.String()
+	escAt := ed.escAt
+	ed.escAt = time.Time{}
+	if k == "esc" {
+		now := m.o.Now()
+		if !escAt.IsZero() && now.Sub(escAt) <= doubleEsc {
+			m.closeKeepingDraft()
+			return nil
+		}
+		ed.escAt = now
+	}
 	if ed.confirm {
 		switch k {
 		case "y":
+			delete(m.drafts, ed.idx)
 			m.ed = editorState{}
 		case "n", "esc":
 			ed.confirm = false
@@ -256,6 +291,21 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+// closeKeepingDraft closes the editor without asking; unsaved text is
+// kept as the pane's draft, replacing any it had.
+func (m *Model) closeKeepingDraft() {
+	ed := &m.ed
+	if ed.dirty {
+		if m.drafts == nil {
+			m.drafts = map[int]editorDraft{}
+		}
+		m.drafts[ed.idx] = editorDraft{text: ed.te.Value(), base: ed.base}
+	} else {
+		delete(m.drafts, ed.idx) // back to the file's text: nothing to keep
+	}
+	m.ed = editorState{}
+}
+
 // saveEditor writes the pane back into the file: only its lines change. It
 // refuses when that pane changed in the file since the editor opened, and
 // when the result doesn't load.
@@ -287,6 +337,7 @@ func (m *Model) saveEditor() tea.Cmd {
 		m.o.History.SaveBytes(m.o.Path, out, history.ByEditor, "edited "+title)
 	}
 	ed.base, ed.dirty, ed.title, ed.err = ed.te.Value(), false, title, nil
+	delete(m.drafts, ed.idx)
 	m.setNote("saved " + title + " (u undoes)")
 	return tea.Batch(m.apply(d), m.runEditor())
 }
