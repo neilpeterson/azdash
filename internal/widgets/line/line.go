@@ -279,8 +279,6 @@ func (p *Pane) Arrived(w data.Window) time.Time { return p.arrived[w.Key] }
 // order and colors of split series, back to front.
 var order = []string{"2xx", "3xx", "1xx", "other", "4xx", "5xx"}
 
-var labels = map[string]string{"other": "None"}
-
 func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 	if !s.Split {
 		v := s.Dims["total"]
@@ -299,13 +297,7 @@ func (p *Pane) lines(s Series, t theme.Theme) []chart.Line {
 	var out []chart.Line
 	for _, k := range order {
 		if v, ok := s.Dims[k]; ok {
-			l := s.Labels[k]
-			if l == "" {
-				l = labels[k]
-			}
-			if l == "" {
-				l = k
-			}
+			l := s.name(k)
 			out = append(out, chart.Line{Key: k, Label: l, Vals: v, G: col[k], Fill: k == "2xx", Error: k == "5xx"})
 		}
 	}
