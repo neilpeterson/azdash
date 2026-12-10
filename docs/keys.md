@@ -45,9 +45,10 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | arrows, `home` `end` (`ctrl+a` `ctrl+e`), `pgup` `pgdn` | Move |
 | `enter` | New line, indented like this one (one step more after a `key:` or `\|`) |
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |
+| `ctrl+/` | Comment the line out, or back in: `//` inside a `kql: \|` block (KQL's comment), `#` elsewhere (YAML's), after the line's indent |
 | `ctrl+k` | Delete to the end of the line |
 
-In a `kql: |` block every line is query text, so `#` doesn't comment a line out there: use KQL's `//` (dimmed in the editor). The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
+In a `kql: |` block every line is query text, so `#` doesn't comment a line out there: use KQL's `//` (dimmed in the editor), which `ctrl+/` writes for you. The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
 
 ## Line chart
 

@@ -310,3 +310,34 @@ func TestEditorPreviewTable(t *testing.T) {
 		t.Errorf("click in the text: preview %v, at %d,%d", m.ed.onPreview, m.ed.te.row, m.ed.te.col)
 	}
 }
+
+// TestToggleComment: ctrl+/ (ctrl+_ to the terminal) comments the line out
+// after its indent, // in a kql block and # elsewhere, and back in.
+func TestToggleComment(t *testing.T) {
+	te := newTextEdit("title: x\nquery:\n  kql: |\n    T\n    | project a, b\n")
+	key := tea.KeyMsg{Type: tea.KeyCtrlUnderscore}
+	te.row, te.col = 4, 6
+	te.Key(key)
+	if got := string(te.lines[4]); got != "    // | project a, b" || te.col != 9 {
+		t.Errorf("in kql: %q at %d", got, te.col)
+	}
+	te.Key(key)
+	if got := string(te.lines[4]); got != "    | project a, b" || te.col != 6 {
+		t.Errorf("back: %q at %d", got, te.col)
+	}
+	te.row, te.col = 0, 0
+	te.Key(key)
+	if got := string(te.lines[0]); got != "# title: x" {
+		t.Errorf("outside kql: %q", got)
+	}
+	te.Key(key)
+	if got := string(te.lines[0]); got != "title: x" {
+		t.Errorf("back: %q", got)
+	}
+	te.lines[4] = []rune("    //| take 5") // a comment typed without the space
+	te.row = 4
+	te.Key(key)
+	if got := string(te.lines[4]); got != "    | take 5" {
+		t.Errorf("uncomment without a space: %q", got)
+	}
+}

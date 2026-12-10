@@ -102,6 +102,8 @@ func (t *textEdit) Key(msg tea.KeyMsg) bool {
 			return false
 		}
 		return true
+	case tea.KeyCtrlUnderscore: // ctrl+/ in most terminals: toggle a comment
+		return t.toggleComment()
 	case tea.KeyCtrlK: // delete to the end of the line
 		if t.col >= len(line) {
 			return false
@@ -135,6 +137,40 @@ func (t *textEdit) Key(msg tea.KeyMsg) bool {
 		t.col = len(line)
 	}
 	return false
+}
+
+// toggleComment comments the cursor's line out, or back in, the way
+// editors' ctrl+/ does: after its indent, with // in a query's text (a
+// block scalar, where # would be part of the query) and # elsewhere.
+func (t *textEdit) toggleComment() bool {
+	line := t.lines[t.row]
+	s := string(line)
+	body := strings.TrimLeft(s, " ")
+	if body == "" {
+		return false
+	}
+	ind := len(s) - len(body)
+	mark := "# "
+	if blockLines(t.lines)[t.row] {
+		mark = "// "
+	}
+	strip := strings.TrimRight(mark, " ")
+	if strings.HasPrefix(body, strip) { // uncomment: the mark and one space after it
+		n := len(strip)
+		if strings.HasPrefix(body[n:], " ") {
+			n++
+		}
+		t.lines[t.row] = []rune(s[:ind] + body[n:])
+		if t.col > ind {
+			t.col = max(ind, t.col-n)
+		}
+		return true
+	}
+	t.lines[t.row] = []rune(s[:ind] + mark + body)
+	if t.col >= ind {
+		t.col += len(mark)
+	}
+	return true
 }
 
 func (t *textEdit) moveRow(d int) {
