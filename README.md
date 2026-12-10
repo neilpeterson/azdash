@@ -4,6 +4,22 @@
 
 Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables and stats in any truecolor terminal. Today termetry reads Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights), and GitHub issues, pull requests and Actions runs.
 
+## Quickstart
+
+Install it (Homebrew; for Windows or Go see [Install](#install)):
+
+```bash
+brew install neilpeterson/tap/termetry
+```
+
+Open the demo, a live API platform dashboard on built-in data. It needs no sign-in and no dashboard file:
+
+```bash
+termetry demo
+```
+
+Then hover a chart for exact values, drag across one to zoom every pane, select a pane with `]` and press `enter` for full screen, and press `?` for every key. For your own data, see [Your first dashboard](#your-first-dashboard).
+
 ## Overview
 
 Run `termetry <dashboard>` and the dashboard renders in your terminal. termetry handles no credentials of its own: for Azure it uses your existing `az login`, for GitHub your `gh auth login`. Dashboards are YAML files you can keep in a repo. Cached data shows at once, then refreshes in the background.
@@ -36,6 +52,7 @@ Smooth line charts with a gradient fill that fades into the background, a hairli
 - **History:** every change is a version. `u` `U` undo and redo, `h` goes back to any earlier one.
 - **Dashboard picker:** `l` switches dashboards (type to filter); plain `termetry` starts there.
 - **Parameters:** `p` picks a dashboard's environment, subscription or resource group while it's open; `-param` sets one from the command line.
+- **AI agent:** ask any agent that edits files (Claude Code, GitHub Copilot, Codex) to add or change panes. The termetry skill teaches it the file format and to run `termetry check` after each edit, and the open dashboard reloads as it saves (see [With an AI agent](#with-an-ai-agent)).
 
 ### Check and automate
 
