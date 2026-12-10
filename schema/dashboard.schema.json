@@ -114,6 +114,13 @@
                 "options": {
                   "additionalProperties": false,
                   "properties": {
+                    "color": {
+                      "description": "value (the default) colors the digits; background fills each tile: warn or error at a threshold level, else the field's color, else a spread of the theme's gradient across the dashboard's filled tiles.",
+                      "enum": [
+                        "value",
+                        "background"
+                      ]
+                    },
                     "delta": {
                       "description": "previous (the default) shows the change from the previous window of the same length; none hides it.",
                       "enum": [
@@ -293,6 +300,23 @@
               "defaults": {
                 "additionalProperties": false,
                 "properties": {
+                  "color": {
+                    "description": "A fixed color: a palette color (blue, teal, violet, pink, lime, sky, purple, sand) or a status color (ok, info, warn, error). A stat pane's filled tiles (options.color: background) use it.",
+                    "enum": [
+                      "blue",
+                      "teal",
+                      "violet",
+                      "pink",
+                      "lime",
+                      "sky",
+                      "purple",
+                      "sand",
+                      "ok",
+                      "info",
+                      "warn",
+                      "error"
+                    ]
+                  },
                   "decimals": {
                     "description": "Decimals to show; automatic when omitted.",
                     "maximum": 6,
@@ -373,6 +397,23 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "color": {
+                      "description": "A fixed color: a palette color (blue, teal, violet, pink, lime, sky, purple, sand) or a status color (ok, info, warn, error). A stat pane's filled tiles (options.color: background) use it.",
+                      "enum": [
+                        "blue",
+                        "teal",
+                        "violet",
+                        "pink",
+                        "lime",
+                        "sky",
+                        "purple",
+                        "sand",
+                        "ok",
+                        "info",
+                        "warn",
+                        "error"
+                      ]
+                    },
                     "decimals": {
                       "description": "Decimals to show; automatic when omitted.",
                       "maximum": 6,

@@ -200,6 +200,7 @@ func fieldConfig(withMatch bool) obj {
 		"unit":     enum(config.Units),
 		"display":  enum(config.Displays),
 		"mapping":  enum(config.Mappings),
+		"color":    obj{"enum": config.Colors, "description": "A fixed color: a palette color (blue, teal, violet, pink, lime, sky, purple, sand) or a status color (ok, info, warn, error). A stat pane's filled tiles (options.color: background) use it."},
 		"decimals": obj{"type": "integer", "minimum": 0, "maximum": config.MaxDecimals, "description": "Decimals to show; automatic when omitted."},
 		"min":      obj{"type": "number", "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max."},
 		"max":      obj{"type": "number", "description": "Fixes the high end of a scale; automatic when omitted."},

@@ -16,6 +16,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/widgets/line"
 )
 
@@ -416,5 +417,42 @@ panes:
 	m.Update(data.Msg{Source: src.ID(), Window: w, Frames: fs, Full: true, Took: 43 * time.Second})
 	if out := plain(m); !strings.Contains(out, "╰─ slow (43s) ─") {
 		t.Errorf("slow mark gone with the caption hidden:\n%s", out)
+	}
+}
+
+// TestFilledTilesSpread (#205): stat panes with color: background share one
+// spread of the theme's gradient in file order, from the first stop to the
+// last; a pane that colors its value takes no slot.
+func TestFilledTilesSpread(t *testing.T) {
+	pane := func(title, color string) string {
+		s := "  - title: " + title + "\n    type: stat\n    width: 1/4\n    query: {kind: metrics, resource: " + res + ", metric: Requests}\n"
+		if color != "" {
+			s += "    options: {color: " + color + "}\n"
+		}
+		return s
+	}
+	d := parse(t, "name: x\npanes:\n"+pane("a", "background")+pane("b", "background")+pane("c", "")+pane("d", "background"))
+	m := open(t, Options{Dashboard: d, Connections: conns(conn(5))})
+	m.View()
+	th := m.themeFor(0)
+	// a filled tile's leftmost fill column is its color shaded toward the
+	// background
+	fill := func(i int) render.RGB {
+		r := m.frame.screen[i]
+		y := r.Y + r.H/2
+		for x := r.X + 1; x < r.X+r.W-1; x++ {
+			if bg := m.canvas.At(x, y).BG; bg != render.Bg {
+				return bg
+			}
+		}
+		return render.Bg
+	}
+	for i, slot := range map[int]float64{0: 0, 1: 0.5, 3: 1} {
+		if want := render.Lerp(th.G.At(slot), render.Bg, 0.12); fill(i) != want {
+			t.Errorf("pane %d: fill %v, want %v (slot %v)", i, fill(i), want, slot)
+		}
+	}
+	if got := fill(2); got != render.Bg {
+		t.Errorf("color: value pane is filled: %v", got)
 	}
 }

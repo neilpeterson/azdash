@@ -448,6 +448,7 @@ A query's data comes back as fields: a table's columns, or a chart's series (nam
 | `decimals` | `0` to `6`: how many decimals values show (`99.52%`, `1.20 s`). Leave it out for automatic formatting. `0` is a real setting: whole numbers. |
 | `min`, `max` | Fix a scale, such as a meter's or a bar's, instead of fitting it to the data. `min` must be less than `max`. |
 | `thresholds` | `{ good, warn, critical }`: levels that color values in the warning (amber) and critical (red) colors. See below. |
+| `color` | A fixed color by name: `blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn` or `error`. Today only a stat pane's [filled tiles](#stat-panes) use it. |
 
 **Thresholds.** `good` is `low` (the default: higher is worse, as for latency or errors) or `high` (lower is worse, as for availability). With `good: low`, a value at or above `critical` is critical, otherwise at or above `warn` is warning; with `good: high`, at or below. Set `warn`, `critical` or both; with both, `warn` comes first (below `critical` for `good: low`, above it for `good: high`). A missing or non-numeric value has no level, and a value with no level keeps its normal color. Those colors are the same in every theme; the file never names them.
 
@@ -607,6 +608,7 @@ A `stat` pane shows one big value: a metric's total over the range, its last val
 | `sparkline` | `true` (the default) draws the series under the value; time series only. |
 | `delta` | `previous` (the default) compares with the previous window; `none` hides it. Only stat panes fetch the previous window. |
 | `field` | Show only this number field, or this split value. Default: every one. |
+| `color` | `value` (the default) colors the digits; `background` fills each tile with the color instead, for a scorecard (see below). |
 
 The data must be a time series or a single row. A logs query that bins time by `_grain` is a time series, one tile per split value, as in a [line chart from KQL](#line-charts-from-kql). A logs query that returns many rows shows `this stat pane can't show this data: <n> rows; summarize to one row`.
 
@@ -651,6 +653,46 @@ panes:
       metric: TotalRequests
       aggregation: count
       split: Region
+```
+
+**Filled tiles.** With `color: background`, each tile is a solid block of color with the value on it, in white or dark text, whichever reads better. A tile's color is, first that applies:
+
+1. The warning or critical color, when the value is at that [threshold](#field-settings).
+2. The field's `color`: a palette color (`blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`) or a status color (`ok`, `info`, `warn`, `error`), the same in every theme.
+3. Otherwise, the dashboard's theme. Every filled tile without a `color` takes the next color along the theme's gradient, in file order, spread evenly from its first color to its last: four filled tiles on `ember` are blue, violet, magenta and pink. They keep those colors on every launch, and `t` recolors them with the next theme.
+
+A filled tile that's fine keeps its color; only warning and critical stand out. Give the pane `height: 11` for big digits.
+
+```yaml
+name: scorecard
+panes:
+  - title: gateway scorecard
+    type: stat
+    width: 3/4
+    height: 11
+    options: { color: background, sparkline: false, delta: none }
+    fields:
+      overrides:
+        - { match: failed, thresholds: { critical: 1 } }
+        - { match: slow, thresholds: { warn: 1 } }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: |
+        ApiManagementGatewayLogs
+        | summarize requests = count(), failed = countif(ResponseCode >= 500), slow = countif(TotalTime > 2000)
+
+  - title: callers
+    type: stat
+    width: 1/4
+    height: 11
+    options: { color: background, sparkline: false, delta: none }
+    fields:
+      defaults: { color: sky }
+    query:
+      kind: logs
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
+      kql: ApiManagementGatewayLogs | summarize callers = dcount(CallerIpAddress)
 ```
 
 ## `bar` panes
