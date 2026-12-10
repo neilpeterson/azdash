@@ -25,6 +25,7 @@ func TestFieldKeyErrors(t *testing.T) {
 	cases := map[string][2]string{
 		"decimals high":    {pane("line", "fields: {defaults: {decimals: 7}}, "), "pane 1 (a): fields.defaults.decimals 7: use 0 to 6"},
 		"decimals neg":     {pane("line", "fields: {overrides: [{match: M, decimals: -1}]}, "), "fields.overrides[1].decimals -1: use 0 to 6"},
+		"color unknown":    {pane("stat", "fields: {overrides: [{match: M, color: red}]}, "), `fields.overrides[1].color "red": use one of blue, teal, violet, pink, lime, sky, purple, sand, ok, info, warn, error`},
 		"min over max":     {pane("table", "fields: {defaults: {min: 10, max: 5}}, "), "fields.defaults: min (10) must be less than max (5)"},
 		"min equals max":   {pane("table", "fields: {defaults: {min: 5, max: 5}}, "), "min (5) must be less than max (5)"},
 		"min vs defaults":  {pane("table", "fields: {defaults: {max: 5}, overrides: [{match: d, min: 8}]}, "), "fields.overrides[1]: min (8) must be less than max (5), with fields.defaults"},

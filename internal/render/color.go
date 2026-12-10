@@ -34,6 +34,37 @@ func Lerp(a, b RGB, t float64) RGB {
 	return RGB{f(a.R, b.R), f(a.G, b.G), f(a.B, b.B)}
 }
 
+// Luminance is c's WCAG relative luminance (0 black, 1 white).
+func Luminance(c RGB) float64 {
+	ch := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
+}
+
+// Contrast is the WCAG contrast ratio of a and b (1 to 21).
+func Contrast(a, b RGB) float64 {
+	la, lb := Luminance(a), Luminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+// Ink is the text color for a fill of bg (#205): near-white or the dark
+// background, whichever reads better on it.
+func Ink(bg RGB) RGB {
+	light, dark := Hex("#ffffff"), Hex("#0c1019")
+	if Contrast(dark, bg) > Contrast(light, bg) {
+		return dark
+	}
+	return light
+}
+
 // Gradient is a 3-stop color ramp: bottom, middle, top.
 type Gradient [3]RGB
 

@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/render"
 	"github.com/neilpeterson/termetry/internal/theme"
 )
@@ -50,3 +51,24 @@ func (c *Colors) For(key string) render.Gradient {
 // Other is the muted color of the "other" category: slate, the same in
 // every theme (#111).
 func Other(theme.Theme) render.RGB { return render.Other }
+
+// NamedColor is a field's color: config.Colors names the palette's colors
+// in order, then ok, info, warn and error (#205).
+func NamedColor(name string) (render.RGB, bool) {
+	switch name {
+	case "ok":
+		return render.StatusOK, true
+	case "info":
+		return render.StatusInfo, true
+	case "warn":
+		return render.StatusWarn, true
+	case "error":
+		return render.StatusError, true
+	}
+	for i, n := range config.Colors[:len(Palette)] {
+		if n == name {
+			return Palette[i], true
+		}
+	}
+	return render.RGB{}, false
+}

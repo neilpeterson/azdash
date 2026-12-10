@@ -366,3 +366,95 @@ func TestRecolor(t *testing.T) {
 		}
 	}
 }
+
+// threeRow is one row with three number fields, as a SQL scorecard returns.
+func threeRow(a, b, c float64) []frame.Frame {
+	return []frame.Frame{{Fields: []frame.Field{
+		{Name: "Non Compliant", Type: frame.Number, Values: []any{a}},
+		{Name: "Missed SLA", Type: frame.Number, Values: []any{b}},
+		{Name: "Approaching SLA", Type: frame.Number, Values: []any{c}},
+	}}}
+}
+
+// fillAt is the background of the first cell of the tile whose label is
+// label (a filled tile's color, shaded at its left edge).
+func fillAt(c *render.Canvas, x, y int) render.RGB { return c.At(x, y).BG }
+
+// TestFill (#205): color: background fills each tile; thresholds win, then
+// a named color, then the theme spread; the digits take the fill's ink.
+func TestFill(t *testing.T) {
+	if _, err := New(config.Pane{Options: map[string]any{"color": "rainbow"}}); err == nil || !strings.Contains(err.Error(), "color") {
+		t.Errorf("bad color accepted: %v", err)
+	}
+	w := data.PresetWindow("4h", now)
+	spec := config.Pane{Title: "scorecard", Type: "stat", Options: map[string]any{"color": "background", "sparkline": false, "delta": "none"},
+		Fields: &config.Fields{Overrides: []config.FieldOverride{
+			{Match: "Missed SLA", FieldConfig: config.FieldConfig{Thresholds: &config.Thresholds{Critical: fptr(1)}}},
+			{Match: "Approaching SLA", FieldConfig: config.FieldConfig{Color: "teal"}},
+		}}}
+	p := mustNew(t, spec)
+	p.SetData(w, threeRow(6459, 264, 434), nil)
+	vals := p.Values(threeRow(6459, 264, 434), time.Time{}, time.Time{})
+	ctx := widgets.DrawContext{Window: w, Theme: theme.Default, Hover: -1}
+	// teal is named: it takes no slot
+	if n := p.SpreadTiles(ctx, 90); n != 2 {
+		t.Errorf("SpreadTiles = %d, want 2", n)
+	}
+	// at 40 columns two tiles fit, largest first: Non Compliant and the
+	// teal one
+	if n := p.SpreadTiles(ctx, 40); n != 1 {
+		t.Errorf("SpreadTiles at 40 = %d, want 1 (what fits)", n)
+	}
+	want := map[string]render.RGB{
+		"Non Compliant":   theme.Default.G.At(0), // slot 0 of 2
+		"Missed SLA":      render.StatusError,    // past critical
+		"Approaching SLA": widgets.Palette[1],    // teal
+	}
+	for i, v := range vals {
+		if got := p.fillColor(v, ctx.Spread.Slot(i, 2), ctx); got != want[v.Label] {
+			t.Errorf("%s: fill %v, want %v", v.Label, got, want[v.Label])
+		}
+	}
+	cv := render.NewCanvas(90, 11)
+	p.Draw(cv, render.Rect{W: 90, H: 11}, ctx)
+	// the tiles are filled: the middle of each third has a non-background fill
+	for i := range 3 {
+		if bg := fillAt(cv, 1+88*i/3+15, 3); bg == render.Bg {
+			t.Errorf("tile %d not filled", i)
+		}
+	}
+	// the red tile's digits are drawn in its ink
+	if colored(cv, render.Ink(render.StatusError), "▀▄") == 0 {
+		t.Error("no digits in the fill's ink")
+	}
+	// color: value (the default) fills nothing
+	spec.Options = nil
+	q := mustNew(t, spec)
+	q.SetData(w, threeRow(6459, 264, 434), nil)
+	if q.SpreadTiles(ctx, 90) != 0 {
+		t.Error("an unfilled pane takes spread slots")
+	}
+}
+
+// TestSpreadSlot: the dashboard's filled tiles are evenly spaced from the
+// first stop to the last; one alone takes the middle; a pane on its own
+// spreads over its own tiles.
+func TestSpreadSlot(t *testing.T) {
+	cases := []struct {
+		s    widgets.Spread
+		i, n int
+		want float64
+	}{
+		{widgets.Spread{At: 0, Of: 4}, 0, 3, 0},
+		{widgets.Spread{At: 0, Of: 4}, 2, 3, 2.0 / 3},
+		{widgets.Spread{At: 3, Of: 4}, 0, 1, 1},
+		{widgets.Spread{At: 0, Of: 1}, 0, 1, 0.5},
+		{widgets.Spread{}, 1, 3, 0.5},
+		{widgets.Spread{}, 0, 1, 0.5},
+	}
+	for _, c := range cases {
+		if got := c.s.Slot(c.i, c.n); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%+v.Slot(%d, %d) = %v, want %v", c.s, c.i, c.n, got, c.want)
+		}
+	}
+}

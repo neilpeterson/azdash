@@ -109,6 +109,10 @@ type FieldConfig struct {
 	Max *float64 `yaml:"max,omitempty" json:"max,omitempty"`
 	// Thresholds give values a level: ok, warn or critical.
 	Thresholds *Thresholds `yaml:"thresholds,omitempty" json:"thresholds,omitempty"`
+	// Color names a fixed color for the field (#205): a categorical
+	// palette color or a status color (Colors). Today a stat pane's filled
+	// tiles use it.
+	Color string `yaml:"color,omitempty" json:"color,omitempty"`
 }
 
 // Thresholds are the values where a field turns warn and critical. Good is
@@ -174,6 +178,9 @@ func (c FieldConfig) over(o FieldConfig) FieldConfig {
 	if o.Thresholds != nil {
 		c.Thresholds = o.Thresholds
 	}
+	if o.Color != "" {
+		c.Color = o.Color
+	}
 	return c
 }
 
@@ -209,6 +216,10 @@ var (
 	Displays = []string{"auto", "text", "number", "time", "status", "meter"}
 	// Mappings are the built-in value mappings.
 	Mappings = []string{"http-status"}
+	// Colors are the names a field's color may take (#205): the categorical
+	// palette, in its order, then the status colors. They're the same in
+	// every theme.
+	Colors = []string{"blue", "teal", "violet", "pink", "lime", "sky", "purple", "sand", "ok", "info", "warn", "error"}
 	// Goods are thresholds' good directions; low is the default.
 	Goods = []string{"low", "high"}
 	// Themes is set by the theme package's names at init (see SetThemes) so
@@ -552,6 +563,9 @@ func checkField(at string, c FieldConfig, pe report) {
 	}
 	if c.Mapping != "" && !oneOf(c.Mapping, Mappings) {
 		pe("%s.mapping %q: use one of %s", at, c.Mapping, strings.Join(Mappings, ", "))
+	}
+	if c.Color != "" && !oneOf(c.Color, Colors) {
+		pe("%s.color %q: use one of %s", at, c.Color, strings.Join(Colors, ", "))
 	}
 	if c.Decimals != nil && (*c.Decimals < 0 || *c.Decimals > MaxDecimals) {
 		pe("%s.decimals %d: use 0 to %d", at, *c.Decimals, MaxDecimals)

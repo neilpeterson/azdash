@@ -29,12 +29,24 @@ var Reductions = []string{"auto", "last", "total", "avg", "min", "max"}
 // Deltas are the values of the delta option, previous first.
 var Deltas = []string{"previous", "none"}
 
+// ColorModes are the values of the color option, value first (#205).
+var ColorModes = []string{"value", "background"}
+
 // Reduce is how a series becomes one value.
 type Reduce string
 
 // UnmarshalJSON accepts only the reductions.
 func (r *Reduce) UnmarshalJSON(b []byte) error {
 	return oneOf(b, (*string)(r), "reduce", Reductions)
+}
+
+// ColorMode is what a tile's color paints: the value's digits, or the
+// whole tile.
+type ColorMode string
+
+// UnmarshalJSON accepts only the color modes.
+func (m *ColorMode) UnmarshalJSON(b []byte) error {
+	return oneOf(b, (*string)(m), "color", ColorModes)
 }
 
 // Delta is what the value is compared with.
@@ -73,6 +85,9 @@ type Options struct {
 	Delta Delta `json:"delta,omitempty"`
 	// Field pins one value: a number field's name, or a split's value.
 	Field string `json:"field,omitempty"`
+	// Color is value (the default: the digits take the color) or
+	// background (#205: each tile is filled with it).
+	Color ColorMode `json:"color,omitempty"`
 }
 
 func enumSchema(vs []string, desc string) map[string]any {
@@ -87,6 +102,7 @@ var schema = func() json.RawMessage {
 			"sparkline": map[string]any{"type": "boolean", "description": "One row of the series under the value (default true; time series only)."},
 			"delta":     enumSchema(Deltas, "previous (the default) shows the change from the previous window of the same length; none hides it."),
 			"field":     map[string]any{"type": "string", "description": "Show only this number field (or split value); default every one, as a row of tiles."},
+			"color":     enumSchema(ColorModes, "value (the default) colors the digits; background fills each tile: warn or error at a threshold level, else the field's color, else a spread of the theme's gradient across the dashboard's filled tiles."),
 		},
 	})
 	return b
@@ -159,6 +175,35 @@ func (p *Pane) SetPrevious(k string, fs []frame.Frame, err error) {
 }
 
 func (p *Pane) sparkline() bool { return p.opt.Sparkline == nil || *p.opt.Sparkline }
+
+func (p *Pane) filled() bool { return p.opt.Color == "background" }
+
+// SpreadTiles is how many tiles the pane fills from the theme's spread at
+// width w: 0 unless color is background; a tile with a named color takes
+// no slot.
+func (p *Pane) SpreadTiles(ctx widgets.DrawContext, w int) int {
+	if !p.filled() {
+		return 0
+	}
+	vals, _, _ := p.current(ctx)
+	return spreadCount(vals[:shownTiles(len(vals), w-2)])
+}
+
+// spreadCount is how many of vals take a slot on the spread.
+func spreadCount(vals []Value) int {
+	n := 0
+	for _, v := range vals {
+		if v.Config.Color == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// shownTiles is how many of n tiles fit in inW columns.
+func shownTiles(n, inW int) int {
+	return min(n, max(1, inW/MinTile))
+}
 
 // ---------- values ----------
 
@@ -438,11 +483,7 @@ func (p *Pane) previous(k string) (map[string]Value, bool) {
 // Draw renders the tiles.
 func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	vals, e, have := p.current(ctx)
-	inW := r.W - 2
-	shown := len(vals)
-	if most := max(1, inW/MinTile); shown > most {
-		shown = most
-	}
+	shown := shownTiles(len(vals), r.W-2)
 	caption := ctx.Caption()
 	if more := len(vals) - shown; more > 0 {
 		caption = widgets.Title(caption, fmt.Sprintf("+%d more", more))
@@ -492,6 +533,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		c.Text(in.X+2, in.Y, render.Clip(staleText(e.Err), in.W-4), render.Accent, false)
 		top++
 	}
+	slot, slots := 0, spreadCount(vals)
 	for i, v := range vals {
 		t := tiles[i]
 		t.H -= top - t.Y
@@ -504,13 +546,69 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if compare {
 			d = deltaOf(v, prev, span, ctx.Theme)
 		}
-		p.drawTile(c, t, v, label, d, full, ctx)
+		var fill *render.RGB
+		if p.filled() {
+			col := p.fillColor(v, ctx.Spread.Slot(slot, slots), ctx)
+			fill = &col
+			if v.Config.Color == "" {
+				slot++
+			}
+		}
+		p.drawTile(c, t, v, label, d, full, fill, ctx)
+	}
+}
+
+// fillColor is a filled tile's color (#205): warn or error at that
+// threshold level, else the field's named color, else its slot on the
+// theme's gradient.
+func (p *Pane) fillColor(v Value, slot float64, ctx widgets.DrawContext) render.RGB {
+	if v.OK {
+		if col, ok := widgets.LevelColor(widgets.LevelOf(v.Config, v.V), ctx.Theme); ok {
+			return col
+		}
+	}
+	if col, ok := widgets.NamedColor(v.Config.Color); ok {
+		return col
+	}
+	return ctx.Theme.G.At(slot)
+}
+
+// paintFill fills a tile with col, shaded a little darker at the left and
+// lighter at the right, leaving a column free at each side so tiles in a
+// row stand apart.
+func paintFill(c *render.Canvas, t render.Rect, col render.RGB) {
+	x0, x1 := t.X+1, t.X+t.W-1
+	for x := x0; x < x1; x++ {
+		f := float64(x-x0) / float64(max(1, x1-x0-1))
+		shade := render.Lerp(render.Lerp(col, render.Bg, 0.12), render.Lerp(col, render.Hex("#ffffff"), 0.12), f)
+		for y := t.Y; y < t.Y+t.H; y++ {
+			c.Set(x, y, ' ', render.Text, false)
+			c.Paint(x, y, shade)
+		}
 	}
 }
 
 // drawTile draws one value: a label, the value (big digits, or one bold
-// line in compact mode), the sparkline and the delta, centered.
-func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, d delta, full bool, ctx widgets.DrawContext) {
+// line in compact mode), the sparkline and the delta, centered. With fill,
+// the tile is filled with that color and everything on it is drawn in the
+// ink that reads on it.
+func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, d delta, full bool, fill *render.RGB, ctx widgets.DrawContext) {
+	// colors: on a filled tile, one ink (labels and the delta softened
+	// toward the fill)
+	labelCol, unitCol := render.Dim, render.Dim
+	var ink, soft render.RGB
+	if fill != nil {
+		paintFill(c, t, *fill)
+		ink = render.Ink(*fill)
+		soft = render.Lerp(ink, *fill, 0.3)
+		labelCol, unitCol = soft, soft
+		if d.text != "" {
+			d.col = soft
+			if d.bold {
+				d.col = ink
+			}
+		}
+	}
 	spark := p.sparkline() && v.Series && len(v.Vals) > 1
 	rows := 1
 	if full {
@@ -542,7 +640,7 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 	if full {
 		if label != "" {
 			l := render.Clip(label, inner.W)
-			c.Text(center(render.Width(l)), y, l, render.Dim, false)
+			c.Text(center(render.Width(l)), y, l, labelCol, false)
 		}
 		y++
 		w := bigWidth(num)
@@ -551,9 +649,13 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 			uw = 1 + render.Width(unit)
 		}
 		x := center(w + uw)
-		drawBig(c, x, y, num, ctx, lvl)
+		if fill != nil {
+			drawBigIn(c, x, y, num, func(int) render.RGB { return ink }, soft)
+		} else {
+			drawBig(c, x, y, num, ctx, lvl)
+		}
 		if unit != "" {
-			c.Text(x+w+1, y+2, unit, render.Dim, false)
+			c.Text(x+w+1, y+2, unit, unitCol, false)
 		}
 		y += 3
 	} else {
@@ -572,18 +674,25 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 		}
 		x := center(w)
 		if l != "" {
-			x = c.Text(x, y, l, render.Dim, false) + 2
+			x = c.Text(x, y, l, labelCol, false) + 2
 		}
 		col := valueColor(ctx, lvl)
+		if fill != nil {
+			col = ink
+		}
 		x = c.Text(x, y, num, col, true)
 		if unit != "" {
-			c.Text(x+1, y, unit, render.Dim, false)
+			c.Text(x+1, y, unit, unitCol, false)
 		}
 		y++
 	}
 	if spark && y < room {
 		w := min(inner.W, len(v.Vals))
-		drawSpark(c, center(w), y, w, v, ctx)
+		var on *render.RGB
+		if fill != nil {
+			on = &soft
+		}
+		drawSpark(c, center(w), y, w, v, on, ctx)
 		y++
 	}
 	if d.text != "" && y < room {
@@ -594,7 +703,7 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 		x := center(render.Width(txt))
 		x = c.Text(x, y, render.Clip(d.text, inner.W), d.col, d.bold)
 		if txt != d.text {
-			c.Text(x+2, y, d.vs, render.Dim, false)
+			c.Text(x+2, y, d.vs, labelCol, false)
 		}
 	}
 }

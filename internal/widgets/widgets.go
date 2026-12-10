@@ -78,6 +78,34 @@ type Type struct {
 // The interfaces below are optional capabilities: the app checks a widget
 // for each one and never for a concrete widget type.
 
+// Spreader is implemented by widgets that fill tiles with the theme's
+// gradient (#205: a stat pane with color: background). Before a frame is
+// drawn, the app asks each one how many tiles it will fill at width w, and
+// spreads the gradient over every tile on the dashboard in file order
+// (DrawContext.Spread).
+type Spreader interface {
+	SpreadTiles(ctx DrawContext, w int) int
+}
+
+// Spread places a pane's filled tiles on the dashboard's theme spread: its
+// first tile is slot At of Of. Of 0 = the pane is on its own (the query
+// editor's preview), so it spreads over its own tiles.
+type Spread struct{ At, Of int }
+
+// Slot is where tile i of n (this pane's) sits on the gradient, 0..1: the
+// dashboard's tiles are evenly spaced from the first stop to the last, and
+// a lone tile takes the middle.
+func (s Spread) Slot(i, n int) float64 {
+	at, of := s.At+i, s.Of
+	if of == 0 {
+		at, of = i, n
+	}
+	if of <= 1 {
+		return 0.5
+	}
+	return float64(at) / float64(of-1)
+}
+
 // Comparer is implemented by widgets whose Type sets Compare.
 type Comparer interface {
 	// SetPrevious stores the previous window's frames for the window with
@@ -167,6 +195,9 @@ type DrawContext struct {
 	// Subtitle and CaptionText are the pane's overrides of Name and the
 	// connection's caption (#143); nil keeps the connection's, "" hides.
 	Subtitle, CaptionText *string
+	// Spread places a Spreader's filled tiles on the dashboard's spread of
+	// the theme's gradient (#205).
+	Spread Spread
 }
 
 // Name is the data's short name for the title (the first query's).

@@ -75,14 +75,19 @@ func fits(v Value, w int) bool {
 // theme gradient, or flat in the warn or critical color at that level.
 func drawBig(c *render.Canvas, x, y int, num string, ctx widgets.DrawContext, l widgets.Level) {
 	flat, isFlat := widgets.LevelColor(l, ctx.Theme)
-	px := func(row int) render.RGB { // pixel row 0..5, top to bottom
+	drawBigIn(c, x, y, num, func(row int) render.RGB {
 		if isFlat {
 			return flat
 		}
 		return ctx.Theme.G.At(1 - 0.8*float64(row)/5)
-	}
+	}, render.Dim)
+}
+
+// drawBigIn draws num in big digits, each pixel row (0..5, top to bottom)
+// in px's color; dash colors the "–" of no value.
+func drawBigIn(c *render.Canvas, x, y int, num string, px func(row int) render.RGB, dash render.RGB) {
 	if num == "–" { // no value
-		c.Text(x, y+1, "–", render.Dim, false)
+		c.Text(x, y+1, "–", dash, false)
 		return
 	}
 	for _, r := range num {
@@ -115,7 +120,8 @@ var bars = []rune("▁▂▃▄▅▆▇█")
 // mean of its points, its height on the field's scale (from 0 for sums and
 // counts, else from the lowest value), its color along the theme gradient,
 // or the warn or critical color when the cell is at that level.
-func drawSpark(c *render.Canvas, x, y, w int, v Value, ctx widgets.DrawContext) {
+// On a filled tile, on is the one color every cell takes.
+func drawSpark(c *render.Canvas, x, y, w int, v Value, on *render.RGB, ctx widgets.DrawContext) {
 	if w <= 0 {
 		return
 	}
@@ -154,6 +160,9 @@ func drawSpark(c *render.Canvas, x, y, w int, v Value, ctx widgets.DrawContext) 
 		col := ctx.Theme.G.At(float64(j) / float64(max(1, w-1)))
 		if lc, ok := widgets.LevelColor(widgets.LevelOf(v.Config, cv), ctx.Theme); ok {
 			col = lc
+		}
+		if on != nil {
+			col = *on
 		}
 		c.Set(x+j, y, bars[int(math.Round(f*float64(len(bars)-1)))], col, false)
 	}
