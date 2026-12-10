@@ -157,7 +157,7 @@ Only the azure connector (`internal/connect/azure`) and `cmd/termetry` use these
 
 ```go
 type Canvas struct{ ... }                       // cells with rune, fg, bg, bold; String() → truecolor ANSI
-func (c *Canvas) Box(r Rect, hotkey int, title, footer string) Rect
+func (c *Canvas) Box(r Rect, title, footer string) Rect
 func (c *Canvas) Meter(x, y, w int, frac float64, g Gradient)
 
 type Line struct { Key string; Vals []float64; Gradient Gradient; Fill bool }

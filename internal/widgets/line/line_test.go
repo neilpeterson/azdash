@@ -96,8 +96,8 @@ func draw(p *Pane, ctx widgets.DrawContext) string {
 // TestTitle: the title names the pane and source, not a chart style (#154).
 func TestTitle(t *testing.T) {
 	p, w := fake(true, "")
-	out := draw(p, widgets.DrawContext{Window: w, Hover: -1, Hotkey: 1})
-	for _, s := range []string{"¹apim · apim", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "12 PM", "2 PM", "UTC+00:00"} {
+	out := draw(p, widgets.DrawContext{Window: w, Hover: -1})
+	for _, s := range []string{"╭─ apim · apim ", "Requests (sum) by GatewayResponseCodeCategory", "2xx", "4xx", "peak", "12 PM", "2 PM", "UTC+00:00"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q\n%s", s, out)
 		}

@@ -75,7 +75,7 @@ func flat(n int, v float64) []float64 {
 func draw(t *testing.T, p *Pane, w data.Window, cw, ch int) *render.Canvas {
 	t.Helper()
 	c := render.NewCanvas(cw, ch)
-	p.Draw(c, render.Rect{W: cw, H: ch}, widgets.DrawContext{Window: w, Theme: theme.Default, Hover: -1, Hotkey: 1})
+	p.Draw(c, render.Rect{W: cw, H: ch}, widgets.DrawContext{Window: w, Theme: theme.Default, Hover: -1})
 	return c
 }
 

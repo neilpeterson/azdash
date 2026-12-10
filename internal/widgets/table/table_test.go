@@ -58,7 +58,7 @@ func draw(p *Pane, w data.Window, W, H int) string {
 
 func drawCtx(p *Pane, ctx widgets.DrawContext, W, H int) string {
 	c := render.NewCanvas(W, H)
-	ctx.Theme, ctx.Hotkey, ctx.Hover = theme.Default, 3, -1
+	ctx.Theme, ctx.Hover = theme.Default, -1
 	if ctx.Desc == nil {
 		ctx.Desc = desc
 	}
@@ -336,7 +336,7 @@ func thresholdTable(fields *config.Fields) (*render.Canvas, theme.Theme) {
 	p.SetData(w, frames(tb), nil)
 	c := render.NewCanvas(100, 16)
 	th := theme.Default
-	p.Draw(c, render.Rect{W: 100, H: 16}, widgets.DrawContext{Window: w, Theme: th, Hover: -1, Hotkey: 1, Desc: desc})
+	p.Draw(c, render.Rect{W: 100, H: 16}, widgets.DrawContext{Window: w, Theme: th, Hover: -1, Desc: desc})
 	return c, th
 }
 

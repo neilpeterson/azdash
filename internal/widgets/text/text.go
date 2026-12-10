@@ -179,7 +179,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if more := n - p.scroll - rows; more > 0 {
 		foot = fmt.Sprintf("↓ %d more", more)
 	}
-	in := c.Box(r, ctx.Hotkey, p.spec.Title, foot)
+	in := c.Box(r, p.spec.Title, foot)
 	widgets.Border(c, r, ctx)
 	p.body = render.Rect{X: in.X, Y: in.Y, W: in.W, H: rows}
 	x0, w := in.X+pad, max(0, in.W-2*pad)

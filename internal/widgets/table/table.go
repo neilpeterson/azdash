@@ -624,7 +624,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if ok && len(t.Rows) > 0 && ctx.Placeholder == "" {
 		lay = p.layout(t, render.Inner(r), long) // first: the caption counts hidden columns
 	}
-	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx, t, ok, r.W-6))
+	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx, t, ok, r.W-6))
 	widgets.Border(c, r, ctx)
 	th := ctx.Theme
 	if widgets.Waiting(c, in, ctx, ok, e.Err) {

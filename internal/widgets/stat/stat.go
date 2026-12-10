@@ -447,7 +447,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if more := len(vals) - shown; more > 0 {
 		caption = widgets.Title(caption, fmt.Sprintf("+%d more", more))
 	}
-	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), caption)
+	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), caption)
 	widgets.Border(c, r, ctx)
 	if in.W < 4 || in.H < 1 {
 		return

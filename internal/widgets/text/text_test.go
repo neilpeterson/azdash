@@ -77,7 +77,7 @@ func TestGolden(t *testing.T) {
 		{"literal", "<b>html</b> ![img](https://x.example/i.png)\n| a | b |\n#### four"},
 	}
 	for _, c := range cases {
-		_, cv := draw(t, c.md, 48, 12, widgets.DrawContext{Hotkey: 1})
+		_, cv := draw(t, c.md, 48, 12, widgets.DrawContext{})
 		golden(t, "text-"+c.name, cv.String())
 	}
 }

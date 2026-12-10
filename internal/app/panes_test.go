@@ -393,7 +393,7 @@ panes:
 		if strings.Count(out, def.Name) != 1 && typ != "table" {
 			t.Errorf("%s: the source name shows on an overridden pane:\n%s", typ, out)
 		}
-		if !regexp.MustCompile(`³c ──`).MatchString(out) {
+		if !regexp.MustCompile(`╭─ c ──`).MatchString(out) {
 			t.Errorf("%s: hidden subtitle still drawn:\n%s", typ, out)
 		}
 		if !regexp.MustCompile(`╰─{4}|╰─ 5 rows · query order ─`).MatchString(out[strings.LastIndex(out, "╰"):]) {

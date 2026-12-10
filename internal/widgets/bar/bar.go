@@ -216,7 +216,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 	// the caption and +k more are known only after layout; draw the box
 	// first and the caption after
-	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), "")
+	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), "")
 	widgets.Border(c, r, ctx)
 	caption := ctx.Caption()
 	defer func() { footer(c, r, caption) }()

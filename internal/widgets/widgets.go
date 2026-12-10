@@ -155,7 +155,6 @@ type DrawContext struct {
 	Hover          float64 // shared crosshair position across the plot; < 0 = none
 	Inspect        bool    // crosshair, markers and tooltip on
 	Drag           *[2]float64
-	Hotkey         int
 	ID             int       // stable pane index, for image ids
 	Now            time.Time // for the draw-in animation
 	Flash          float64   // 0..1 border flash after a change

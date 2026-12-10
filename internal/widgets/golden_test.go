@@ -97,7 +97,7 @@ func TestGoldenNoNewKeys(t *testing.T) {
 	}
 	value := series(w, "Location", regions, keys)
 	ctx := func(style string, th theme.Theme, caption string) widgets.DrawContext {
-		return widgets.DrawContext{Window: w, Theme: th, Hover: -1, Hotkey: 1, Now: now.Add(time.Hour),
+		return widgets.DrawContext{Window: w, Theme: th, Hover: -1, Now: now.Add(time.Hour),
 			Desc: []connect.Description{{Name: "apim", Caption: caption, From: "Azure Monitor"}}}
 	}
 	for _, st := range []string{"blocks"} { // pixels needs a compositor; its goldens are below
@@ -146,7 +146,6 @@ func TestGoldenNoNewKeys(t *testing.T) {
 	p.SetData(w, tf, nil)
 	c := render.NewCanvas(120, 20)
 	tctx := ctx("", theme.ByName("tide"), "logs · AzureDiagnostics")
-	tctx.Hotkey = 3
 	p.Draw(c, render.Rect{W: 120, H: 20}, tctx)
 	golden(t, "table", c.String())
 }

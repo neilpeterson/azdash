@@ -29,7 +29,7 @@ Go was chosen over Rust because the Go Azure SDK is mature and covers Monitor qu
 The look is the product: slick, modern and smooth. See the Chart styles and Pane types sections of [docs/spec.md](docs/spec.md) for detail.
 - Smooth line charts: monotone curves (no overshoot), a gradient area fill that fades into an owned dark background, errors drawn in front, last-value tags, a hairline grid.
 - Charts draw one way, chosen by the terminal (#154): `pixels` draws real anti-aliased images through the Kitty graphics protocol where the terminal supports it, and eighth-block text (`blocks`) everywhere else. There is no style setting.
-- Rounded boxes (`╭╮╰╯`) with titles inset into the top border; superscript number = pane hotkey; a dim caption in the bottom border.
+- Rounded boxes (`╭╮╰╯`) with titles inset into the top border; a dim caption in the bottom border.
 - Two text tones: dim labels, bright right-aligned values.
 - Gradient meters (per-cell color along the bar) in tables.
 - Truecolor only.

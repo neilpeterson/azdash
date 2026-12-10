@@ -314,7 +314,7 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 		}
 		p.Draw(c, pr, p.context(widgets.DrawContext{
 			Window: ed.win, Theme: th, Pixels: m.o.Pixels, OnScreen: true, Hover: -1,
-			Hotkey: ed.idx + 1, ID: previewID, Now: m.o.Now(), Loading: loading, Selected: ed.onPreview,
+			ID: previewID, Now: m.o.Now(), Loading: loading, Selected: ed.onPreview,
 		}))
 	} else {
 		c.Frame(pr, render.Border)

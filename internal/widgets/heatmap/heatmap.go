@@ -179,7 +179,7 @@ func (p *Pane) grid(ctx widgets.DrawContext) (Grid, widgets.Entry, bool) {
 // Draw renders the legend, the cells, the y labels, the time axis and the
 // hover overlay.
 func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
-	in := c.Box(r, ctx.Hotkey, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx))
+	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), p.caption(ctx))
 	widgets.Border(c, r, ctx)
 	p.graph, p.tm = render.Rect{}, chart.Time{}
 

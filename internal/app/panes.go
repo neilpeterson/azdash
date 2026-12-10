@@ -247,7 +247,7 @@ type unknown struct {
 
 func (unknown) SetData(data.Window, []frame.Frame, error) {}
 func (u unknown) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
-	in := c.Box(r, ctx.Hotkey, widgets.Title(u.spec.Type, u.spec.Title), "")
+	in := c.Box(r, widgets.Title(u.spec.Type, u.spec.Title), "")
 	widgets.Border(c, r, ctx)
 	widgets.Center(c, in, u.why, render.Accent)
 }
