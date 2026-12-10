@@ -1,6 +1,6 @@
 # Writing a connector
 
-A connector is a kind of data source compiled into termetry: `azure` and `github` today, with Azure Data Explorer and SQL being designed. `internal/connect/azure` is the reference for an SDK-based connector, `internal/connect/github` for one that makes plain HTTP calls. A connection is a named, configured instance of a connector, declared in a dashboard's `connections:` or in settings.yaml. This guide is the contract a connector meets. It is derived from docs/spec.md (Widgets and data connections: the connector contract), which stays the source of truth.
+A connector is a kind of data source compiled into termetry: `azure`, `github` and `sqlserver` today, with Azure Data Explorer being designed. `internal/connect/azure` is the reference for an SDK-based connector, `internal/connect/github` for one that makes plain HTTP calls. A connection is a named, configured instance of a connector, declared in a dashboard's `connections:` or in settings.yaml. This guide is the contract a connector meets. It is derived from docs/spec.md (Widgets and data connections: the connector contract), which stays the source of truth.
 
 The idea, borrowed from Grafana: connectors and widgets never know about each other. A connector turns a query into **frames**, and any widget that accepts those frames can draw them.
 
@@ -75,7 +75,7 @@ Optional, found by type assertion on the connection: `Describer` (a query's shor
 
 ## What every connector promises
 
-- **Read-only.** A dashboard never changes what it reads. An HTTP connector declares its allowlist, a `guard.List` of the methods, hosts and paths its queries need (GET where it can; a POST only for an endpoint that can't write), and builds its client on it: `List.Transport(next)` for a plain `http.Client`, `List.Policy()` for an Azure SDK pipeline. The guard refuses everything else before it's sent and writes the audit log. Add the token below the guard, so a refused request never asks for one. Others open read-only sessions (for example SQL with `ApplicationIntent=ReadOnly`), and their guide recommends a read-only role.
+- **Read-only.** A dashboard never changes what it reads. An HTTP connector declares its allowlist, a `guard.List` of the methods, hosts and paths its queries need (GET where it can; a POST only for an endpoint that can't write), and builds its client on it: `List.Transport(next)` for a plain `http.Client`, `List.Policy()` for an Azure SDK pipeline. The guard refuses everything else before it's sent and writes the audit log. Add the token below the guard, so a refused request never asks for one. A connector that doesn't speak HTTP checks each query before sending it (`sqlserver`: `Check`, a single `SELECT`), writes every query, allowed or refused, with `guard.AuditQuery`, and its guide says the database's permissions are the guarantee and recommends a read-only role. See `internal/connect/sqlserver`.
 - **No credentials.** Sign-in belongs to another tool (the Azure CLI, `gh`, the OS credential store). Never ask for, store, cache or log a secret.
 - **Safe to call concurrently.** `Query` runs from several goroutines at once.
 - **Stable frames.** Field names are unique within a frame (labels tell series of the same name apart), and their order is stable from one fetch to the next.

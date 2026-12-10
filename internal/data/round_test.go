@@ -2,6 +2,8 @@ package data
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -331,5 +333,25 @@ func TestRoundBatchMismatch(t *testing.T) {
 		if m.Err == nil || !strings.Contains(m.Err.Error(), "returned 0 results for 2 queries") {
 			t.Errorf("%s: %v", m.Source, m.Err)
 		}
+	}
+}
+
+// slowSource waits out its context and returns the driver's raw error.
+type slowSource struct{}
+
+func (slowSource) ID() string { return "slow" }
+func (slowSource) Fetch(ctx context.Context, w Window) ([]frame.Frame, error) {
+	<-ctx.Done()
+	return nil, fmt.Errorf("mssql: %w", ctx.Err())
+}
+
+// TestTimedOutMessage: a fetch its own limit ended reads "timed out after
+// 45s", not "context deadline exceeded", and still is a deadline error.
+func TestTimedOutMessage(t *testing.T) {
+	l := NewLoader("")
+	l.Timeout = 20 * time.Millisecond
+	msg := l.Fetch(slowSource{}, PresetWindow("4h", time.Now()))().(Msg)
+	if msg.Err == nil || msg.Err.Error() != "timed out after 20ms" || !errors.Is(msg.Err, context.DeadlineExceeded) {
+		t.Errorf("err %v", msg.Err)
 	}
 }

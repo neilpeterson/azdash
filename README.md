@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml/badge.svg)](https://github.com/neilpeterson/termetry/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neilpeterson/termetry/badge)](https://scorecard.dev/viewer/?uri=github.com/neilpeterson/termetry)
 
-Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables and stats in any truecolor terminal. Today termetry reads Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights), and GitHub issues, pull requests and Actions runs.
+Beautiful, fast terminal dashboards for your telemetry: smooth charts, tables and stats in any truecolor terminal. Today termetry reads Azure Monitor metrics and Log Analytics KQL (a resource's logs, a whole workspace or Application Insights), GitHub issues, pull requests and Actions runs, and SQL queries on Azure SQL Database and SQL Managed Instance.
 
 ## Quickstart
 
@@ -24,7 +24,7 @@ Then hover a chart for exact values, drag across one to zoom every pane, select 
 
 Run `termetry <dashboard>` and the dashboard renders in your terminal. termetry handles no credentials of its own: for Azure it uses your existing `az login`, for GitHub your `gh auth login`. Dashboards are YAML files you can keep in a repo. Cached data shows at once, then refreshes in the background.
 
-The aim is Grafana in the terminal: one dashboard format over many sources. Azure Monitor and Log Analytics came first, then GitHub; Azure Data Explorer and SQL are being designed.
+The aim is Grafana in the terminal: one dashboard format over many sources. Azure Monitor and Log Analytics came first, then GitHub and SQL Server; Azure Data Explorer is being designed.
 
 termetry was called azdash before its first release.
 
@@ -64,12 +64,13 @@ Smooth line charts with a gradient fill that fades into the background, a hairli
 - **Azure Monitor metrics:** any resource's platform metrics, with an aggregation and a split by dimension.
 - **Log Analytics KQL:** a resource's logs, a whole workspace, or an Application Insights component's telemetry.
 - **GitHub:** a repository's issues, pull requests and Actions runs, as tables or as counts over time.
+- **SQL Server:** `SELECT` queries on Azure SQL Database and SQL Managed Instance, as tables or time series, signed in with `az login`.
 
-A pane can chart several queries from different resources on one time axis. Sign-in belongs to the source's own tool (`az login`, `gh auth login`).
+A pane can chart several queries from different resources on one time axis. Sign-in belongs to the source's own tool (`az login`, `gh auth login`): termetry never takes a password.
 
 ### Read-only
 
-termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where). A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache. A Reader-only identity is still a good backstop.
+termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache. A Reader-only identity is still a good backstop.
 
 ## Getting started
 
@@ -168,7 +169,7 @@ panes:
     query: { connection: app, kind: runs, workflow: ci.yml, count: created, split: conclusion }
 ```
 
-The full format, with workspace and Application Insights queries, GitHub queries, several queries, field settings, named and shared connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
+The full format, with workspace and Application Insights queries, GitHub and SQL Server queries, several queries, field settings, named and shared connections and placeholders, is in [docs/dashboards.md](docs/dashboards.md).
 
 ## Commands
 

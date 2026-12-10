@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -259,8 +260,33 @@ func (l *Loader) single(f *fetch) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), f.timeout)
 		defer cancel()
 		r, err := f.src.Fetch(ctx, f.fw)
-		return l.finish(f, r, err)
+		return l.finish(f, r, timedOut(ctx, err, f.timeout))
 	}
+}
+
+// TimedOut is a fetch that ran past its time limit (Timeout on a first
+// load, BackgroundTimeout behind cached data); it reads "timed out after
+// 45s", as termetry check says, instead of the driver's "context deadline
+// exceeded".
+type TimedOut struct {
+	After time.Duration
+	Err   error
+}
+
+func (e *TimedOut) Error() string { return "timed out after " + e.After.String() }
+func (e *TimedOut) Unwrap() error { return e.Err }
+
+// timedOut names a fetch's error as a timeout when the fetch's own limit
+// ended it and the connector passed the deadline through untranslated.
+func timedOut(ctx context.Context, err error, after time.Duration) error {
+	if err == nil || ctx.Err() != context.DeadlineExceeded || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var named interface{ ErrorDetail() string }
+	if errors.As(err, &named) {
+		return err // the connector already explained it
+	}
+	return &TimedOut{After: after, Err: err}
 }
 
 // batch sets each fetch's command for a group sharing one FetchMany call:
@@ -278,6 +304,9 @@ func (l *Loader) batch(fs []*fetch) {
 		ctx, cancel := context.WithTimeout(context.Background(), fs[0].timeout)
 		defer cancel()
 		rs := fs[0].src.(Batcher).FetchMany(ctx, srcs, fs[0].fw)
+		for i := range rs {
+			rs[i].Err = timedOut(ctx, rs[i].Err, fs[0].timeout)
+		}
 		if len(rs) != len(fs) { // a connector bug: don't guess who got what
 			err := fmt.Errorf("a batch returned %d results for %d queries", len(rs), len(fs))
 			rs = make([]Result, len(fs))
