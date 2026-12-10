@@ -216,3 +216,53 @@ func TestParametersUses(t *testing.T) {
 		t.Error("Clone shares choices")
 	}
 }
+
+// TestDisplayNameParams (#209): a field's displayName takes ${param}
+// values when the file resolves, keeps ${value} (the split value) for the
+// widget, keeps "" (hidden), and an unknown ${x} is an error.
+func TestDisplayNameParams(t *testing.T) {
+	src := `name: x
+parameters:
+  - {name: env, type: choice, choices: [prod, staging]}
+panes:
+  - title: t
+    type: stat
+    fields:
+      defaults: {displayName: "${value} in ${env}"}
+      overrides:
+        - {match: a, displayName: ""}
+        - {match: b, displayName: "cost $${x}"}
+    query: {kind: metrics, resource: /subscriptions/s/resourceGroups/g/providers/P/x/y, metric: M}
+`
+	d, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Resolve(map[string]string{"env": "staging"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := r.Panes[0].Fields
+	if got := *f.Defaults.DisplayName; got != "${value} in staging" {
+		t.Errorf("defaults: %q", got)
+	}
+	if got := *f.Overrides[0].DisplayName; got != "" {
+		t.Errorf("hidden: %q", got)
+	}
+	if got := *f.Overrides[1].DisplayName; got != "cost ${x}" {
+		t.Errorf("escape: %q", got)
+	}
+	if got := *d.Panes[0].Fields.Defaults.DisplayName; got != "${value} in ${env}" {
+		t.Errorf("the original changed: %q", got)
+	}
+	if !d.Uses("env") {
+		t.Error("env is used by a displayName")
+	}
+	bad, err := Parse([]byte(strings.Replace(src, "${env}", "${nope}", 1)))
+	if err == nil {
+		_, err = bad.Resolve(nil)
+	}
+	if err == nil || !strings.Contains(err.Error(), "displayName") || !strings.Contains(err.Error(), "nope") {
+		t.Errorf("unknown parameter: %v", err)
+	}
+}

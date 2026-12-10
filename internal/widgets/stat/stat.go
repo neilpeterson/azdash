@@ -212,6 +212,7 @@ func shownTiles(n, inW int) int {
 type Value struct {
 	Key    string // matches the same series in the previous window
 	Label  string
+	Split  string // the split value ("" = not split), for ${value}
 	Config config.FieldConfig
 	Agg    string    // the source's aggregation ("" = unknown)
 	Vals   []float64 // over time, oldest first (NaN = missing); one value for a one-row frame
@@ -323,14 +324,14 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 			if x, ok := widgets.Number(first(fl.Values)); ok {
 				v = x
 			}
-			label := fl.Name
+			label, split := fl.Name, ""
 			if l, ok := labelOf(fl); ok {
-				label = l
+				label, split = l, l
 				if len(names) > 1 {
 					label = fl.Name + " · " + l
 				}
 			}
-			out = append(out, Value{Key: key(fi, fl.Name, label), Label: label, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Vals: []float64{v}})
+			out = append(out, Value{Key: key(fi, fl.Name, label), Label: label, Split: split, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Vals: []float64{v}})
 		}
 		return out
 	}
@@ -373,15 +374,19 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 			if len(strs) > 0 {
 				label, labeled = split, true
 			}
+			sv := ""
 			if !labeled {
 				label = fl.Name
-			} else if len(names) > 1 {
-				label = fl.Name + " · " + label
+			} else {
+				sv = label
+				if len(names) > 1 {
+					label = fl.Name + " · " + label
+				}
 			}
 			k := key(fi, fl.Name, label)
 			g := groups[k]
 			if g == nil {
-				g = &acc{v: Value{Key: k, Label: label, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Series: true}}
+				g = &acc{v: Value{Key: k, Label: label, Split: sv, Config: widgets.Settings(fields, fl), Agg: fl.Config.Aggregation, Series: true}}
 				groups[k] = g
 				order = append(order, k)
 			}
@@ -538,10 +543,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		t := tiles[i]
 		t.H -= top - t.Y
 		t.Y = top
-		label := v.Label
-		if single && v.Series {
-			label = reductionName(p.opt.Reduce, v.Agg)
-		}
+		label := tileLabel(v, single, p.opt.Reduce)
 		var d delta
 		if compare {
 			d = deltaOf(v, prev, span, ctx.Theme)
@@ -612,7 +614,10 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 	spark := p.sparkline() && v.Series && len(v.Vals) > 1
 	rows := 1
 	if full {
-		rows = 4 // label and three rows of digits
+		rows = 3 // three rows of digits
+		if label != "" {
+			rows++ // and the label
+		}
 	}
 	if spark {
 		rows++
@@ -641,8 +646,8 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 		if label != "" {
 			l := render.Clip(label, inner.W)
 			c.Text(center(render.Width(l)), y, l, labelCol, false)
+			y++
 		}
-		y++
 		w := bigWidth(num)
 		uw := 0
 		if unit != "" {
@@ -713,6 +718,19 @@ func valueColor(ctx widgets.DrawContext, l widgets.Level) render.RGB {
 		return col
 	}
 	return ctx.Theme.G.At(0.85)
+}
+
+// tileLabel is a tile's top line: the field's displayName when set ("" =
+// none, ${value} = the split value, #209), else how a lone series was
+// reduced, else the field or split name.
+func tileLabel(v Value, single bool, r Reduce) string {
+	if n := v.Config.DisplayName; n != nil {
+		return strings.ReplaceAll(*n, "${value}", v.Split)
+	}
+	if single && v.Series {
+		return reductionName(r, v.Agg)
+	}
+	return v.Label
 }
 
 // reductionName labels a single series' value by how it was reduced.

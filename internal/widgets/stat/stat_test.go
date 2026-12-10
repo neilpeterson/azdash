@@ -458,3 +458,52 @@ func TestSpreadSlot(t *testing.T) {
 		}
 	}
 }
+
+func sptr(s string) *string { return &s }
+
+// TestDisplayName (#209): displayName replaces a tile's label, "" hides it
+// (the digits move up), and ${value} is the split value.
+func TestDisplayName(t *testing.T) {
+	w := data.PresetWindow("4h", now)
+	// a lone series: "total" becomes the display name
+	p := mustNew(t, config.Pane{Title: "n", Type: "stat", Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: sptr("requests (4h)")}}})
+	p.SetData(w, series(w, "sum", map[string][]float64{"": flat(10, 5)}), nil)
+	if out := draw(t, p, w, 40, 11).Plain(); !strings.Contains(out, "requests (4h)") || strings.Contains(out, "total") {
+		t.Errorf("lone series:\n%s", out)
+	}
+	// a split: ${value} per tile
+	p = mustNew(t, config.Pane{Title: "n", Type: "stat", Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: sptr("${value} calls")}}})
+	p.SetData(w, series(w, "sum", map[string][]float64{"east": flat(10, 5), "west": flat(10, 3)}), nil)
+	if out := draw(t, p, w, 60, 11).Plain(); !strings.Contains(out, "east calls") || !strings.Contains(out, "west calls") {
+		t.Errorf("split:\n%s", out)
+	}
+	// one row, one field renamed by an override, one hidden
+	p = mustNew(t, config.Pane{Title: "n", Type: "stat", Fields: &config.Fields{Overrides: []config.FieldOverride{
+		{Match: "Non Compliant", FieldConfig: config.FieldConfig{DisplayName: sptr("open")}},
+		{Match: "Missed SLA", FieldConfig: config.FieldConfig{DisplayName: sptr("")}},
+	}}, Options: map[string]any{"sparkline": false, "delta": "none"}})
+	p.SetData(w, threeRow(6459, 264, 434), nil)
+	out := draw(t, p, w, 90, 11).Plain()
+	if !strings.Contains(out, "open") || strings.Contains(out, "Non Compliant") || strings.Contains(out, "Missed SLA") || !strings.Contains(out, "Approaching SLA") {
+		t.Errorf("one row:\n%s", out)
+	}
+	// a hidden label frees its row: the digits start one row higher
+	top := func(c *render.Canvas, x0, x1 int) int {
+		for y := 0; y < c.H; y++ {
+			for x := x0; x < x1; x++ {
+				if strings.ContainsRune("▀▄", c.At(x, y).Ch) {
+					return y
+				}
+			}
+		}
+		return -1
+	}
+	one := func(name *string) int {
+		q := mustNew(t, config.Pane{Title: "n", Type: "stat", Fields: &config.Fields{Defaults: config.FieldConfig{DisplayName: name}}, Options: map[string]any{"sparkline": false, "delta": "none"}})
+		q.SetData(w, oneRow("n", 42), nil)
+		return top(draw(t, q, w, 40, 11), 0, 40)
+	}
+	if shown, hidden := one(nil), one(sptr("")); hidden != shown-1 || hidden < 0 {
+		t.Errorf("digits at row %d with a label, %d without", shown, hidden)
+	}
+}

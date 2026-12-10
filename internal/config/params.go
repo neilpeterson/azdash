@@ -144,6 +144,18 @@ func refs(s string) []string {
 	return out
 }
 
+// SplitValue is the name that stands for a split value in a field's
+// displayName (${value}, #209); a parameter of that name can't be used there.
+const SplitValue = "value"
+
+func overrideNames(f *Fields) []*string {
+	var out []*string
+	for _, o := range f.Overrides {
+		out = append(out, o.DisplayName)
+	}
+	return out
+}
+
 // substituteAny substitutes into every string inside v (maps and lists
 // included), returning a new value.
 func substituteAny(v any, vals map[string]string) (any, error) {
@@ -434,6 +446,30 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 			errs = append(errs, fmt.Errorf("%s: title: %w", w, err))
 		}
 		p.Title = t
+		// field display names: ${value} is the split value, kept for the
+		// widget to fill in (#209)
+		if p.Fields != nil {
+			fv := map[string]string{SplitValue: "${" + SplitValue + "}"}
+			for k, v := range vals {
+				if k != SplitValue {
+					fv[k] = v
+				}
+			}
+			sub := func(at string, n *string) {
+				if n == nil {
+					return
+				}
+				v, err := Substitute(*n, fv)
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s: %s.displayName: %w", w, at, err))
+				}
+				*n = v
+			}
+			sub("fields.defaults", p.Fields.Defaults.DisplayName)
+			for j := range p.Fields.Overrides {
+				sub(fmt.Sprintf("fields.overrides[%d]", j+1), p.Fields.Overrides[j].DisplayName)
+			}
+		}
 		qs := p.Queries
 		if p.Query != nil {
 			qs = []Query{*p.Query}
@@ -480,6 +516,13 @@ func (d *Dashboard) Uses(name string) bool {
 	for _, p := range d.Panes {
 		if has(refs(p.Title)) {
 			return true
+		}
+		if f := p.Fields; f != nil && name != SplitValue {
+			for _, n := range append([]*string{f.Defaults.DisplayName}, overrideNames(f)...) {
+				if n != nil && has(refs(*n)) {
+					return true
+				}
+			}
 		}
 		for _, q := range p.AllQueries() {
 			for _, prm := range q.Params {

@@ -197,13 +197,14 @@ func withConnection(v any) any {
 
 func fieldConfig(withMatch bool) obj {
 	props := obj{
-		"unit":     enum(config.Units),
-		"display":  enum(config.Displays),
-		"mapping":  enum(config.Mappings),
-		"color":    obj{"enum": config.Colors, "description": "A fixed color: a palette color (blue, teal, violet, pink, lime, sky, purple, sand) or a status color (ok, info, warn, error). A stat pane's filled tiles (options.color: background) use it."},
-		"decimals": obj{"type": "integer", "minimum": 0, "maximum": config.MaxDecimals, "description": "Decimals to show; automatic when omitted."},
-		"min":      obj{"type": "number", "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max."},
-		"max":      obj{"type": "number", "description": "Fixes the high end of a scale; automatic when omitted."},
+		"unit":        enum(config.Units),
+		"display":     enum(config.Displays),
+		"mapping":     enum(config.Mappings),
+		"displayName": obj{"type": "string", "description": "Replaces the name shown for the field; \"\" hides it. ${value} is a split value; ${param} parameters work. Today a stat tile's label reads it."},
+		"color":       obj{"enum": config.Colors, "description": "A fixed color: a palette color (blue, teal, violet, pink, lime, sky, purple, sand) or a status color (ok, info, warn, error). A stat pane's filled tiles (options.color: background) use it."},
+		"decimals":    obj{"type": "integer", "minimum": 0, "maximum": config.MaxDecimals, "description": "Decimals to show; automatic when omitted."},
+		"min":         obj{"type": "number", "description": "Fixes the low end of a scale (a meter, a bar, a heatmap's colors); less than max."},
+		"max":         obj{"type": "number", "description": "Fixes the high end of a scale; automatic when omitted."},
 		"thresholds": obj{
 			"type": "object", "additionalProperties": false,
 			"description": "Levels: at or past warn is warn, at or past critical is critical, colored by the theme. An override replaces them whole.",
