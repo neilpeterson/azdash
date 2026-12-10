@@ -25,7 +25,7 @@ import (
 // Who made a version.
 const (
 	ByFile    = "file"    // edited by hand (or another tool)
-	ByAgent   = "agent"   // the chat agent
+	ByAgent   = "agent"   // the built-in agent, before v0.3.0 (#161): older versions still carry it
 	ByRestore = "restore" // picked from the history list
 	ByStart   = "start"   // first seen when termetry opened it
 	ByEditor  = "editor"  // saved from the query editor (#181)

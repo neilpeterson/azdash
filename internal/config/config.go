@@ -448,114 +448,130 @@ func validate(d *Dashboard) []error {
 		add("panes: add at least one pane")
 	}
 	for i, p := range d.Panes {
-		pe := func(f string, a ...any) { add(where(i, p)+": "+f, a...) }
-		if strings.TrimSpace(p.Title) == "" {
-			pe("title is required")
+		validatePane(d, p, func(f string, a ...any) { add(where(i, p)+": "+f, a...) })
+	}
+	return errs
+}
+
+// report adds a validation error, prefixed with where it is.
+type report func(f string, a ...any)
+
+// validatePane checks one pane: its keys, type, height, queries and fields.
+func validatePane(d *Dashboard, p Pane, pe report) {
+	if strings.TrimSpace(p.Title) == "" {
+		pe("title is required")
+	}
+	if p.Width != "" && !oneOf(p.Width, Widths) {
+		pe("width %q: use one of %s", p.Width, strings.Join(Widths, ", "))
+	}
+	if p.Theme != "" && !oneOf(strings.ToLower(p.Theme), Themes) {
+		pe("theme %q: use one of %s", p.Theme, strings.Join(Themes, ", "))
+	}
+	typeOK := true
+	switch {
+	case p.Type == "":
+		typeOK = false
+		if catalog != nil {
+			pe("type is required: use one of %s", strings.Join(catalog.PaneTypes(), ", "))
+		} else {
+			pe("type is required")
 		}
-		if p.Width != "" && !oneOf(p.Width, Widths) {
-			pe("width %q: use one of %s", p.Width, strings.Join(Widths, ", "))
+	case catalog != nil && !oneOf(p.Type, catalog.PaneTypes()):
+		typeOK = false
+		pe("type %q: use one of %s", p.Type, strings.Join(catalog.PaneTypes(), ", "))
+	}
+	if p.Height != 0 {
+		minH := MinHeight
+		if typeOK && catalog != nil && catalog.MinHeight(p.Type) > 0 {
+			minH = catalog.MinHeight(p.Type)
 		}
-		if p.Theme != "" && !oneOf(strings.ToLower(p.Theme), Themes) {
-			pe("theme %q: use one of %s", p.Theme, strings.Join(Themes, ", "))
-		}
-		typeOK := true
 		switch {
-		case p.Type == "":
-			typeOK = false
-			if catalog != nil {
-				pe("type is required: use one of %s", strings.Join(catalog.PaneTypes(), ", "))
-			} else {
-				pe("type is required")
-			}
-		case catalog != nil && !oneOf(p.Type, catalog.PaneTypes()):
-			typeOK = false
-			pe("type %q: use one of %s", p.Type, strings.Join(catalog.PaneTypes(), ", "))
+		case p.Height >= minH:
+		case typeOK && p.Type != "":
+			pe("height %d: a %s pane needs at least %d rows; use %d or more, or leave it out", p.Height, p.Type, minH, minH)
+		default:
+			pe("height %d: use at least %d rows, or leave it out", p.Height, minH)
 		}
-		if p.Height != 0 {
-			minH := MinHeight
-			if typeOK && catalog != nil && catalog.MinHeight(p.Type) > 0 {
-				minH = catalog.MinHeight(p.Type)
-			}
-			switch {
-			case p.Height >= minH:
-			case typeOK && p.Type != "":
-				pe("height %d: a %s pane needs at least %d rows; use %d or more, or leave it out", p.Height, p.Type, minH, minH)
-			default:
-				pe("height %d: use at least %d rows, or leave it out", p.Height, minH)
-			}
+	}
+	if p.Query != nil && len(p.Queries) > 0 {
+		pe("use query or queries, not both")
+	}
+	if typeOK && catalog != nil {
+		if err := catalog.CheckPane(p); err != nil {
+			pe("%v", err)
 		}
-		if p.Query != nil && len(p.Queries) > 0 {
-			pe("use query or queries, not both")
+	}
+	for j, q := range p.AllQueries() {
+		label := "query"
+		if p.Query == nil {
+			label = fmt.Sprintf("queries[%d]", j+1)
 		}
-		if typeOK && catalog != nil {
-			if err := catalog.CheckPane(p); err != nil {
-				pe("%v", err)
-			}
-		}
-		for j, q := range p.AllQueries() {
-			label := "query"
-			if p.Query == nil {
-				label = fmt.Sprintf("queries[%d]", j+1)
-			}
-			qe := func(f string, a ...any) { pe(label+": "+f, a...) }
-			c, ok := d.Connection(q.Connection)
-			switch {
-			case !ok:
-				qe("no connection named %q (declare it under connections)", q.Connection)
-			case q.Kind == "":
-				qe("kind is required")
-			case catalog != nil:
-				if err := catalog.CheckQuery(c, q); err != nil {
-					qe("%v", err)
-				}
-			}
-		}
-		if f := p.Fields; f != nil {
-			checkField := func(at string, c FieldConfig) {
-				if c.Unit != "" && !oneOf(c.Unit, Units) {
-					pe("%s.unit %q: use one of %s", at, c.Unit, strings.Join(Units, ", "))
-				}
-				if c.Display != "" && !oneOf(c.Display, Displays) {
-					pe("%s.display %q: use one of %s", at, c.Display, strings.Join(Displays, ", "))
-				}
-				if c.Mapping != "" && !oneOf(c.Mapping, Mappings) {
-					pe("%s.mapping %q: use one of %s", at, c.Mapping, strings.Join(Mappings, ", "))
-				}
-				if c.Decimals != nil && (*c.Decimals < 0 || *c.Decimals > MaxDecimals) {
-					pe("%s.decimals %d: use 0 to %d", at, *c.Decimals, MaxDecimals)
-				}
-				if c.Min != nil && c.Max != nil && *c.Min >= *c.Max {
-					pe("%s: min (%s) must be less than max (%s)", at, num(*c.Min), num(*c.Max))
-				}
-				if t := c.Thresholds; t != nil {
-					at := at + ".thresholds"
-					switch {
-					case t.Good != "" && !oneOf(t.Good, Goods):
-						pe("%s.good %q: use one of %s", at, t.Good, strings.Join(Goods, ", "))
-					case t.Warn == nil && t.Critical == nil:
-						pe("%s: set warn, critical or both", at)
-					case t.Warn != nil && t.Critical != nil && !t.GoodHigh() && *t.Warn >= *t.Critical:
-						pe("%s: with good: low, warn (%s) must be less than critical (%s)", at, num(*t.Warn), num(*t.Critical))
-					case t.Warn != nil && t.Critical != nil && t.GoodHigh() && *t.Warn <= *t.Critical:
-						pe("%s: with good: high, warn (%s) must be greater than critical (%s)", at, num(*t.Warn), num(*t.Critical))
-					}
-				}
-			}
-			checkField("fields.defaults", f.Defaults)
-			for j, o := range f.Overrides {
-				at := fmt.Sprintf("fields.overrides[%d]", j+1)
-				if strings.TrimSpace(o.Match) == "" {
-					pe("%s.match is required (a field name)", at)
-				}
-				checkField(at, o.FieldConfig)
-				// min and max may come one from defaults, one from the override
-				if m := f.Defaults.over(o.FieldConfig); (o.Min == nil) != (o.Max == nil) && m.Min != nil && m.Max != nil && *m.Min >= *m.Max {
-					pe("%s: min (%s) must be less than max (%s), with fields.defaults", at, num(*m.Min), num(*m.Max))
-				}
+		qe := func(f string, a ...any) { pe(label+": "+f, a...) }
+		c, ok := d.Connection(q.Connection)
+		switch {
+		case !ok:
+			qe("no connection named %q (declare it under connections)", q.Connection)
+		case q.Kind == "":
+			qe("kind is required")
+		case catalog != nil:
+			if err := catalog.CheckQuery(c, q); err != nil {
+				qe("%v", err)
 			}
 		}
 	}
-	return errs
+	if p.Fields != nil {
+		checkFields(*p.Fields, pe)
+	}
+}
+
+// checkFields checks a pane's field settings: the defaults, then each
+// override.
+func checkFields(f Fields, pe report) {
+	checkField("fields.defaults", f.Defaults, pe)
+	for j, o := range f.Overrides {
+		at := fmt.Sprintf("fields.overrides[%d]", j+1)
+		if strings.TrimSpace(o.Match) == "" {
+			pe("%s.match is required (a field name)", at)
+		}
+		checkField(at, o.FieldConfig, pe)
+		// min and max may come one from defaults, one from the override
+		if m := f.Defaults.over(o.FieldConfig); (o.Min == nil) != (o.Max == nil) && m.Min != nil && m.Max != nil && *m.Min >= *m.Max {
+			pe("%s: min (%s) must be less than max (%s), with fields.defaults", at, num(*m.Min), num(*m.Max))
+		}
+	}
+}
+
+// checkField checks one set of field settings; at says where
+// ("fields.defaults", "fields.overrides[2]").
+func checkField(at string, c FieldConfig, pe report) {
+	if c.Unit != "" && !oneOf(c.Unit, Units) {
+		pe("%s.unit %q: use one of %s", at, c.Unit, strings.Join(Units, ", "))
+	}
+	if c.Display != "" && !oneOf(c.Display, Displays) {
+		pe("%s.display %q: use one of %s", at, c.Display, strings.Join(Displays, ", "))
+	}
+	if c.Mapping != "" && !oneOf(c.Mapping, Mappings) {
+		pe("%s.mapping %q: use one of %s", at, c.Mapping, strings.Join(Mappings, ", "))
+	}
+	if c.Decimals != nil && (*c.Decimals < 0 || *c.Decimals > MaxDecimals) {
+		pe("%s.decimals %d: use 0 to %d", at, *c.Decimals, MaxDecimals)
+	}
+	if c.Min != nil && c.Max != nil && *c.Min >= *c.Max {
+		pe("%s: min (%s) must be less than max (%s)", at, num(*c.Min), num(*c.Max))
+	}
+	if t := c.Thresholds; t != nil {
+		at := at + ".thresholds"
+		switch {
+		case t.Good != "" && !oneOf(t.Good, Goods):
+			pe("%s.good %q: use one of %s", at, t.Good, strings.Join(Goods, ", "))
+		case t.Warn == nil && t.Critical == nil:
+			pe("%s: set warn, critical or both", at)
+		case t.Warn != nil && t.Critical != nil && !t.GoodHigh() && *t.Warn >= *t.Critical:
+			pe("%s: with good: low, warn (%s) must be less than critical (%s)", at, num(*t.Warn), num(*t.Critical))
+		case t.Warn != nil && t.Critical != nil && t.GoodHigh() && *t.Warn <= *t.Critical:
+			pe("%s: with good: high, warn (%s) must be greater than critical (%s)", at, num(*t.Warn), num(*t.Critical))
+		}
+	}
 }
 
 // num formats a number for an error message (5, 0.25, 1e+06).
