@@ -89,7 +89,7 @@ func TestEditorOpen(t *testing.T) {
 		t.Fatal("e opens the editor on the selected pane")
 	}
 	out := plain(m)
-	for _, s := range []string{"edit · requests", "title: requests", "metric: Requests", "ctrl+r run · ctrl+s save · ctrl+p preview · esc close", "ok · 1 query"} {
+	for _, s := range []string{"edit · requests", "title: requests", "metric: Requests", "ctrl+r run · ctrl+s save · ctrl+p results · esc close", "ok · 1 query"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("editor screen lacks %q\n%s", s, out)
 		}
@@ -273,7 +273,7 @@ func TestEditorPreviewTable(t *testing.T) {
 	key(m, "]")
 	key(m, "e")
 	ctrl(m, tea.KeyCtrlP)
-	if !m.ed.onPreview || !strings.Contains(plain(m), "ctrl+p or esc back to the text") {
+	if !m.ed.onPreview || !strings.Contains(plain(m), "ctrl+p or esc back to the query") {
 		t.Fatal("ctrl+p focuses the preview")
 	}
 	key(m, "o")
