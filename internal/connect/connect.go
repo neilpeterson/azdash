@@ -40,8 +40,9 @@ type ConnectionQueryChecker interface {
 }
 
 // Env is what termetry hands a connector when it opens a connection. Empty
-// for now; a connector that makes its own HTTP calls will get the guarded
-// transport and the audit log here.
+// for now. A connector that makes its own HTTP calls builds its client on
+// its own allowlist (guard.List.Transport), which also writes the audit
+// log.
 type Env struct{}
 
 // Connection is an opened data source.

@@ -1,6 +1,6 @@
 # Writing a connector
 
-A connector is a kind of data source compiled into termetry: `azure` today, with GitHub, Azure Data Explorer and SQL being designed. A connection is a named, configured instance of a connector, declared in a dashboard's `connections:` or in settings.yaml. This guide is the contract a connector meets. It is derived from docs/spec.md (Widgets and data connections: the connector contract), which stays the source of truth.
+A connector is a kind of data source compiled into termetry: `azure` and `github` today, with Azure Data Explorer and SQL being designed. `internal/connect/azure` is the reference for an SDK-based connector, `internal/connect/github` for one that makes plain HTTP calls. A connection is a named, configured instance of a connector, declared in a dashboard's `connections:` or in settings.yaml. This guide is the contract a connector meets. It is derived from docs/spec.md (Widgets and data connections: the connector contract), which stays the source of truth.
 
 The idea, borrowed from Grafana: connectors and widgets never know about each other. A connector turns a query into **frames**, and any widget that accepts those frames can draw them.
 
@@ -38,7 +38,7 @@ A field's `Config.Aggregation` (`sum`, `avg`, `min`, `max`, `count`) is how each
 - **Query languages** get the window as variables named `_start`, `_end` and `_grain`, defined through the language's own mechanism and never spliced into the query text as strings:
   - KQL: `let _start = datetime(…); let _end = datetime(…); let _grain = 5m;` in front of the query (see `LogsKQL` in `internal/connect/azure`).
   - SQL: parameters `@_start`, `@_end` (UTC `datetime2`) and `@_grain` (whole seconds).
-- **APIs without a query language** (Azure metrics, GitHub) take the window as request arguments.
+- **APIs without a query language** (Azure metrics, GitHub) take the window as request arguments (GitHub: `created:<start>..<end>`).
 - If the source can limit a query to the window itself, do it, so users don't need a time filter. If it can't, your user guide says to filter on `_start` and `_end`.
 - Dashboard parameters (`${name}`) are resolved before your connector sees the query. They are not the window.
 
@@ -74,7 +74,7 @@ Optional, found by type assertion on the connection: `Describer` (a query's shor
 
 ## What every connector promises
 
-- **Read-only.** A dashboard never changes what it reads. HTTP connectors go through the guard and the audit log. Others open read-only sessions (for example SQL with `ApplicationIntent=ReadOnly`), and their guide recommends a read-only role.
+- **Read-only.** A dashboard never changes what it reads. An HTTP connector declares its allowlist, a `guard.List` of the methods, hosts and paths its queries need (GET where it can; a POST only for an endpoint that can't write), and builds its client on it: `List.Transport(next)` for a plain `http.Client`, `List.Policy()` for an Azure SDK pipeline. The guard refuses everything else before it's sent and writes the audit log. Add the token below the guard, so a refused request never asks for one. Others open read-only sessions (for example SQL with `ApplicationIntent=ReadOnly`), and their guide recommends a read-only role.
 - **No credentials.** Sign-in belongs to another tool (the Azure CLI, `gh`, the OS credential store). Never ask for, store, cache or log a secret.
 - **Safe to call concurrently.** `Query` runs from several goroutines at once.
 - **Stable frames.** Field names are unique within a frame (labels tell series of the same name apart), and their order is stable from one fetch to the next.
@@ -83,6 +83,7 @@ Optional, found by type assertion on the connection: `Describer` (a query's shor
 
 - `frame.Check` holds the frame rules. termetry runs it on every frame a connection returns; a bad frame shows as `the <connection> connection returned data termetry can't read: <reason>` instead of being drawn wrong.
 - `internal/connect/connecttest` runs your queries and checks their frames against the contract: kinds, the window, the grain, and concurrent calls. Every connector has a conformance test that calls `connecttest.Run` over its query kinds, including an empty result, and `connecttest.Error` on a sign-in failure. See `internal/connect/azure/conformance_test.go`.
+- An HTTP connector also runs `connecttest.Guard` on its own client: its read URLs pass as GET, the same URLs with PUT, PATCH, DELETE and POST and its blocked URLs are refused before they reach the network, and every request is audited. See `TestGuard` in `internal/connect/github`.
 
 ## Adding a connector
 

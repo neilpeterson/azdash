@@ -6,7 +6,11 @@ package connecttest
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +18,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
+	"github.com/neilpeterson/termetry/internal/guard"
 )
 
 // Case is one query and what its frames must be.
@@ -108,4 +113,70 @@ func shape(fs []frame.Frame) string {
 		fmt.Fprintf(&b, "%s:%d ", f.Meta.Type, f.Len())
 	}
 	return b.String()
+}
+
+// Guard checks an HTTP connector's client against the read-only contract.
+// build returns the RoundTripper the connector sends its requests through,
+// wrapping base (the network). Every URL in reads must reach base as a GET;
+// the same URLs with PUT, PATCH, DELETE and POST, and every URL in blocked
+// as a GET, must be refused with guard.ErrBlocked before base sees them;
+// and every request, allowed or refused, must be in the audit log.
+func Guard(t *testing.T, build func(base http.RoundTripper) http.RoundTripper, reads, blocked []string) {
+	t.Helper()
+	log := filepath.Join(t.TempDir(), "audit.log")
+	guard.SetAuditPath(log)
+	t.Cleanup(func() { guard.SetAuditPath("") })
+	base := &counter{}
+	rt := build(base)
+	send := func(method, url string) error {
+		req, err := http.NewRequest(method, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := rt.RoundTrip(req)
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err
+	}
+	requests := 0
+	for _, u := range reads {
+		before := base.sent
+		requests++
+		if err := send("GET", u); err != nil || base.sent != before+1 {
+			t.Errorf("GET %s was not sent: %v", u, err)
+		}
+		for _, m := range []string{"PUT", "PATCH", "DELETE", "POST"} {
+			requests++
+			if err := send(m, u); !errors.Is(err, guard.ErrBlocked) {
+				t.Errorf("%s %s: expected the guard to refuse it, got %v", m, u, err)
+			}
+		}
+	}
+	for _, u := range blocked {
+		requests++
+		if err := send("GET", u); !errors.Is(err, guard.ErrBlocked) {
+			t.Errorf("GET %s: expected the guard to refuse it, got %v", u, err)
+		}
+	}
+	if base.sent != len(reads) {
+		t.Errorf("%d requests reached the network, want %d (the reads)", base.sent, len(reads))
+	}
+	b, _ := os.ReadFile(log)
+	if n := strings.Count(string(b), "\n"); n != requests {
+		t.Errorf("the audit log has %d lines for %d requests:\n%s", n, requests, b)
+	}
+}
+
+// counter is the network in Guard: it counts what reaches it.
+type counter struct {
+	mu   sync.Mutex
+	sent int
+}
+
+func (c *counter) RoundTrip(*http.Request) (*http.Response, error) {
+	c.mu.Lock()
+	c.sent++
+	c.mu.Unlock()
+	return &http.Response{StatusCode: 200, Body: http.NoBody, Header: http.Header{}}, nil
 }

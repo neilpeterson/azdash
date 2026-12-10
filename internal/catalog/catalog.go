@@ -15,6 +15,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/connect"
 	connazure "github.com/neilpeterson/termetry/internal/connect/azure"
+	conngithub "github.com/neilpeterson/termetry/internal/connect/github"
 	"github.com/neilpeterson/termetry/internal/widgets"
 	"github.com/neilpeterson/termetry/internal/widgets/bar"
 	"github.com/neilpeterson/termetry/internal/widgets/heatmap"
@@ -32,7 +33,7 @@ func Types() []widgets.Type {
 
 // Connectors are the kinds of data source.
 func Connectors() []connect.Connector {
-	return []connect.Connector{&connazure.Connector{}}
+	return []connect.Connector{&connazure.Connector{}, conngithub.New()}
 }
 
 // Type finds a widget type by name.
