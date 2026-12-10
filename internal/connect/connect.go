@@ -250,6 +250,9 @@ func ErrorDetail(err error) string {
 type Choice struct {
 	Value string `json:"value"`
 	Label string `json:"label,omitempty"` // "" = the value
+	// Detail is a dim note beside the choice in a pick list (#182): a
+	// metric's unit and aggregations, say.
+	Detail string `json:"detail,omitempty"`
 }
 
 // ChoiceQuery asks a connection for a discovered parameter's choices:
@@ -265,3 +268,28 @@ type ChoiceQuery struct {
 type Chooser interface {
 	Choices(ctx context.Context, q ChoiceQuery) ([]Choice, error)
 }
+
+// ---------- suggestions ----------
+
+// Suggester is a connection that suggests values for a query's keys in the
+// query editor's pick lists (#182): ctrl+space on a `key: value` line asks
+// the connection of the query under the cursor, with that query's fields
+// (parameters resolved) and the key. Every suggestion is a read, and a
+// connection should cache what it reads. A connection without it offers
+// nothing.
+//
+// Suggest returns ErrNoSuggestions when it has nothing for key, a
+// NeedKeyError when the query needs another key set first (a resource,
+// say), or the source's own error.
+type Suggester interface {
+	Suggest(ctx context.Context, q Query, key string) ([]Choice, error)
+}
+
+// ErrNoSuggestions: the connection suggests nothing for that key.
+var ErrNoSuggestions = errors.New("no suggestions")
+
+// NeedKeyError says the query needs Key set before the connection can
+// suggest anything for it.
+type NeedKeyError struct{ Key string }
+
+func (e NeedKeyError) Error() string { return "no suggestions: set " + e.Key + " first" }

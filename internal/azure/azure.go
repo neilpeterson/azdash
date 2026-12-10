@@ -148,6 +148,9 @@ type Clients struct {
 	Batch     BatchAPI // nil = no batching (each query is read on its own)
 	Logs      LogsAPI
 	Discovery DiscoveryAPI
+	// Definitions reads metric definitions for the query editor's pick
+	// lists (#182).
+	Definitions DefinitionsAPI
 }
 
 // New builds the clients from the Azure CLI credential.
@@ -166,15 +169,16 @@ func NewWith(cred azcore.TokenCredential, transport policy.Transporter) (*Client
 	if err != nil {
 		return nil, err
 	}
-	disc, err := newDiscovery(cred, transport)
+	lister, err := newARMLister(cred, transport)
 	if err != nil {
 		return nil, err
 	}
 	return &Clients{
-		Metrics:   &metricsClient{cred: cred, transport: transport, bySub: map[string]*armmonitor.MetricsClient{}},
-		Batch:     &batchClient{cred: cred, transport: transport, byRegion: map[string]*azmetrics.Client{}},
-		Logs:      &logsClient{c: logs},
-		Discovery: disc,
+		Metrics:     &metricsClient{cred: cred, transport: transport, bySub: map[string]*armmonitor.MetricsClient{}},
+		Batch:       &batchClient{cred: cred, transport: transport, byRegion: map[string]*azmetrics.Client{}},
+		Logs:        &logsClient{c: logs},
+		Discovery:   lister,
+		Definitions: lister,
 	}, nil
 }
 

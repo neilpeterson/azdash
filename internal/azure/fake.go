@@ -112,3 +112,25 @@ func (f *FakeBatch) QueryBatch(_ context.Context, b Batch) (map[string]BatchResu
 
 // Count returns how many calls were made.
 func (f *FakeBatch) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.Calls) }
+
+// FakeDefinitions is a DefinitionsAPI for tests: Defs by resource, or Err;
+// Calls records the resources read.
+type FakeDefinitions struct {
+	mu    sync.Mutex
+	Defs  map[string][]MetricDefinition
+	Err   error
+	Calls []string
+}
+
+func (f *FakeDefinitions) MetricDefinitions(_ context.Context, resource string) ([]MetricDefinition, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls = append(f.Calls, resource)
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	return f.Defs[resource], nil
+}
+
+// Count returns how many reads were made.
+func (f *FakeDefinitions) Count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.Calls) }

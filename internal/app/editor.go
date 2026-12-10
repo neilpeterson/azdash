@@ -46,6 +46,8 @@ type editorState struct {
 	status  check.Pane
 	ran     bool  // status holds a finished run
 	err     error // the file text's error (YAML, validation, parameters, save)
+
+	sug suggestState // the pick list (#182)
 }
 
 // editorRunMsg is a preview run's results, by query.
@@ -224,6 +226,9 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if cmd, done := m.suggestKey(msg); done {
+		return cmd
+	}
 	switch k {
 	case "ctrl+p":
 		ed.onPreview = !ed.onPreview && ed.preview != nil
@@ -253,6 +258,7 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 	if ed.te.Key(msg) {
 		ed.dirty = ed.te.Value() != ed.base
 	}
+	m.followSuggest()
 	return nil
 }
 
@@ -359,6 +365,7 @@ func (m *Model) drawEditor(c *render.Canvas, view render.Rect) render.Rect {
 	tr := render.Rect{X: in.X - 1, Y: in.Y + len(lines) + 1, W: in.W + 1, H: in.H - len(lines) - 1}
 	ed.textR = tr
 	ed.te.Draw(c, tr, th.G[1], !ed.confirm && !ed.onPreview)
+	m.drawSuggest(c, render.Rect{X: er.X + 1, Y: er.Y + 1, W: er.W - 2, H: er.H - 2}, th.G[1])
 	return view
 }
 
@@ -372,6 +379,9 @@ type statusLine struct {
 // run's outcome and its problems, as `termetry check` words them.
 func (m *Model) editorStatus(w int) []statusLine {
 	ed := &m.ed
+	if sl := m.suggestStatus(); sl != nil {
+		return sl
+	}
 	if ed.err != nil {
 		var out []statusLine
 		for i, l := range strings.Split(ed.err.Error(), "\n") {

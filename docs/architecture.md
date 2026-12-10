@@ -254,6 +254,9 @@ type Incremental interface { // which queries a live refresh may fetch only the 
 type Batcher interface {     // several queries in one call, a result per query in order (#80); the loader groups by connection and window
     QueryMany(ctx context.Context, qs []Query, w data.Window) []data.Result
 }
+type Suggester interface {   // the query editor's ctrl+space pick lists (#182): values for a query's key; ErrNoSuggestions, NeedKeyError or the source's error
+    Suggest(ctx context.Context, q Query, key string) ([]Choice, error)
+}
 // And on a Connector:
 type ConnectionQueryChecker interface { // a query check that also reads its connection's settings (azure: a logs query may use the connection's workspace); config.Validate calls it in place of CheckQuery
     CheckQueryOn(cfg, fields json.RawMessage) error

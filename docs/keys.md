@@ -47,6 +47,7 @@ A selected table, bar or text pane takes the scroll keys for its own rows (the w
 | `tab`, `shift+tab` | Indent two spaces; dedent the line |
 | `ctrl+/` | Comment the line out, or back in: `//` inside a `kql: \|` block (KQL's comment), `#` elsewhere (YAML's), after the line's indent |
 | `ctrl+k` | Delete to the end of the line |
+| `ctrl+space` | Pick list: on a query's `key: value` line, list the values the connection suggests (for an Azure metrics query, `metric:` lists the resource's metrics with their unit and aggregations, `aggregation:` and `split:` the chosen metric's aggregations and dimensions). Typing filters it; `↑` `↓` move, `enter` or `tab` writes the choice, `esc` closes the list. Nothing opens by itself. If there's nothing to suggest, the status line says why (`no suggestions: set resource first`) |
 
 In a `kql: |` block every line is query text, so `#` doesn't comment a line out there: use KQL's `//` (dimmed in the editor), which `ctrl+/` writes for you. The preview draws the way the dashboard does (images where the terminal supports them); a stat pane's change from the previous window isn't fetched there.
 

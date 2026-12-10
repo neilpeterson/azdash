@@ -88,8 +88,9 @@ type Connector struct {
 	Clients *az.Clients
 
 	once    sync.Once
-	err     error    // why the clients couldn't be built
-	regions *regions // resources' regions, for batching (#80)
+	err     error     // why the clients couldn't be built
+	regions *regions  // resources' regions, for batching (#80)
+	defs    *defCache // metric definitions by resource (#182)
 }
 
 // New is the azure connector over the guarded clients c (tests pass fakes).
@@ -286,6 +287,7 @@ func checkTarget(resource, workspace string) error {
 func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (connect.Connection, error) {
 	c.once.Do(func() {
 		c.regions = newRegions("") // clients given (tests): regions in memory only
+		c.defs = newDefCache()
 		if c.Clients != nil {
 			return
 		}
@@ -293,7 +295,7 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 		if err != nil {
 			c.err = err
 			f := failing{err}
-			c.Clients = &az.Clients{Metrics: f, Logs: f, Discovery: f}
+			c.Clients = &az.Clients{Metrics: f, Logs: f, Discovery: f, Definitions: f}
 			return
 		}
 		c.Clients = cl
@@ -303,7 +305,7 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 	if err != nil {
 		return nil, err
 	}
-	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions}, nil
+	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions, defs: c.defs}, nil
 }
 
 // settingsKey is the connection's type and a hash of its resolved settings.
@@ -331,6 +333,10 @@ func (f failing) Subscriptions(context.Context) ([]az.Named, error) { return nil
 
 func (f failing) ResourceGroups(context.Context, string) ([]az.Named, error) { return nil, f.err }
 
+func (f failing) MetricDefinitions(context.Context, string) ([]az.MetricDefinition, error) {
+	return nil, f.err
+}
+
 var (
 	_ connect.Connector = (*Connector)(nil)
 	_ connect.Keyer     = (*Connection)(nil)
@@ -344,6 +350,7 @@ type Connection struct {
 	workspace string // the default workspace of logs queries ("" = none)
 	key       string
 	regions   *regions
+	defs      *defCache // metric definitions for pick lists (#182), shared by the connector's connections
 }
 
 func (c *Connection) Name() string { return c.name }

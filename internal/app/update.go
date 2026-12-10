@@ -49,6 +49,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.apply(msg.Dashboard)
 	case editorRunMsg:
 		m.onEditorRun(msg)
+	case suggestMsg:
+		m.onSuggest(msg)
 	case editorTickMsg:
 		if m.ed.open && msg.gen == m.ed.gen && !m.ed.started.IsZero() {
 			return m, m.editorTick(msg.gen) // the running… count

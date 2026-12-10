@@ -71,3 +71,23 @@ type FakeChooser struct {
 func (f FakeChooser) Choices(_ context.Context, q ChoiceQuery) ([]Choice, error) {
 	return f.ChoiceFn(q)
 }
+
+// FakeSuggester is a Fake that also suggests values with SuggestFn, and
+// counts the calls.
+type FakeSuggester struct {
+	*Fake
+	SuggestFn func(q Query, key string) ([]Choice, error)
+
+	mu       sync.Mutex
+	suggests int
+}
+
+func (f *FakeSuggester) Suggest(_ context.Context, q Query, key string) ([]Choice, error) {
+	f.mu.Lock()
+	f.suggests++
+	f.mu.Unlock()
+	return f.SuggestFn(q, key)
+}
+
+// Suggests is how many times Suggest ran.
+func (f *FakeSuggester) Suggests() int { f.mu.Lock(); defer f.mu.Unlock(); return f.suggests }
