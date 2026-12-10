@@ -19,7 +19,7 @@ Time series on one chart: one line per series, a legend, the peak, a last-value 
 Rows from one query.
 
 - Guesses each column from its type and name: times in local time; `responseCode`/`statusCode`/`resultCode` colored by status class; `…duration…` or `…ms` as a value plus a meter; other numbers right-aligned. `fields` override the guess (`display: text|number|time|status|meter`, `unit`, `decimals`, `min`, `max`, `thresholds`, `mapping: http-status`; `match` is the column name as the query returns it).
-- Choosing, ordering and naming columns is KQL's job: `project`, `project-rename`.
+- Choosing and ordering columns is KQL's job (`project`). A column's header is its name, or `fields … displayName` (`""` blanks it; `${value}` is empty in a table).
 - Shows the first 200 rows (logs queries without `_grain` are capped at 200).
 - No options.
 - Messages: `2 queries; a table shows one`.

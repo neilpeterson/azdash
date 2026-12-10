@@ -487,6 +487,16 @@ func KindOf(c Column) ColKind {
 	return Text
 }
 
+// Label is the column's header: its field's displayName when set ("" =
+// blank; ${value} has no split value in a table and is empty, #212), else
+// the column name as Header shows it.
+func (c Column) Label() string {
+	if n := c.Settings.DisplayName; n != nil {
+		return strings.ReplaceAll(*n, "${value}", "")
+	}
+	return Header(c.Name)
+}
+
 // Header turns a KQL column name into a label: url_s → url.
 func Header(name string) string {
 	for _, suf := range []string{"_s", "_d", "_b", "_g", "_t"} {
@@ -585,7 +595,12 @@ func (p *Pane) caption(ctx widgets.DrawContext, t Table, ok bool, room int) stri
 	}
 	order := "query order"
 	if p.sortCol > 0 && p.sortCol <= len(t.Cols) {
-		order = "sorted by " + Header(t.Cols[p.sortCol-1].Name)
+		col := t.Cols[p.sortCol-1]
+		h := col.Label()
+		if strings.TrimSpace(h) == "" { // a blank header still names its column here
+			h = Header(col.Name)
+		}
+		order = "sorted by " + h
 	}
 	var hl, hr string
 	if p.hidL > 0 {
@@ -645,7 +660,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	p.edges, p.names, p.shownW, p.fullW = p.edges[:0], p.names[:0], p.shownW[:0], p.fullW[:0]
 	for i := lay.left; i < lay.end; i++ {
 		col := t.Cols[i]
-		h, hc := Header(col.Name), render.Dim
+		h, hc := col.Label(), render.Dim
 		if i == p.sortCol-1 {
 			hc = th.G[1]
 			if p.sortDesc {
@@ -772,7 +787,7 @@ func (p *Pane) layout(t Table, in render.Rect, long bool) layout {
 	kinds, widths, maxes := l.kinds, l.widths, l.maxes // maxes: per meter column, the largest value loaded
 	for i, col := range t.Cols {
 		kinds[i] = KindOf(col)
-		widths[i] = render.Width(Header(col.Name)) + 2 // room for the sort arrow
+		widths[i] = render.Width(col.Label()) + 2 // room for the sort arrow
 	}
 	for _, row := range t.Rows {
 		for i := range t.Cols {

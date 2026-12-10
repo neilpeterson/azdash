@@ -770,3 +770,61 @@ func TestScrollFits(t *testing.T) {
 		t.Fatalf("shift+wheel with every column shown scrolls rows: %d", p.scroll)
 	}
 }
+
+// TestDisplayName (#212): a column's header is its field's displayName
+// when set; "" blanks it and keeps the column; ${value} is empty in a
+// table; widths and the sort caption use the shown header.
+func TestDisplayName(t *testing.T) {
+	str := func(s string) *string { return &s }
+	src := Table{Cols: []Column{{Name: "host_s", Type: frame.String}, {Name: "code", Type: frame.Number}}, Rows: [][]any{{"alpha", 200.0}, {"bravo", 404.0}}}
+	pane := func(f *config.Fields) (*Pane, data.Window, string) {
+		p := New(config.Pane{Title: "t", Type: "table", Fields: f})
+		w := data.PresetWindow("4h", time.Now().UTC())
+		p.SetData(w, frames(src), nil)
+		out := draw(p, w, 100, 12)
+		return p, w, out
+	}
+	head := func(out string) string { // the header row: the line above the rule
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			if i > 0 && strings.Contains(l, "───") && !strings.Contains(l, "╭") {
+				return lines[i-1]
+			}
+		}
+		t.Fatalf("no header row:\n%s", out)
+		return ""
+	}
+
+	// an override renames its column; the others keep their names
+	p, w, out := pane(&config.Fields{Overrides: []config.FieldOverride{{Match: "code", FieldConfig: config.FieldConfig{DisplayName: str("HTTP status (last ${value})")}}}})
+	if h := head(out); !strings.Contains(h, "HTTP status (last )") || !strings.Contains(h, "host") || strings.Contains(h, "code") {
+		t.Errorf("override header: %q", h)
+	}
+	if got, want := p.shownW[1], render.Width("HTTP status (last )")+2; got < want {
+		t.Errorf("the renamed column is sized by its header: %d < %d", got, want)
+	}
+	p.Key("o")
+	p.Key("o")
+	if out = draw(p, w, 100, 12); !strings.Contains(out, "sorted by HTTP status (last )") || !strings.Contains(head(out), "HTTP status (last ) ▼") {
+		t.Errorf("the sort shows the shown header:\n%s", out)
+	}
+
+	// defaults rename every column
+	_, _, out = pane(&config.Fields{Defaults: config.FieldConfig{DisplayName: str("col")}})
+	if h := head(out); strings.Count(h, "col") != 2 || strings.Contains(h, "host") {
+		t.Errorf("defaults header: %q", h)
+	}
+
+	// "" blanks the header; the column and its values stay
+	p, w, out = pane(&config.Fields{Overrides: []config.FieldOverride{{Match: "host_s", FieldConfig: config.FieldConfig{DisplayName: str("")}}}})
+	if h := head(out); strings.Contains(h, "host") || !strings.Contains(h, "code") {
+		t.Errorf("blank header: %q", h)
+	}
+	if !strings.Contains(out, "alpha") || !slices.Contains(p.names, "host_s") {
+		t.Errorf("a blank header keeps its column:\n%s", out)
+	}
+	p.Key("o")
+	if out = draw(p, w, 100, 12); !strings.Contains(out, "sorted by host") {
+		t.Errorf("a blank header's sort caption names the column:\n%s", out)
+	}
+}
