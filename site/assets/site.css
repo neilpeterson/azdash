@@ -42,10 +42,14 @@ kbd{font-size:.8em;border:1px solid var(--border);border-radius:4px;padding:.05e
 .foot{margin-top:auto;padding:2rem clamp(1rem,3vw,2rem);border-top:1px solid var(--grid);display:flex;flex-wrap:wrap;gap:.5rem 2rem;font-size:.875rem;color:var(--quiet)}
 
 /* landing */
-.home main{width:min(75rem,100% - 2.5rem);margin:0 auto;padding:clamp(2rem,4.5vw,3.5rem) 0 4rem;display:grid;gap:clamp(4rem,8vw,6.5rem)}
-.hero h1{font-size:clamp(1.9rem,4.4vw,3rem);max-width:26ch;letter-spacing:-.035em;margin:0}
-.lead{font-size:1.15rem;max-width:54ch;margin:1.5rem 0 0}
-.get{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:1.5rem;margin:2.25rem 0 1.75rem}
+.home .shell{grid-template-columns:14rem minmax(0,64rem)}
+.home main{min-width:0;padding:clamp(2rem,4.5vw,3.5rem) 0 4rem;display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(3rem,5vw,4rem)}
+.hero h1{font-size:clamp(1.2rem,2.2vw,1.5rem);letter-spacing:-.035em;margin:0}
+.lead{font-size:1.15rem;max-width:72ch;margin:1.5rem 0 0}
+.get{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:1.5rem}
+.home h2:not(.box-title){font-size:1.25rem;letter-spacing:-.02em;margin:0 0 .5rem}
+.sub{margin:0 0 1.75rem}
+.home .pic{margin-top:2rem}
 .install{display:flex;flex-direction:column;justify-content:flex-end;padding:1rem 1.1rem 1.15rem}
 .install pre{margin:0;overflow-x:auto;font-size:.9rem;color:var(--title)}
 .install pre code::before{content:"$ ";color:var(--dim)}
@@ -53,17 +57,10 @@ kbd{font-size:.8em;border:1px solid var(--border);border-radius:4px;padding:.05e
 .tabs button{padding:.1em .6em;border-radius:4px;color:var(--quiet)}
 .tabs button[aria-selected=true]{background:var(--g1);color:#fff;font-weight:600}
 [data-theme=tide] .tabs button[aria-selected=true]{color:var(--bg)}
-.home h2:not(.box-title){font-size:clamp(1.25rem,2.4vw,1.6rem);letter-spacing:-.02em;margin:0 0 1.75rem}
-.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:1.5rem;align-items:center}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1.75rem 1.25rem}
-.facts .box{padding:1.25rem 1.2rem .9rem;display:flex;flex-direction:column}
-.facts .box-title{color:var(--title)}
-.facts p{margin:0 0 .6rem}.facts p:last-child{margin-top:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:2rem 1.25rem;align-items:start}
-.shot{display:block;text-decoration:none;padding:.9rem .5rem 1rem}
-.shot:hover{border-color:var(--g2)}.shot:hover .box-title{color:var(--title)}
-.shot img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top}
-.prose .shot img{aspect-ratio:auto}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1.75rem 1.25rem}
+.features .box{padding:1.25rem 1.2rem .9rem;display:flex;flex-direction:column}
+.features .box-title{color:var(--title)}
+.features p{margin:0 0 .6rem}.features p:last-child{margin-top:auto}
 .pic{display:block}
 
 /* docs */
@@ -99,8 +96,8 @@ kbd{font-size:.8em;border:1px solid var(--border);border-radius:4px;padding:.05e
 .code{margin:1.6rem 0 1.9rem}
 .code pre{margin:0;padding:1.1rem 1.1rem 1.15rem;overflow-x:auto;font-size:.84rem;line-height:1.6;background:none;color:var(--text);border-radius:var(--r)}
 .prose .pic{margin:-.4rem 0 2rem}
-.prose .grid{margin-top:2rem}
 .pager{display:flex;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-top:3.5rem;padding-top:1.25rem;border-top:1px solid var(--grid);font:.875rem var(--mono)}
+.home .pager{margin-top:0}
 .pager a{text-decoration:none}.pager [rel=next]{margin-left:auto}
 .edit{font-size:.85rem}.edit a{color:var(--quiet)}
 
@@ -127,10 +124,10 @@ mark{background:none;color:var(--g3)}
 
 @media (max-width:80rem){.shell{grid-template-columns:14rem minmax(0,46rem)}.toc{display:none}}
 @media (max-width:60rem){
-  .shell{display:block}
+  .shell,.home .shell{display:block}
   .side{position:static;max-height:none;padding:1rem 0 0}
   .side summary{display:block;cursor:pointer;font:.875rem var(--mono);color:var(--quiet);margin-bottom:1.4rem}
-  .get,.pair{grid-template-columns:minmax(0,1fr)}
+  .get{grid-template-columns:minmax(0,1fr)}
   .prose{padding-top:.5rem}
 }
 @media (max-width:40rem){

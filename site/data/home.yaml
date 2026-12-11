@@ -1,4 +1,5 @@
-lead: Write a YAML file, run one command, and the charts draw in your terminal. Keep the file in a repo and it reloads every time you save.
+lead: termetry is a terminal dashboarding platform that uses the Kitty graphics protocol to draw sharp, smooth charts. Visualize and explore data from many sources, edit in the app or with a coding agent, and store, version and share your dashboards like any other code.
+try: Take a quick tour with built-in demo data. There's nothing to set up and no sign-in.
 install:
   - name: macOS, Linux
     lines: [brew install neilpeterson/tap/termetry]
@@ -7,21 +8,41 @@ install:
   - name: Go
     lines: ["go install github.com/neilpeterson/termetry/cmd/termetry@latest"]
 demo: termetry demo
-facts:
+intro: Everything you need to build, explore and share dashboards without leaving the terminal.
+features:
+  - title: Charts
+    text: Smooth line charts, tables, stats, bars, pies, heatmaps and notes. Seven pane types in one layout.
+    link: { path: /docs/panes, text: See an example of each }
   - title: Explore
-    text: Drag across a chart and every pane zooms to that window. Hover for exact values, full-screen any pane, and drive all of it from the keyboard.
+    text: Drag across a chart and every pane zooms to that window. Hover for exact values, and open any pane full screen.
     link: { path: /docs/keys, text: Every key }
   - title: Sources
-    text: Azure Monitor metrics, Log Analytics and Application Insights, GitHub, and SQL Server. Chart several on one time axis.
+    text: Azure Monitor, Log Analytics, GitHub and SQL Server today. Sources plug in through one connector interface, and the list is growing.
     link: { path: /docs/connections, text: Connections }
-  - title: Read-only
-    text: It never changes what it reads. Sign-in stays with az login and gh auth login, so there are no keys or passwords to hand over.
-    link: { path: /docs/getting-started, anchor: read-only, text: How that's enforced }
+  - title: Live and fast
+    text: Saved results show the moment you open a dashboard, then refresh on their own. Each refresh fetches only what's new.
+    link: { path: /docs/how-it-works/refresh, text: How refresh works }
   - title: Agents
-    text: The file format comes with a skill, so Claude Code, Copilot or Codex can write dashboards and check that each pane has data.
+    text: A built-in skill teaches Claude Code, Copilot or Codex to write dashboards and check that each pane has data.
     link: { path: /docs/agent, text: With an AI agent }
-samples:
-  - { name: webapp-sql, text: App Service and Azure SQL }
-  - { name: aks, text: AKS nodes, pods and logs }
-  - { name: functions-servicebus, text: Functions and Service Bus }
-  - { name: edge, text: Front Door and API Management }
+  - title: Edit in the app
+    text: Change a pane beside a live preview, then save just that pane. Or use any editor, and the dashboard reloads when you save.
+    link: { path: /docs/keys, anchor: query-editor, text: The query editor }
+  - title: Dashboards as code
+    text: Each dashboard is one YAML file. Review it, version it and share it like the rest of your code.
+    link: { path: /docs/dashboards, text: Dashboard files }
+  - title: Undo and history
+    text: Every change is a version. Undo it, or go back to any earlier one.
+    link: { path: /docs/keys, anchor: history, text: Undo and history }
+  - title: Read-only
+    text: It never changes what it reads, and it logs every request it makes. Sign-in stays with the tools you already use.
+    link: { path: /docs/how-it-works/security, text: How that's enforced }
+  - title: Parameters
+    text: One dashboard for every environment. Switch subscriptions or resource groups while it's open.
+    link: { path: /docs/parameters, text: Parameters }
+  - title: Checks for CI
+    text: Test every pane's queries with one command. It exits with an error if something is broken.
+    link: { path: /docs/commands, anchor: check-a-dashboard, text: Commands }
+  - title: Themes
+    text: Four color themes, switched with one key. Status colors mean the same in all of them.
+    link: { path: /docs/keys, anchor: view, text: Switching themes }

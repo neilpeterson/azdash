@@ -1,1 +1,1 @@
-{{ define "main" }}{{ partial "doc.html" . }}{{ end }}
+{{ define "main" }}{{ with partial "forward.html" . }}<main id="main" class="prose lone"><p><a href="{{ .RelPermalink }}">Moved here</a></p></main>{{ else }}{{ partial "doc.html" . }}{{ end }}{{ end }}

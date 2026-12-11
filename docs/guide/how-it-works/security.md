@@ -1,0 +1,61 @@
+# Security and privacy
+
+## Read-only
+
+termetry only reads, whatever your role allows. Every web request must match a list of allowed reads for its source. Anything else is refused before it's sent, including:
+
+- Anything that writes.
+- Reads that return secrets, such as listing keys.
+
+For GitHub, that leaves only `GET` requests for searches and Actions runs.
+
+A dashboard file can't change this: it has no commands or web addresses in it. termetry writes only its own files, which are dashboards, their history, cached results and the audit log.
+
+As a backstop, sign in with an identity that can only read.
+
+## Signing in
+
+termetry never asks for a password or key. It gets a token from the tool you've signed in with, keeps it in memory, and never writes it down.
+
+| Source | Asks |
+|---|---|
+| Azure, SQL Server | The Azure CLI (`az login`) |
+| GitHub | The GitHub CLI (`gh auth login`). For Enterprise Server, sign in to its host: `gh auth login --hostname <host>` |
+
+A Log Analytics Workspace ID in a file is an address, not a secret. Azure still checks your access.
+
+## SQL queries
+
+SQL doesn't go over the web, so termetry checks each query's text instead. It runs only a single `SELECT` (or `WITH … SELECT`), and refuses:
+
+- A second statement.
+- Anything that changes data or permissions: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `EXEC`, `GRANT`, `SELECT … INTO`.
+- Anything that reaches another server: `OPENQUERY`, `OPENROWSET`, `OPENDATASOURCE`.
+- Words that start another statement, such as `DECLARE`, `SET`, `USE` and `WAITFOR`.
+
+These words are fine inside strings, comments and `[brackets]`, so write a column named Update as `[Update]`.
+
+This check is a safety net, not a guarantee. **The guarantee is the database's permissions:** give the account `db_datareader` and nothing more.
+
+## The audit log
+
+Every request and SQL query goes in a local log, whether it was allowed or refused. `termetry audit` shows where:
+
+| On | Folder |
+|---|---|
+| macOS, Linux | `~/.local/state/termetry/`, or `$XDG_STATE_HOME/termetry/` |
+| Windows | `%LOCALAPPDATA%\termetry\state\` |
+
+At 10 MB it becomes `audit.log.1` and a new one starts, so it uses about 20 MB at most. Dashboard history is in the same folder.
+
+## Parameter values
+
+A [parameter](../parameters.md)'s value can have only letters, digits and `.` `_` `(` `)` `-`. So it can't become part of a query or point somewhere else, wherever it came from.
+
+## Links
+
+termetry never opens links itself. Your terminal does, when you click one in a text pane. Only `https:` links work, and each shows where it goes.
+
+## Cached data
+
+Results are saved on your disk, unencrypted. See [Cached data](refresh.md#cached-data), including how to turn it off.

@@ -176,13 +176,20 @@ func (s *screen) rows(crop bool) (int, int) {
 
 // svg draws the screen. Blocks and box lines are shapes, so they meet
 // whatever font the reader has; other text is held to its cells.
-func (s *screen) svg(crop bool) []byte {
-	top, end := s.rows(crop)
+func (s *screen) svg(crop bool) []byte { return s.svgRows(s.rows(crop)) }
+
+// pad is the space around a picture's cells.
+const pad = 8
+
+// mono is the pictures' fonts.
+const mono = "ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace"
+
+// svgRows draws the rows from top up to end.
+func (s *screen) svgRows(top, end int) []byte {
 	bg := s.at(0, 0).bg
-	const pad = 8
 	W, H := s.w*cellW+2*pad, (end-top)*cellH+2*pad
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="15"><rect width="100%%" height="100%%" rx="10" fill="%s"/><g transform="translate(%d %d)">`, W, H, W, H, bg, pad, pad-top*cellH)
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="%s" font-size="15"><rect width="100%%" height="100%%" rx="10" fill="%s"/><g transform="translate(%d %d)">`, W, H, W, H, mono, bg, pad, pad-top*cellH)
 	run := func(y, x int, same func(a, b *cell) bool) int { // the end of the run of like cells
 		e := x + 1
 		for e < s.w && same(s.at(x, y), s.at(e, y)) {
@@ -320,6 +327,7 @@ var lines = map[rune]string{
 	'─': "M0 9.5h9", '━': "M0 9.5h9", '│': "M4.5 0v19",
 	'╭': "M4.5 19v-5q0-4.5 4.5-4.5", '╮': "M4.5 19v-5q0-4.5-4.5-4.5",
 	'╰': "M4.5 0v5q0 4.5 4.5 4.5", '╯': "M4.5 0v5q0 4.5-4.5 4.5",
+	'⎿': "M4.5 0v12.5h4.5",
 	'┌': "M4.5 19v-9.5h4.5", '┐': "M4.5 19v-9.5h-4.5", '└': "M4.5 0v9.5h4.5", '┘': "M4.5 0v9.5h-4.5",
 	'├': "M4.5 0v19M4.5 9.5h4.5", '┤': "M4.5 0v19M4.5 9.5h-4.5",
 	'┬': "M0 9.5h9M4.5 9.5v9.5", '┴': "M0 9.5h9M4.5 9.5v-9.5", '┼': "M0 9.5h9M4.5 0v19",

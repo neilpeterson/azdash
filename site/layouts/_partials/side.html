@@ -1,0 +1,12 @@
+{{- /* The docs sidebar: every page in data/nav.yaml. */ -}}
+<nav class="side" aria-label="Docs">
+  <details id="menu"><summary>Menu</summary>
+  {{ range hugo.Data.nav }}
+  <section class="box"><h2 class="box-title">{{ .title }}</h2>
+    <ul>{{ range .pages }}{{ with site.GetPage .path }}
+      <li><a href="{{ .RelPermalink }}"{{ if eq .Path $.Path }} aria-current="page"{{ end }}>{{ partial "title.html" . }}</a></li>{{ else }}{{ errorf "site/data/nav.yaml: no page %s" .path }}{{ end }}{{ end }}
+    </ul>
+  </section>
+  {{ end }}
+  </details>
+</nav>

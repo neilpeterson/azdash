@@ -9,7 +9,11 @@
 <meta name="color-scheme" content="dark">
 <meta property="og:title" content="{{ $t }}">
 <meta property="og:site_name" content="{{ site.Title }}">
-<link rel="canonical" href="{{ .Permalink }}">
+{{- $to := partial "forward.html" . }}
+{{- with $to }}
+<meta http-equiv="refresh" content="0; url={{ .RelPermalink }}">
+{{- end }}
+<link rel="canonical" href="{{ with $to }}{{ .Permalink }}{{ else }}{{ .Permalink }}{{ end }}">
 <link rel="icon" href="{{ "icon.svg" | relURL }}" type="image/svg+xml">
 {{- $css := slice (resources.Get "themes.css") (resources.Get "site.css") | resources.Concat "site.css" | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}">
@@ -22,11 +26,10 @@
 <header class="top">
   <nav class="crumbs" aria-label="Breadcrumb">
     <a class="name" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
-    {{- range .Ancestors.Reverse }}{{ if not .IsHome }}<span aria-hidden="true">›</span><a href="{{ .RelPermalink }}">{{ .Path | path.Base }}</a>{{ end }}{{ end }}
+    {{- range .Ancestors.Reverse }}{{ if not (or .IsHome (eq .Path "/docs")) }}<span aria-hidden="true">›</span>{{ if partial "forward.html" . }}<span>{{ .Path | path.Base }}</span>{{ else }}<a href="{{ .RelPermalink }}">{{ .Path | path.Base }}</a>{{ end }}{{ end }}{{ end }}
     {{- if not .IsHome }}<span aria-hidden="true">›</span><b aria-current="page">{{ .Path | path.Base }}</b>{{ end }}
   </nav>
   <div class="tools">
-    {{ if .IsHome }}<a href="{{ "docs/" | relURL }}">Docs</a>{{ end }}
     <a href="{{ site.Params.repo }}">GitHub</a>
     <button type="button" id="theme" title="Next theme"><kbd>t</kbd> <span id="theme-name">theme</span></button>
     <button type="button" id="search-open" title="Search the docs"><kbd>/</kbd> search</button>
