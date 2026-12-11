@@ -54,7 +54,7 @@ Not every pane uses every setting:
 
 | Pane | Uses |
 |---|---|
-| line | `unit`, `displayName`, `thresholds`, `mapping` |
+| line | `unit`, `decimals`, `displayName`, `thresholds`, `mapping` |
 | table | everything but `color` |
 | stat | everything but `display` and `mapping` |
 | bar | `unit`, `decimals`, `displayName`, `thresholds`, `min`, `max` |

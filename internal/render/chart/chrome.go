@@ -29,12 +29,18 @@ func (t Time) At(f float64) time.Time {
 	return t.Start.Add(time.Duration(f * float64(t.Span())))
 }
 
-// Axis draws the hairline grid and the y-axis labels (right-aligned to lblX).
-func Axis(c *render.Canvas, gr render.Rect, lblX int, sc Scale, unit string) {
+// Axis draws the hairline grid and the y-axis labels (right-aligned to
+// lblX), in unit with decimals (below 0: automatic, render.AxisLabels).
+func Axis(c *render.Canvas, gr render.Rect, lblX int, sc Scale, unit string, decimals int) {
 	step := (sc.Top - sc.Lo) / 4
+	ticks := make([]float64, 5)
+	for k := range ticks {
+		ticks[k] = sc.Lo + float64(k)*step
+	}
+	labels := render.AxisLabels(ticks, unit, decimals)
 	for k := 0; k <= 4; k++ {
 		y := gr.Y + gr.H - 1 - int(math.Round(float64(k)/4*float64(gr.H-1)))
-		c.RightText(lblX, y, render.AxisValue(sc.Lo+float64(k)*step, unit), render.Dim, false)
+		c.RightText(lblX, y, labels[k], render.Dim, false)
 		ch := '─'
 		if k == 0 {
 			ch = '━'
@@ -107,9 +113,9 @@ func Tag(c *render.Canvas, x int, gr render.Rect, dotY int, label string, col re
 func crossable(ch rune) bool { return ch == ' ' || ch == '─' || ch == '━' || ch == '▀' }
 
 // Overlay draws the hover crosshair at frac (0..1), point markers and a
-// tooltip with the time, each line's value and the grain. It returns the
-// tooltip's rectangle.
-func Overlay(c *render.Canvas, gr render.Rect, frac float64, t Time, lines []Line, tops [][]int, unit string) render.Rect {
+// tooltip with the time, each line's value (written by format) and the
+// grain. It returns the tooltip's rectangle.
+func Overlay(c *render.Canvas, gr render.Rect, frac float64, t Time, lines []Line, tops [][]int, format func(Line, float64) string) render.Rect {
 	if t.N == 0 || gr.W <= 0 {
 		return render.Rect{}
 	}
@@ -134,7 +140,7 @@ func Overlay(c *render.Canvas, gr render.Rect, frac float64, t Time, lines []Lin
 	for _, l := range lines {
 		v := ""
 		if idx < len(l.Vals) {
-			v = render.Value(l.Vals[idx], unit)
+			v = format(l, l.Vals[idx])
 		}
 		rows = append(rows, [2]string{l.Label, v})
 	}

@@ -211,7 +211,7 @@ func TestThresholds(t *testing.T) {
 		t.Error("critical wins")
 	}
 	if rs := thresholdRules(Series{Conf: map[string]config.FieldConfig{"a": {Thresholds: &config.Thresholds{Warn: fp(5), Critical: fp(9)}},
-		"b": {Thresholds: &config.Thresholds{Warn: fp(9)}}}}, []chart.Line{{Key: "a"}, {Key: "b"}}, "", theme.Default); len(rs) != 2 ||
+		"b": {Thresholds: &config.Thresholds{Warn: fp(9)}}}}, []chart.Line{{Key: "a"}, {Key: "b"}}, "", -1, theme.Default); len(rs) != 2 ||
 		rs[1].Color != render.Lerp(render.Bg, render.StatusError, 0.5) {
 		t.Errorf("deduplicated by value, critical wins: %+v", rs)
 	}

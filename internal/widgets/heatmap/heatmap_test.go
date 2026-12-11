@@ -492,3 +492,20 @@ func TestTheme(t *testing.T) {
 		t.Error("theme didn't recolor only")
 	}
 }
+
+// TestYLabelsSmall (#251): numeric buckets under 1 are labeled distinctly
+// at the same decimals (0.05 0.15 0.25, every other row), not 0.1 0.1 0.2.
+func TestYLabelsSmall(t *testing.T) {
+	var bs []Bucket
+	for i := 1; i <= 6; i++ {
+		v := float64(i) * 0.05
+		bs = append(bs, Bucket{Lo: v, Hi: v + 0.05})
+	}
+	var got []string
+	for _, l := range yLabels(bs, Grid{Numeric: true, Unit: render.UnitCount}, 2, 20) {
+		got = append(got, l.text)
+	}
+	if strings.Join(got, " ") != "0.05 0.15 0.25" {
+		t.Errorf("labels: %q", got)
+	}
+}
