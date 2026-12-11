@@ -63,6 +63,7 @@ panes:
 - Other pane keys: `subtitle` and `caption` (replace the border text; `""` hides it), `height` (rows, borders included), `theme`, `fields`, `options`.
 - Panes fill rows left to right in file order; `full` takes a row of its own; a row that isn't full stretches its panes.
 - Colors are never set in the file. Status colors (2xx green, 4xx amber, 5xx red), threshold colors and series colors are fixed; `theme` changes only the look.
+- `cache: false` on a connection (any type) keeps its results off disk; suggest it when the user says a source is sensitive. `true` is the default, and only `true` or `false` is allowed.
 - `parameters:` make one file serve several environments: `${env}` in queries, connection settings and titles. See [references/azure.md](references/azure.md#parameters).
 
 ## Choosing a pane

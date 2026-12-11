@@ -66,7 +66,9 @@ panes:
         | project TimeGenerated, PodName, LogMessage
 ```
 
-Connections can also live in the user's settings file (`~/.config/termetry/settings.yaml`, `%APPDATA%\termetry\settings.yaml` on Windows), shared by every dashboard; a dashboard's own connection of the same name wins.
+Connections can also live in the user's settings file (`~/.config/termetry/settings.yaml`, `%APPDATA%\termetry\settings.yaml` on Windows), shared by every dashboard; a dashboard's own connection of the same name wins, whole.
+
+`cache: false` on a connection keeps its results off disk (memory only), for sensitive data. The default connection opts out by being declared: `connections: {azure: {type: azure, cache: false}}`.
 
 ## Parameters
 

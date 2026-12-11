@@ -9,6 +9,10 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cache": {
+                "description": "false: keep this connection's results in memory only, never in the disk cache (default true)",
+                "type": "boolean"
+              },
               "type": {
                 "const": "azure"
               },
@@ -25,6 +29,10 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cache": {
+                "description": "false: keep this connection's results in memory only, never in the disk cache (default true)",
+                "type": "boolean"
+              },
               "host": {
                 "description": "GitHub Enterprise Server host (github.example.com); default github.com",
                 "type": "string"
@@ -45,6 +53,10 @@
           {
             "additionalProperties": false,
             "properties": {
+              "cache": {
+                "description": "false: keep this connection's results in memory only, never in the disk cache (default true)",
+                "type": "boolean"
+              },
               "database": {
                 "description": "the database's name",
                 "type": "string"

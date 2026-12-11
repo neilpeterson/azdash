@@ -149,11 +149,19 @@ func (s Source) ID() string {
 		b.Reset()
 		b.Write(s.Q.Fields)
 	}
-	name := s.Conn.Name()
-	if k, ok := s.Conn.(Keyer); ok && k.Key() != "" {
-		name += "@" + k.Key()
+	return s.ConnectionID() + "|" + b.String()
+}
+
+// ConnectionID (data.Connected) is the connection's identity: its name
+// and, when it says, its Key.
+func (s Source) ConnectionID() string { return ID(s.Conn) }
+
+// ID is a connection's identity: its name and, when it says, its Key.
+func ID(conn Connection) string {
+	if k, ok := conn.(Keyer); ok && k.Key() != "" {
+		return conn.Name() + "@" + k.Key()
 	}
-	return name + "|" + b.String()
+	return conn.Name()
 }
 
 // Incremental reports whether a live refresh may fetch only the newest
@@ -173,11 +181,7 @@ func (s Source) BatchKey() string {
 	if _, ok := s.Conn.(Batcher); !ok {
 		return ""
 	}
-	name := s.Conn.Name()
-	if k, ok := s.Conn.(Keyer); ok && k.Key() != "" {
-		name += "@" + k.Key()
-	}
-	return name
+	return s.ConnectionID()
 }
 
 // FetchMany (data.Batcher) runs srcs, all on this source's connection, in

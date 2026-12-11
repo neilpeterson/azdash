@@ -297,7 +297,7 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 			return
 		}
 		c.Clients = cl
-		c.regions = newRegions(filepath.Join(config.CacheDir(), "regions.json"))
+		c.regions = newRegions(RegionsPath())
 	})
 	s, err := readSettings(cfg)
 	if err != nil {
@@ -305,6 +305,10 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 	}
 	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions}, nil
 }
+
+// RegionsPath is the file in the cache folder that remembers resources'
+// regions.
+func RegionsPath() string { return filepath.Join(config.CacheDir(), "regions.json") }
 
 // settingsKey is the connection's type and a hash of its resolved settings.
 func settingsKey(s settings) string {
