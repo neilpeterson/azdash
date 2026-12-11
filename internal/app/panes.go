@@ -300,6 +300,30 @@ func (m *Model) connection(d *config.Dashboard, name string) connect.Connection 
 	return c
 }
 
+// memoryOnly are the IDs of d's connections whose results stay off disk
+// (cache: false): the ones it declares and the ones its queries use.
+func (m *Model) memoryOnly(d *config.Dashboard) []string {
+	if m.o.Demo != nil {
+		return nil
+	}
+	names := map[string]bool{}
+	for n := range d.Connections {
+		names[n] = true
+	}
+	for _, p := range d.Panes {
+		for _, q := range p.AllQueries() {
+			names[q.ConnectionName()] = true
+		}
+	}
+	var ids []string
+	for n := range names {
+		if cfg, ok := d.Connection(n); ok && cfg.MemoryOnly() {
+			ids = append(ids, connect.ID(m.connection(d, n)))
+		}
+	}
+	return ids
+}
+
 // failing is a connection that couldn't open: every query fails with why.
 type failing struct {
 	name string

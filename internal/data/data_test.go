@@ -118,7 +118,7 @@ func TestOldCacheIgnored(t *testing.T) {
 	w := PresetWindow("4h", time.Now())
 	l := NewLoader(dir)
 	old := `{"kind":"series","series":{"Start":"2026-12-05T10:00:00Z","Grain":60000000000,"Dims":{"total":[1,2]}}}`
-	if err := os.WriteFile(l.path(key(src, w)), []byte(old), 0o600); err != nil {
+	if err := os.WriteFile(l.path(src, w), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if fs, ok := l.Cached(src, w); ok {

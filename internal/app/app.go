@@ -184,6 +184,7 @@ func New(o Options) *Model {
 // build makes panes for d, reusing old panes whose spec and connections
 // are unchanged (they keep their data and state).
 func (m *Model) build(d *config.Dashboard, old []*pane) []*pane {
+	m.o.Loader.SetMemoryOnly(m.memoryOnly(d))
 	out := make([]*pane, len(d.Panes))
 	used := map[int]bool{}
 	for i, spec := range d.Panes {
@@ -240,7 +241,10 @@ func (m *Model) every() tea.Cmd {
 
 // Init starts the refresh timer and the first load.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.every(), m.load(), m.listChoices())
+	return tea.Batch(m.every(), m.load(), m.listChoices(), func() tea.Msg {
+		m.o.Loader.Prune() // in the background, after the first load read what it shows
+		return nil
+	})
 }
 
 // ---------- windows and loading ----------

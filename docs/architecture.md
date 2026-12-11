@@ -73,6 +73,7 @@ type Dashboard struct {
 
 type Connection struct {
     Type     string         // a connector's type
+    Cache    *bool          // termetry's own: false keeps its results off disk (#225)
     Settings map[string]any // the rest of its keys, checked by the connector
 }
 
@@ -136,7 +137,7 @@ func PresetWindow(label string, now time.Time) Window  // fixed Azure-style grai
 func ZoomWindow(start, end time.Time) Window           // finest grain with ≤ 240 points
 ```
 
-`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. It knows nothing about where data comes from: a source is a connection and a query (`connect.Source`). A source error that implements `Delayer` (the azure connector's 429) makes the loader back off without asking again. The disk cache stores frames in `frame.Encode`'s versioned format; a file in any other format (from an older termetry) reads as a miss.
+`data` turns a `Source` and a `Window` into a `tea.Cmd`, serves the disk cache first (stale-while-revalidate) and keeps the last good result when a refresh fails. It knows nothing about where data comes from: a source is a connection and a query (`connect.Source`). A source error that implements `Delayer` (the azure connector's 429) makes the loader back off without asking again. The disk cache stores frames in `frame.Encode`'s versioned format; a file in any other format (from an older termetry) reads as a miss. An entry's file name starts with a hash of its connection (`Connected`), so the loader can keep an opted-out connection off disk (`SetMemoryOnly`, set by the app each time it builds a dashboard's panes) and delete its entries; `Prune` bounds the folder by age and size (#225).
 
 ### Azure and the guard (`internal/azure`, `internal/guard`)
 

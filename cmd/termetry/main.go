@@ -8,6 +8,7 @@
 //	termetry new [-from <sample>] <name>  write a starter dashboard here
 //	termetry edit <name>         open the file in $EDITOR
 //	termetry audit               print the audit log's path
+//	termetry cache [clear]       the disk cache: where it is and its size, or delete it
 //	termetry demo [sample]       open the demo dashboard on built-in data
 //	termetry version             print the version (also -version)
 package main
@@ -72,6 +73,7 @@ const usage = `usage:
   termetry edit <name or path>      open a dashboard file in $EDITOR
   termetry audit                    print the path of the request audit log (the older one
                                     is audit.log.1 beside it)
+  termetry cache [clear]            show the disk cache's folder and size, or delete its entries
   termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
   termetry version                  print the version, commit and build date (also -version)
   termetry help                     print this help
@@ -181,6 +183,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "audit":
 		fmt.Fprintln(stdout, guard.AuditPath())
 		return 0
+	case "cache":
+		return cacheCommand(rest[1:], stdout, stderr)
 	case "demo":
 		if len(rest) > 2 {
 			fmt.Fprintln(stderr, "usage: termetry demo [sample]")
@@ -392,7 +396,7 @@ func open(name string, f flags, stderr io.Writer) int {
 		Dashboard:   d,
 		Connectors:  cs,
 		Connections: conns,
-		Loader:      data.NewLoader(filepath.Join(config.CacheDir(), "data")),
+		Loader:      data.NewLoader(cacheData()),
 		Range:       f.rng,
 		Pixels:      comp,
 		History:     s.hist,
