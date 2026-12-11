@@ -57,3 +57,13 @@ go.work.sum
 
 # GoReleaser's output
 /dist/
+
+# the docs site (go run ./site): its data is tracked, what it generates isn't
+!/site/hugo.yaml
+!/site/data/*.yaml
+/site/public/
+/site/resources/
+/site/static/pictures/
+/site/assets/themes.css
+/site/data/themes.json
+.hugo_build.lock

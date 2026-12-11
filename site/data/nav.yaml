@@ -1,0 +1,31 @@
+# Every page in docs/guide, in reading order (a test checks none is missing).
+- title: Start
+  pages:
+    - { path: /docs, title: User guide }
+    - { path: /docs/getting-started, title: Getting started }
+    - { path: /docs/commands, title: Commands }
+    - { path: /docs/keys, title: Keys }
+    - { path: /docs/agent, title: With an AI agent }
+- title: Dashboards
+  pages:
+    - { path: /docs/dashboards, title: Dashboard files }
+    - { path: /docs/queries, title: Queries }
+    - { path: /docs/fields, title: Field settings }
+    - { path: /docs/layout, title: Layout }
+    - { path: /docs/parameters, title: Parameters }
+- title: Panes
+  pages:
+    - { path: /docs/panes, title: All panes }
+    - { path: /docs/panes/line, title: line }
+    - { path: /docs/panes/table, title: table }
+    - { path: /docs/panes/stat, title: stat }
+    - { path: /docs/panes/bar, title: bar }
+    - { path: /docs/panes/pie, title: pie }
+    - { path: /docs/panes/heatmap, title: heatmap }
+    - { path: /docs/panes/text, title: text }
+- title: Connections
+  pages:
+    - { path: /docs/connections, title: All connections }
+    - { path: /docs/connections/azure, title: Azure }
+    - { path: /docs/connections/github, title: GitHub }
+    - { path: /docs/connections/sqlserver, title: SQL Server }

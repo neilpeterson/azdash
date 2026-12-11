@@ -1,0 +1,12 @@
+{{- $out := slice -}}
+{{- range hugo.Data.nav }}{{ range .pages }}{{ with site.GetPage .path }}
+  {{- $url := .RelPermalink }}{{ $title := partial "title.html" . -}}
+  {{- /* one entry per section, so a result opens at its heading */ -}}
+  {{- $c := .Content | replaceRE `(?s)<figcaption.*?</figcaption>\s*<button.*?</button>` "" -}}
+  {{- range $i, $s := split $c "<h2 id=\"" -}}
+    {{- $head := "" }}{{ $id := "" }}{{ $body := $s -}}
+    {{- if $i }}{{ $id = index (split $s "\"") 0 }}{{ $body = replaceRE `(?s)^[^>]*>.*?</h2>` "" $s }}{{ $head = index (index (findRESubmatch `(?s)^[^>]*>(.*?) <a class="anchor"` $s 1) 0) 1 | plainify | htmlUnescape }}{{ end -}}
+    {{- $out = $out | append (dict "url" (cond (ne $id "") (printf "%s#%s" $url $id) $url) "title" $title "head" $head "text" ($body | plainify | htmlUnescape | replaceRE `\s+` " ")) -}}
+  {{- end -}}
+{{- end }}{{ end }}{{ end -}}
+{{- $out | jsonify -}}

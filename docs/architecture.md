@@ -44,6 +44,7 @@ internal/app/               Bubble Tea model: panes (sources, connections, data)
 schema/dashboard.schema.json
 skills/                     the Agent Skill (#168): termetry/SKILL.md and references/, embedded by package skills for `termetry skills install`
 testdata/                   shared fixtures (dashboards, recorded Azure responses, golden frames)
+site/                       the docs site: draws its pictures, runs Hugo (spec, component 17)
 ```
 
 ```
@@ -318,7 +319,7 @@ Rules:
 - **Fakes, not Azure.** Widgets and the app are tested against `connect.Fake`, a connection that returns frames (and can describe its queries). The azure connector is tested against `internal/azure`'s fakes and recorded responses in `testdata/azure/`. Nothing in `go test ./...` touches the network.
 - **Import graph.** `internal/connect/imports_test.go` fails if any package other than `internal/azure`, `internal/connect/azure` and `cmd/termetry` (tests included) imports `internal/azure`.
 - **Schema.** `internal/catalog` generates `schema/dashboard.schema.json`; a test fails when the file is out of date, and `go test ./internal/catalog -update` rewrites it.
-- **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/keys.md (`internal/app`), and every command and flag in the README (`cmd/termetry`).
+- **Docs.** Every dashboard example in the README and the user guides must validate (`internal/config`), every `?` key must be in docs/guide/keys.md (`internal/app`), and every command and flag in docs/guide/commands.md (`cmd/termetry`). Every guide page is on the site and every relative link and anchor in the guides resolves (`site`).
 - **Live smoke tests** run only with `TERMETRY_LIVE=1` and resource IDs in `TERMETRY_AFD` / `TERMETRY_APIM`; never in CI.
 - **Golden frames.** Panes and the app render to a `Canvas`; tests compare the ANSI-stripped text against `testdata/golden/*.txt`, refreshed with `go test ./... -update`. A PNG snapshot helper is optional for looking at changes.
 - **App behavior** is tested by sending Bubble Tea messages (keys, mouse, window size, data) to the model and checking state and frames.

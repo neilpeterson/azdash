@@ -9,7 +9,7 @@ Closes #
 
 ## File format
 <!-- Does this change break existing dashboard files (a key renamed or removed, or a meaning changed)? -->
-- [ ] No breaking file-format change, or: `config.Version` raised, a migration and its fixture added, docs/dashboards.md updated
+- [ ] No breaking file-format change, or: `config.Version` raised, a migration and its fixture added, docs/guide/dashboards.md updated
 
 ## Notes
 <!-- Anything a reviewer should look at first; spec sections this follows. -->

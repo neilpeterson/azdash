@@ -1,0 +1,35 @@
+# The docs site (spec, component 17). Build it from the repo root with
+# go run ./site. The product's name on the site is title:, here only.
+title: termetry
+# The Pages workflow sets the real address; nothing here names it.
+baseURL: /
+locale: en
+disableKinds: [taxonomy, term, rss]
+enableRobotsTXT: true
+params:
+  tagline: Dashboards for your telemetry, in the terminal
+  description: Terminal dashboards for your telemetry, from YAML files. Smooth charts and tables over Azure Monitor, Log Analytics, GitHub and SQL Server.
+  repo: https://github.com/neilpeterson/termetry
+  branch: main
+# The guides are the pages: docs/guide is mounted, not copied, and nothing
+# else under docs/ is on the site.
+module:
+  mounts:
+    - source: ../docs/guide
+      target: content/docs
+      files: ["! **README.md", "**"]
+    - { source: ../docs/guide/README.md, target: content/docs/_index.md }
+    - { source: ../docs/guide/panes/README.md, target: content/docs/panes/_index.md }
+    - { source: ../docs/guide/connections/README.md, target: content/docs/connections/_index.md }
+    - { source: layouts, target: layouts }
+    - { source: data, target: data }
+    - { source: assets, target: assets }
+    - { source: static, target: static }
+outputFormats:
+  search: { mediaType: application/json, baseName: search, isPlainText: true, notAlternative: true }
+outputs:
+  home: [html, search]
+markup:
+  highlight: { noClasses: false }
+  goldmark:
+    parser: { wrapStandAloneImageWithinParagraph: false }

@@ -1,0 +1,27 @@
+lead: Write a YAML file, run one command, and the charts draw in your terminal. Keep the file in a repo and it reloads every time you save.
+install:
+  - name: macOS, Linux
+    lines: [brew install neilpeterson/tap/termetry]
+  - name: Windows
+    lines: ["scoop bucket add neilpeterson https://github.com/neilpeterson/scoop-bucket", scoop install termetry]
+  - name: Go
+    lines: ["go install github.com/neilpeterson/termetry/cmd/termetry@latest"]
+demo: termetry demo
+facts:
+  - title: Explore
+    text: Drag across a chart and every pane zooms to that window. Hover for exact values, full-screen any pane, and drive all of it from the keyboard.
+    link: { path: /docs/keys, text: Every key }
+  - title: Sources
+    text: Azure Monitor metrics, Log Analytics and Application Insights, GitHub, and SQL Server. Chart several on one time axis.
+    link: { path: /docs/connections, text: Connections }
+  - title: Read-only
+    text: It never changes what it reads. Sign-in stays with az login and gh auth login, so there are no keys or passwords to hand over.
+    link: { path: /docs/getting-started, anchor: read-only, text: How that's enforced }
+  - title: Agents
+    text: The file format comes with a skill, so Claude Code, Copilot or Codex can write dashboards and check that each pane has data.
+    link: { path: /docs/agent, text: With an AI agent }
+samples:
+  - { name: webapp-sql, text: App Service and Azure SQL }
+  - { name: aks, text: AKS nodes, pods and logs }
+  - { name: functions-servicebus, text: Functions and Service Bus }
+  - { name: edge, text: Front Door and API Management }

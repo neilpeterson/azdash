@@ -1,0 +1,36 @@
+{{- $pages := slice }}{{ range hugo.Data.nav }}{{ range .pages }}{{ $pages = $pages | append . }}{{ end }}{{ end }}
+{{- $prev := false }}{{ $next := false }}{{ $found := false }}
+{{- range $pages }}
+  {{- if and $found (not $next) }}{{ $next = . }}{{ end }}
+  {{- if eq .path $.Path }}{{ $found = true }}{{ else if not $found }}{{ $prev = . }}{{ end }}
+{{- end }}
+{{- if not $found }}{{ errorf "%s isn't in site/data/nav.yaml" .Path }}{{ end }}
+<div class="shell">
+<nav class="side" aria-label="Docs">
+  <details id="menu"><summary>Menu</summary>
+  {{ range hugo.Data.nav }}
+  <section class="box"><h2 class="box-title">{{ .title }}</h2>
+    <ul>{{ range .pages }}{{ with site.GetPage .path }}
+      <li><a href="{{ .RelPermalink }}"{{ if eq .Path $.Path }} aria-current="page"{{ end }}>{{ partial "title.html" . }}</a></li>{{ else }}{{ errorf "site/data/nav.yaml: no page %s" .path }}{{ end }}{{ end }}
+    </ul>
+  </section>
+  {{ end }}
+  </details>
+</nav>
+<main id="main" class="prose">
+  {{ .Content }}
+  {{- if eq .Path "/docs/panes" }}
+  <div class="grid">
+    {{- range $pages }}{{ if strings.HasPrefix .path "/docs/panes/" }}{{ with site.GetPage .path }}{{ with partial "shot.html" . }}<a class="shot box" href="{{ .url }}"><span class="box-title">{{ .title }}</span><img src="{{ .src }}" alt="A {{ .title }} pane" loading="lazy"></a>{{ end }}{{ end }}{{ end }}{{ end }}
+  </div>
+  {{- end }}
+  <nav class="pager" aria-label="Previous and next page">
+    {{ with $prev }}<a rel="prev" href="{{ (site.GetPage .path).RelPermalink }}"><kbd>[</kbd> {{ .title }}</a>{{ end }}
+    {{ with $next }}<a rel="next" href="{{ (site.GetPage .path).RelPermalink }}">{{ .title }} <kbd>]</kbd></a>{{ end }}
+  </nav>
+  <p class="edit"><a href="{{ site.Params.repo }}/edit/{{ site.Params.branch }}/{{ partial "source.html" . }}">Edit this page</a></p>
+</main>
+<aside class="toc">
+  {{ if gt (len (findRE "<li>" .TableOfContents)) 1 }}<h2>On this page</h2>{{ .TableOfContents }}{{ end }}
+</aside>
+</div>

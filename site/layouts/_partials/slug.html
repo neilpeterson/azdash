@@ -1,0 +1,2 @@
+{{- /* The same slug site/generate.go names a dashboard's picture with. */ -}}
+{{- return (strings.Trim (replaceRE `[^a-z0-9]+` "-" (lower .)) "-") -}}

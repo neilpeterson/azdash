@@ -36,7 +36,7 @@ go run ./cmd/termetry demo
 Before you push, all three must pass (CI runs them on Linux, macOS and Windows):
 
 ```bash
-gofmt -l cmd internal examples
+gofmt -l cmd internal examples site
 go vet ./...
 go test ./...
 ```
@@ -47,11 +47,21 @@ Some tests compare against saved output. When you change something on screen on 
 go test ./cmd/termetry -run TestDemoGolden -update
 ```
 
+## The docs site
+
+The site is built from [docs/guide](docs/guide/README.md) by [site](site), with Go alone. Preview it on http://localhost:1313 (the first run takes a minute, to build Hugo):
+
+```bash
+go run ./site -serve
+```
+
+Every dashboard example in a guide gets a picture, drawn by termetry on demo data and named after the example's `name:`, so give each example its own. A new page also goes in `site/data/nav.yaml`.
+
 ## Pull requests
 
 - One issue per branch and PR. Name the branch `issue-<n>-<slug>`.
 - The PR body starts with `Closes #<n>` and copies the issue's "done when" checks, ticked.
-- If you change something a user sees (a key, command, flag or file key), update the user guide in the same PR: [README.md](README.md), [docs/dashboards.md](docs/dashboards.md) or [docs/keys.md](docs/keys.md). Tests check that every documented example is valid and every key, command and flag is listed.
+- If you change something a user sees (a key, command, flag or file key), update the user guide in the same PR: [README.md](README.md) or [docs/guide](docs/guide/README.md). Tests check that every documented example is valid and every key, command and flag is listed.
 - A change that breaks existing dashboard files (a key renamed or removed, or a key's meaning changed) raises `config.Version` and adds a migration from the previous version in `internal/config/version.go`, with a fixture pair in `internal/config/testdata/migrations/`. Adding a key doesn't. Tests fail if the version, the migrations and the schema disagree.
 - Never commit secrets or real subscription, tenant or resource IDs. Example dashboards use `<placeholders>`; your own dashboards (`*.yaml` at the repo root) are gitignored.
 
