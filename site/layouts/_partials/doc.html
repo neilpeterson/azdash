@@ -1,7 +1,8 @@
 <div class="shell">
 {{ partial "side.html" . }}
 <main id="main" class="prose">
-  {{ .Content }}
+  {{- /* <!-- tabs --> … <!-- /tabs --> in a guide: site.js makes each h4 in it a tab */}}
+  {{ .Content | replaceRE `<!-- tabs -->` `<div class="tabbed">` | replaceRE `<!-- /tabs -->` `</div>` | safeHTML }}
   {{- if eq .Path "/docs/panes" }}
   {{- range hugo.Data.nav }}{{ range .pages }}{{ if strings.HasPrefix .path "/docs/panes/" }}{{ with site.GetPage .path }}{{ $p := . }}
   {{- with partial "shot.html" . }}

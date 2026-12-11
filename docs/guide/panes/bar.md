@@ -7,9 +7,15 @@ name: bar-example
 panes:
   - title: slow apis
     type: bar
-    options: { sort: value, limit: 8 }
+    options:
+      sort: value
+      limit: 8
     fields:
-      defaults: { unit: ms, thresholds: { warn: 500, critical: 1000 } }
+      defaults:
+        unit: ms
+        thresholds:
+          warn: 500
+          critical: 1000
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>

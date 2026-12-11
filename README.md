@@ -96,7 +96,7 @@ termetry new mydash
 termetry mydash
 ```
 
-[Getting started](docs/guide/getting-started.md) walks through it and lists the samples.
+The [tutorial](docs/guide/tutorial.md) walks through it, and [Commands](docs/guide/commands.md#samples) lists the samples.
 
 ## Dashboards: widgets and connections
 
@@ -149,7 +149,7 @@ The most-used keys. Press `?` in termetry, or see [the key guide](docs/guide/key
 
 The [user guide](docs/guide/README.md):
 
-- [Getting started](docs/guide/getting-started.md), [commands](docs/guide/commands.md) and [keys](docs/guide/keys.md).
+- [Tutorial](docs/guide/tutorial.md), [commands](docs/guide/commands.md) and [keys](docs/guide/keys.md).
 - Writing dashboards: [the file](docs/guide/dashboards.md), [panes](docs/guide/panes/README.md), [queries](docs/guide/queries.md), [field settings](docs/guide/fields.md), [layout](docs/guide/layout.md) and [parameters](docs/guide/parameters.md).
 - [Connections](docs/guide/connections/README.md): [Azure](docs/guide/connections/azure.md), [GitHub](docs/guide/connections/github.md) and [SQL Server](docs/guide/connections/sqlserver.md).
 - [With an AI agent](docs/guide/agent.md).

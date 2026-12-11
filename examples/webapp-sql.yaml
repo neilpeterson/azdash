@@ -21,7 +21,9 @@ panes:
     height: 11
     fields:
       defaults:
-        thresholds: { warn: 50, critical: 200 }
+        thresholds:
+          warn: 50
+          critical: 200
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
@@ -45,7 +47,9 @@ panes:
     height: 11
     fields:
       defaults:
-        thresholds: { warn: 70, critical: 90 }
+        thresholds:
+          warn: 70
+          critical: 90
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Sql/servers/<sql-server>/databases/<sql-database>
@@ -98,7 +102,9 @@ panes:
     width: 1/3
     fields:
       defaults:
-        thresholds: { warn: 70, critical: 90 }
+        thresholds:
+          warn: 70
+          critical: 90
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Sql/servers/<sql-server>/databases/<sql-database>
@@ -121,7 +127,8 @@ panes:
     width: full
     fields:
       overrides:
-        - { match: ResultCode, mapping: http-status }
+        - match: ResultCode
+          mapping: http-status
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>

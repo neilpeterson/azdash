@@ -8,10 +8,13 @@ panes:
   - title: latency distribution
     type: heatmap
     height: 16
-    options: { color: log, buckets: 20 }
+    options:
+      color: log
+      buckets: 20
     fields:
       overrides:
-        - { match: bucket, unit: ms }
+        - match: bucket
+          unit: ms
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>

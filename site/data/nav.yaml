@@ -4,7 +4,7 @@
 - title: Start
   pages:
     - { path: /, title: Home }
-    - { path: /docs/getting-started, title: Getting started }
+    - { path: /docs/tutorial, title: Tutorial }
     - { path: /docs/commands, title: Commands }
     - { path: /docs/keys, title: Keys }
     - { path: /docs/agent, title: With an AI agent }

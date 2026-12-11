@@ -95,6 +95,11 @@ kbd{font-size:.8em;border:1px solid var(--border);border-radius:4px;padding:.05e
 .prose td:first-child code{white-space:nowrap;overflow-wrap:normal}
 .code{margin:1.6rem 0 1.9rem}
 .code pre{margin:0;padding:1.1rem 1.1rem 1.15rem;overflow-x:auto;font-size:.84rem;line-height:1.6;background:none;color:var(--text);border-radius:var(--r)}
+.prose h4{font:600 1rem var(--mono);color:var(--title);margin:1.5rem 0 .75rem}
+.tabbed{border:1px solid var(--border);border-radius:var(--r);padding:1rem 1.2rem .1rem;margin:1.6rem 0 1.9rem}
+.tabbed .tabs{margin:-1rem -1.2rem 1.1rem;padding:.6rem .8rem;border-bottom:1px solid var(--border)}
+.tabbed .tabs button{padding:.2em .8em}
+.tabbed :is(.code,.pic):last-child{margin-bottom:1.3rem}
 .prose .pic{margin:-.4rem 0 2rem}
 .pager{display:flex;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-top:3.5rem;padding-top:1.25rem;border-top:1px solid var(--grid);font:.875rem var(--mono)}
 .home .pager{margin-top:0}

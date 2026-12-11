@@ -18,7 +18,8 @@ panes:
     type: stat
     width: full
     height: 11
-    options: { reduce: total }
+    options:
+      reduce: total
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
@@ -50,7 +51,8 @@ panes:
     type: stat
     height: 11
     fields:
-      defaults: { displayName: "${value} runs" }      # success runs, failure runs, …
+      defaults:
+        displayName: "${value} runs"   # success runs, failure runs, …
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
@@ -59,7 +61,8 @@ panes:
     type: stat
     height: 11
     fields:
-      defaults: { displayName: "" }                  # just the number
+      defaults:
+        displayName: ""   # just the number
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
@@ -77,11 +80,18 @@ panes:
     type: stat
     width: 3/4
     height: 11
-    options: { color: background, sparkline: false, delta: none }
+    options:
+      color: background
+      sparkline: false
+      delta: none
     fields:
       overrides:
-        - { match: failed, thresholds: { critical: 1 } }
-        - { match: slow, thresholds: { warn: 1 } }
+        - match: failed
+          thresholds:
+            critical: 1
+        - match: slow
+          thresholds:
+            warn: 1
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -93,9 +103,13 @@ panes:
     type: stat
     width: 1/4
     height: 11
-    options: { color: background, sparkline: false, delta: none }
+    options:
+      color: background
+      sparkline: false
+      delta: none
     fields:
-      defaults: { color: sky }
+      defaults:
+        color: sky
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>

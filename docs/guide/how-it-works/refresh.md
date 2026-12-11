@@ -64,6 +64,6 @@ Results are kept per connection, its settings and parameter values, so dashboard
 
 Set `cache: false` on a [connection](../connections/README.md#cached-data). Its results then stay in memory until you quit, and what it had on disk is deleted.
 
-- For the default Azure connection, declare it: `azure: { type: azure, cache: false }`.
+- For the default Azure connection, declare one named `azure`, with `type: azure` and `cache: false`.
 - If your settings file and a dashboard both declare the connection, repeat `cache: false` in the dashboard.
 - Results saved under other parameter values aren't found. They expire after 30 days, or run `termetry cache clear`.

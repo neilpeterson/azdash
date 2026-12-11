@@ -8,7 +8,8 @@ panes:
   - title: latency
     type: line
     fields:
-      defaults: { unit: ms }
+      defaults:
+        unit: ms
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -19,9 +20,12 @@ panes:
     type: table
     fields:
       overrides:
-        - { match: code, mapping: http-status }
-        - { match: elapsed, display: meter }
-        - { match: DurationMs, display: number }
+        - match: code
+          mapping: http-status
+        - match: elapsed
+          display: meter
+        - match: DurationMs
+          display: number
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -59,7 +63,7 @@ Not every pane uses every setting:
 
 ## Thresholds
 
-`thresholds: { warn: 500, critical: 1000 }` turns a value amber at 500 and red at 1000. Set either one or both. A value exactly at a level counts.
+Under `thresholds`, `warn: 500` turns a value amber at 500, and `critical: 1000` turns it red at 1000. Set either one or both. A value exactly at a level counts.
 
 When a lower value is worse, as with availability, add `good: high`:
 
@@ -72,7 +76,9 @@ panes:
       defaults:
         unit: ms
         decimals: 1
-        thresholds: { warn: 500, critical: 1000 }
+        thresholds:
+          warn: 500
+          critical: 1000
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -82,7 +88,8 @@ panes:
   - title: availability by api
     type: table
     fields:
-      defaults: { decimals: 0 }
+      defaults:
+        decimals: 0
       overrides:
         - match: availability
           unit: ratio
@@ -90,7 +97,10 @@ panes:
           display: meter
           min: 0.9
           max: 1
-          thresholds: { good: high, warn: 0.999, critical: 0.99 }
+          thresholds:
+            good: high
+            warn: 0.999
+            critical: 0.99
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -111,9 +121,22 @@ panes:
     type: table
     fields:
       overrides:
-        - { match: bytesOut, unit: bytes }
-        - { match: p95_ms, unit: ms, display: meter, max: 2000, thresholds: { warn: 500, critical: 1000 } }
-        - { match: successRate, unit: ratio, decimals: 2, thresholds: { good: high, warn: 0.99, critical: 0.95 } }
+        - match: bytesOut
+          unit: bytes
+        - match: p95_ms
+          unit: ms
+          display: meter
+          max: 2000
+          thresholds:
+            warn: 500
+            critical: 1000
+        - match: successRate
+          unit: ratio
+          decimals: 2
+          thresholds:
+            good: high
+            warn: 0.99
+            critical: 0.95
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>

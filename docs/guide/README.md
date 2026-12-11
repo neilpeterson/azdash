@@ -4,7 +4,7 @@ termetry draws telemetry dashboards in the terminal from YAML files.
 
 **Start here**
 
-- [Getting started](getting-started.md): install it, see the demo, open your own dashboard.
+- [Tutorial](tutorial.md): install it, tour the demo, and build a dashboard.
 - [Commands](commands.md): every command and flag.
 - [Keys](keys.md): every key.
 - [With an AI agent](agent.md): have an agent write dashboards with you.

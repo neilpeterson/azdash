@@ -8,23 +8,41 @@ panes:
   - title: requests          # three in a row: three 1/3 panes
     type: line
     width: 1/3
-    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: Requests}
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: Requests
   - title: failures
     type: line
     width: 1/3
-    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: Http5xx}
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: Http5xx
   - title: response time
     type: line
     width: 1/3
-    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>, metric: HttpResponseTime, aggregation: avg}
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
+      metric: HttpResponseTime
+      aggregation: avg
   - title: cpu               # a wide chart beside a narrow one
     type: line
     width: 2/3
-    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>, metric: CpuPercentage, aggregation: avg}
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>
+      metric: CpuPercentage
+      aggregation: avg
   - title: memory
     type: line
     width: 1/3
-    query: {kind: metrics, resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>, metric: MemoryPercentage, aggregation: avg}
+    query:
+      kind: metrics
+      resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>
+      metric: MemoryPercentage
+      aggregation: avg
   - title: recent requests
     type: table
     width: full

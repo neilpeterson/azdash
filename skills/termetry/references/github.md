@@ -7,20 +7,42 @@ There is no default github connection: declare one and name it in every query.
 ```yaml
 name: repo health
 connections:
-  app: { type: github, repo: <owner>/<repo> }
+  app:
+    type: github
+    repo: <owner>/<repo>
 panes:
   - title: open bugs
     type: table
-    query: { connection: app, kind: issues, labels: [bug], columns: [number, title, assignees, updatedAt] }
+    query:
+      connection: app
+      kind: issues
+      labels:
+        - bug
+      columns:
+        - number
+        - title
+        - assignees
+        - updatedAt
   - title: PRs waiting for review
     type: table
-    query: { connection: app, kind: prs, search: "review:required draft:false" }
+    query:
+      connection: app
+      kind: prs
+      search: "review:required draft:false"
   - title: PRs merged
     type: stat
-    query: { connection: app, kind: prs, count: merged }
+    query:
+      connection: app
+      kind: prs
+      count: merged
   - title: CI failures
     type: line
-    query: { connection: app, kind: runs, workflow: ci.yml, count: created, split: conclusion }
+    query:
+      connection: app
+      kind: runs
+      workflow: ci.yml
+      count: created
+      split: conclusion
 ```
 
 ## Connection settings

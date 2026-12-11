@@ -5,15 +5,22 @@ Sign in with `gh auth login`. Then declare a connection with your repository:
 ```yaml
 name: repo health
 connections:
-  app: { type: github, repo: <owner>/<repo> }
+  app:
+    type: github
+    repo: <owner>/<repo>
 panes:
   - title: open bugs
     type: table
     query:
       connection: app
       kind: issues
-      labels: [bug]
-      columns: [number, title, assignees, updatedAt]
+      labels:
+        - bug
+      columns:
+        - number
+        - title
+        - assignees
+        - updatedAt
   - title: PRs merged
     type: bar
     query:

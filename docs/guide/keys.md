@@ -47,6 +47,7 @@ Select a pane and press `e` to edit its YAML, with a live preview above it.
 | `ctrl+/` | Comment a line out, or back in |
 | `ctrl+k` | Delete to the end of the line |
 
+- It opens panes written a key per line, as in these guides, but not ones written inside `{ }`.
 - Saving changes only this pane's lines and keeps your comments. `u` undoes it.
 - If the pane changed in the file while you were editing, the save is refused.
 - While the preview has the keys, they work as on the dashboard: sort a table, scroll its rows and columns. A table keeps its sort, widths and scroll when you run again.

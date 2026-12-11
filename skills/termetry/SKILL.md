@@ -58,6 +58,7 @@ panes:
         | sort by TimeGenerated desc
 ```
 
+- Write block style: a key per line, and a `- ` line per list item, never `{…}` or `[…]`. The app's editor can't open a pane written inline.
 - Unknown keys are errors, everywhere in the file. A `version:` key is optional (termetry writes it when it saves); keep the one that's there.
 - A pane has `query:` or `queries:` (a list), not both; a `text` pane has neither.
 - Other pane keys: `subtitle` and `caption` (replace the border text; `""` hides it), `height` (rows, borders included), `theme`, `fields`, `options`.
@@ -76,7 +77,7 @@ panes:
 | Which categories are biggest? | `bar` | A table (text column + number column) or a split time series |
 | What share is each part? | `pie` | Same as `bar`; no negative values |
 | How is it distributed over time (latency)? | `heatmap` | KQL: time by `_grain`, a bucket, a count |
-| Notes, links, a runbook | `text` | `options: {content: "Markdown"}` |
+| Notes, links, a runbook | `text` | Markdown in `options.content` |
 
 Options, limits and messages for each type: [references/panes.md](references/panes.md).
 
@@ -92,7 +93,7 @@ termetry puts `let _start`, `let _end` (the range, UTC) and `let _grain` (the ra
 ## Craft
 
 - **Pick the aggregation for the question.** Counts and requests: `sum`. Latency: `avg`, or a percentile in KQL. Capacity, CPU, memory, queue depth, anything with a ceiling: `max` (an average hides the saturation you're looking for), or both `avg` and `max` as two queries.
-- **Units and thresholds** go in `fields:`: `fields: {defaults: {unit: ms, thresholds: {warn: 500, critical: 1000}}}`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. `thresholds: {good: high, …}` for things where lower is worse (availability).
+- **Units and thresholds** go in `fields:`: `unit: ms` under `defaults`, and `warn: 500` and `critical: 1000` under its `thresholds`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. Add `good: high` to `thresholds` for things where lower is worse (availability).
 - **One y-axis per chart**: chart like with like. Requests and latency belong in two panes.
 - **Split for the dimension people ask about** (status class, region, instance). A split shows its five largest values and sums the rest into `other`; a status-class split (`2xx`, `4xx`, `5xx`) is colored by status.
 - **Several resources or metrics on one chart**: `queries:` with a `label:` on each.

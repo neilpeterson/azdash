@@ -48,9 +48,16 @@ panes:
   - title: availability
     type: stat
     height: 11
-    options: { sparkline: false }
+    options:
+      sparkline: false
     fields:
-      defaults: { unit: ratio, decimals: 2, thresholds: { good: high, warn: 0.999, critical: 0.99 } }
+      defaults:
+        unit: ratio
+        decimals: 2
+        thresholds:
+          good: high
+          warn: 0.999
+          critical: 0.99
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
@@ -90,7 +97,7 @@ Shares of a whole, as a donut (total in the center) or a pie. Reads the same dat
 A distribution over time (latency): time across, buckets up the side, color by count.
 
 - KQL: `summarize count() by bin(TimeGenerated, _grain), bucket = bin(DurationMs, 100)`: time, then the bucket, then the count. Or a metrics split: one bucket per split value.
-- `fields` `unit` on the bucket field formats the labels (`overrides: [{match: bucket, unit: ms}]`).
+- `fields` `unit` on the bucket field formats the labels (an override with `match: bucket` and `unit: ms`).
 
 | Option | Default | Meaning |
 |---|---|---|
