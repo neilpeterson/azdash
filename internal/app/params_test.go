@@ -357,3 +357,37 @@ func run2(m *Model, cmd tea.Cmd) {
 		run2(m, next)
 	}
 }
+
+// TestParamPicksConnection (#237): picking a value moves the pane's query to
+// another connection, in queries: too, with its own cached data.
+func TestParamPicksConnection(t *testing.T) {
+	catalog.Use()
+	const q = `{connection: "${env}", kind: metrics, resource: "/subscriptions/s/resourceGroups/rg-x/providers/Microsoft.Web/sites/web", metric: Requests}`
+	d := parse(t, `name: p
+parameters:
+  - {name: env, type: choice, choices: [preprod, prod]}
+connections:
+  preprod: {type: azure}
+  prod: {type: azure}
+panes:
+  - {title: one, type: line, query: `+q+`}
+  - {title: two, type: line, queries: [`+q+`]}
+`)
+	pre, asked1 := recorder()
+	prod, asked2 := recorder()
+	m := New(Options{Dashboard: d, Connections: map[string]connect.Connection{"preprod": pre, "prod": prod}})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	run(m, m.load())
+	if len(asked1()) == 0 || len(asked2()) != 0 {
+		t.Fatal("it opens on the first choice")
+	}
+	run(m, m.setParam("env", "prod"))
+	if len(asked1()) != 0 || len(asked2()) == 0 {
+		t.Error("picking prod reads prod only")
+	}
+	for i, p := range m.ps {
+		if len(p.srcs) != 1 || p.srcs[0].Conn != connect.Connection(prod) {
+			t.Errorf("pane %d isn't on prod", i+1)
+		}
+	}
+}

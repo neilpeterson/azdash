@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -412,8 +413,8 @@ func Values(rs []Resolved) map[string]string {
 }
 
 // Resolve returns a copy of d with the parameters' values (sel's, else the
-// defaults) substituted into every query, every connection's settings and
-// every pane title. $${ becomes a literal ${. The parameters list itself is
+// defaults) substituted into every query (its connection included), every
+// connection's settings and every pane title. $${ becomes a literal ${. The parameters list itself is
 // kept as written. d is unchanged.
 func (d *Dashboard) Resolve(sel map[string]string) (*Dashboard, error) {
 	rs, err := d.ResolveParams(sel)
@@ -475,6 +476,11 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 			qs = []Query{*p.Query}
 		}
 		for j := range qs {
+			v, err := Substitute(qs[j].Connection, vals)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: query connection: %w", w, err))
+			}
+			qs[j].Connection = v
 			for k := range qs[j].Params {
 				v, err := substituteAny(qs[j].Params[k].Value, vals)
 				if err != nil {
@@ -492,6 +498,84 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 		return nil, errors.Join(errs...)
 	}
 	return c, nil
+}
+
+// checkConnectionChoices checks the queries whose connection a parameter
+// picks (connection: ${env}, #237). The parameter must be a choice, so every
+// value is known: each must name a connection, and the query must be valid
+// on it.
+func checkConnectionChoices(d *Dashboard) []error {
+	var errs []error
+	for i, p := range d.Panes {
+		for j, q := range p.AllQueries() {
+			used := refs(q.Connection)
+			if len(used) == 0 {
+				continue
+			}
+			label := "query"
+			if p.Query == nil {
+				label = fmt.Sprintf("queries[%d]", j+1)
+			}
+			qe := func(f string, a ...any) {
+				errs = append(errs, fmt.Errorf(where(i, p)+": "+label+": "+f, a...))
+			}
+			// every combination of the choices of the parameters it uses, in
+			// the list's order: one's choices may depend on an earlier one
+			sels, at, ok := []map[string]string{{}}, []string{""}, true
+			for _, prm := range d.Parameters {
+				if !oneOf(prm.Name, used) {
+					continue
+				}
+				if prm.Type != ParamChoice {
+					qe("connection: ${%s} is a %s parameter; only a choice can pick a connection", prm.Name, prm.Type)
+					ok = false
+					break
+				}
+				var nextSels []map[string]string
+				var nextAt []string
+				for k, sel := range sels {
+					rs, err := d.ResolveParams(sel)
+					if err != nil {
+						qe("%v", err)
+						ok = false
+						break
+					}
+					for _, r := range rs {
+						if r.Name != prm.Name {
+							continue
+						}
+						for _, c := range r.Choices {
+							s := maps.Clone(sel)
+							s[prm.Name] = c
+							nextSels = append(nextSels, s)
+							nextAt = append(nextAt, strings.TrimSpace(at[k]+" "+prm.Name+"="+c))
+						}
+					}
+				}
+				sels, at = nextSels, nextAt
+			}
+			if !ok {
+				continue
+			}
+			for k, sel := range sels {
+				r, err := d.Resolve(sel)
+				if err != nil {
+					qe("with %s: %v", at[k], err)
+					continue
+				}
+				rq := r.Panes[i].AllQueries()[j]
+				c, found := r.Connection(rq.Connection)
+				if !found {
+					qe("with %s: no connection named %q (declare it under connections)", at[k], rq.Connection)
+				} else if catalog != nil {
+					if err := catalog.CheckQuery(c, rq); err != nil {
+						qe("with %s: %v", at[k], err)
+					}
+				}
+			}
+		}
+	}
+	return errs
 }
 
 // Uses reports whether anything in the file (a query, a connection's
@@ -525,6 +609,9 @@ func (d *Dashboard) Uses(name string) bool {
 			}
 		}
 		for _, q := range p.AllQueries() {
+			if has(refs(q.Connection)) {
+				return true
+			}
 			for _, prm := range q.Params {
 				if has(anyRefs(prm.Value)) {
 					return true

@@ -467,7 +467,8 @@ func where(i int, p Pane) string {
 // values, the parameters, and (through the catalog) pane types, options,
 // connections and query fields. Errors name the pane by position and
 // title. Panes and connections are checked with the parameters' defaults
-// substituted (an unknown ${name} is an error).
+// substituted (an unknown ${name} is an error), and a query whose
+// connection a parameter picks with every choice.
 func Validate(d *Dashboard) []error {
 	if errs := checkParameters(d.Parameters); len(errs) > 0 {
 		return errs
@@ -479,7 +480,10 @@ func Validate(d *Dashboard) []error {
 		}
 		return []error{err}
 	}
-	return validate(r)
+	if errs := validate(r); len(errs) > 0 {
+		return errs
+	}
+	return checkConnectionChoices(d)
 }
 
 // validate checks a dashboard whose parameters are substituted.

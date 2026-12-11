@@ -570,7 +570,7 @@
                           ]
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure)",
+                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "incremental": {
@@ -612,7 +612,7 @@
                       },
                       "properties": {
                         "connection": {
-                          "description": "the connection it runs on (default azure)",
+                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "incremental": {
@@ -677,7 +677,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure)",
+                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -767,7 +767,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure)",
+                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -856,7 +856,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure)",
+                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -917,7 +917,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "connection": {
-                      "description": "the connection it runs on (default azure)",
+                      "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                       "type": "string"
                     },
                     "incremental": {
@@ -964,7 +964,7 @@
                         ]
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure)",
+                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "incremental": {
@@ -1006,7 +1006,7 @@
                     },
                     "properties": {
                       "connection": {
-                        "description": "the connection it runs on (default azure)",
+                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "incremental": {
@@ -1071,7 +1071,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure)",
+                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1161,7 +1161,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure)",
+                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1250,7 +1250,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure)",
+                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1311,7 +1311,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "connection": {
-                    "description": "the connection it runs on (default azure)",
+                    "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
                     "type": "string"
                   },
                   "incremental": {
