@@ -25,6 +25,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/mattn/go-isatty"
@@ -39,20 +41,23 @@ import (
 )
 
 func main() {
-	moveOldFolders(os.Stderr)
+	tidyFolders(os.Stderr)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// moveOldFolders moves an existing user's folders from the product's old
-// name on first run (spec, Direction: The name). It's here, not in run, so
-// tests that call run never touch the real folders.
-func moveOldFolders(stderr io.Writer) {
-	notice, err := config.MoveOldFolders()
-	if notice != "" {
-		fmt.Fprintln(stderr, notice)
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, err)
+// tidyFolders moves an existing user's folders from the product's old name
+// on first run (spec, Direction: The name), then deletes the removed
+// agent's folder (#203). It's here, not in run, so tests that call run
+// never touch the real folders.
+func tidyFolders(stderr io.Writer) {
+	for _, tidy := range []func() (string, error){config.MoveOldFolders, config.RemoveAgentFolder} {
+		notice, err := tidy()
+		if notice != "" {
+			fmt.Fprintln(stderr, notice)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+		}
 	}
 }
 
@@ -66,7 +71,8 @@ const usage = `usage:
   termetry skills [install [-dir d]]  show the AI agent skill, or install it for your agent
   termetry new [-from <sample>] <name>  write a starter dashboard in this folder
   termetry edit <name or path>      open a dashboard file in $EDITOR
-  termetry audit                    print the path of the request audit log
+  termetry audit                    print the path of the request audit log (the older one
+                                    is audit.log.1 beside it)
   termetry cache [clear]            show the disk cache's folder and size, or delete its entries
   termetry demo [sample]            open the demo dashboard on built-in data (no Azure, nothing saved)
   termetry version                  print the version, commit and build date (also -version)
@@ -443,6 +449,7 @@ type session struct {
 	hist *history.Store
 	prog *tea.Program
 	stop func()
+	tidy sync.Once
 }
 
 // open loads a dashboard the picker chose and watches it instead.
@@ -460,6 +467,7 @@ func (s *session) open(c app.Choice) (string, *config.Dashboard, error) {
 func (s *session) watch(path string, raw []byte, d *config.Dashboard) {
 	s.stopWatch()
 	s.hist.SaveBytes(path, raw, history.ByStart, "opened")
+	s.tidy.Do(func() { go s.hist.RemoveMissing(time.Now()) }) // the first dashboard opened (#203)
 	prev := d
 	stop, err := config.Watch(path, func(nd *config.Dashboard, raw []byte, err error) {
 		if err != nil {

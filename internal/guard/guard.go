@@ -12,11 +12,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -126,17 +124,13 @@ func (l List) Transport(next http.RoundTripper) http.RoundTripper {
 
 // ---------- audit log ----------
 
-var audit struct {
-	sync.Mutex
-	path string
-	f    *os.File
-	off  bool
-}
+// audit is this process's audit log (auditlog.go).
+var audit auditLog
 
 // AuditPath is the audit log file.
 func AuditPath() string {
-	audit.Lock()
-	defer audit.Unlock()
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
 	if audit.path == "" {
 		audit.path = filepath.Join(config.StateDir(), "audit.log")
 	}
@@ -145,12 +139,9 @@ func AuditPath() string {
 
 // SetAuditPath points the log elsewhere ("" disables it); for tests.
 func SetAuditPath(p string) {
-	audit.Lock()
-	defer audit.Unlock()
-	if audit.f != nil {
-		audit.f.Close()
-		audit.f = nil
-	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	audit.close()
 	audit.path, audit.off = p, p == ""
 }
 
@@ -188,21 +179,6 @@ func OneLine(text string, n int) string {
 }
 
 func writeAudit(line string) {
-	p := AuditPath()
-	audit.Lock()
-	defer audit.Unlock()
-	if audit.off {
-		return
-	}
-	if audit.f == nil {
-		if e := os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
-			return
-		}
-		f, e := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if e != nil {
-			return
-		}
-		audit.f = f
-	}
-	fmt.Fprintf(audit.f, "%s %s\n", time.Now().UTC().Format(time.RFC3339), line)
+	AuditPath() // sets the default path on the first write
+	audit.write(time.Now().UTC().Format(time.RFC3339) + " " + line)
 }
