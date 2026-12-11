@@ -1,7 +1,8 @@
 // Command termetry renders Azure dashboards in the terminal.
 //
 //	termetry <name or path>      open a dashboard
-//	termetry list                dashboards in this folder and the config folder
+//	termetry <folder>            pick a dashboard in the folder
+//	termetry list [folder]       the dashboards termetry finds, or a folder's
 //	termetry validate <name>     check a file; non-zero exit on errors
 //	termetry check <name>        run its queries; report what each pane would show
 //	termetry skills [install]    the agent skill: show it, or write it for your AI agent
@@ -64,7 +65,8 @@ func tidyFolders(stderr io.Writer) {
 const usage = `usage:
   termetry                          pick a dashboard to open
   termetry [flags] <name or path>   open a dashboard
-  termetry list                     show the dashboards termetry can find
+  termetry [flags] <folder>         pick a dashboard in a folder
+  termetry list [folder]            show the dashboards termetry can find, or a folder's
   termetry validate <name or path>  check a dashboard file (non-zero exit on errors)
   termetry check [-range r] [-param n=v] [-json] [-strict] <name or path>
                                     run its queries and report what each pane would show
@@ -129,8 +131,10 @@ func startParams(d *config.Dashboard, ps paramFlag) (map[string]string, error) {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	catalog.Use() // validation knows the widgets and connectors
-	if s, err := config.LoadSettings(); err == nil {
-		config.SetShared(s.Connections) // settings.yaml's connections; commands that need settings report a bad file
+	settings, settingsErr := config.LoadSettings()
+	if settingsErr == nil {
+		config.SetShared(settings.Connections) // settings.yaml's connections; commands that need settings report a bad file
+		config.SetFolders(settings.Dashboards)
 	}
 	fs := flag.NewFlagSet(config.Name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -169,7 +173,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch rest[0] {
 	case "list":
-		return list(stdout)
+		if len(rest) > 2 {
+			fmt.Fprintln(stderr, "usage: termetry list [folder]")
+			return 2
+		}
+		if settingsErr != nil {
+			fmt.Fprintln(stderr, settingsErr) // and list what it can
+		}
+		return list(rest[1:], stdout, stderr)
 	case "validate":
 		return need(rest, stderr, func(n string) int { return validate(n, stdout, stderr) })
 	case "new":
@@ -179,6 +190,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "skills":
 		return skillsCommand(rest[1:], stdout, stderr)
 	case "edit":
+		if settingsErr != nil {
+			fmt.Fprintln(stderr, settingsErr)
+		}
 		return need(rest, stderr, func(n string) int { return edit(n, stderr) })
 	case "audit":
 		fmt.Fprintln(stdout, guard.AuditPath())
@@ -205,6 +219,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if code := checkFlags(f, stderr); code != 0 {
 		return code
+	}
+	if folder, ok := folderArg(rest[0]); ok && !isatty.IsTerminal(os.Stdout.Fd()) {
+		fmt.Fprintf(stderr, "%s is a folder: name a dashboard in it\n", folder)
+		return 2
 	}
 	return open(rest[0], f, stderr)
 }
@@ -239,10 +257,24 @@ func need(rest []string, stderr io.Writer, fn func(string) int) int {
 	return fn(rest[1])
 }
 
-func list(stdout io.Writer) int {
-	es := config.List()
+// list prints the dashboards termetry can find, or the ones in a folder.
+func list(args []string, stdout, stderr io.Writer) int {
+	var es []config.Entry
+	where := config.FolderNames()
+	if len(args) == 1 {
+		if where = args[0]; !config.IsFolder(where) {
+			fmt.Fprintf(stderr, "%s isn't a folder\n", where)
+			return 1
+		}
+		es = config.ListIn(where)
+	} else {
+		for _, dir := range config.MissingFolders() {
+			fmt.Fprintf(stderr, "%s: dashboards: no folder %s\n", config.SettingsPath(), dir)
+		}
+		es = config.List()
+	}
 	if len(es) == 0 {
-		fmt.Fprintf(stdout, "no dashboards in this folder or %s\nstart one with: termetry new <name>\n", config.DashboardDir())
+		fmt.Fprintf(stdout, "no dashboards in %s\nstart one with: termetry new <name>\n", where)
 		return 0
 	}
 	wd, _ := os.Getwd()
@@ -257,12 +289,12 @@ func list(stdout io.Writer) int {
 }
 
 func validate(name string, stdout, stderr io.Writer) int {
-	path, err := config.Find(name)
-	if err != nil {
+	if _, err := config.LoadSettings(); err != nil { // its connections and folders are part of every dashboard
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if _, err := config.LoadSettings(); err != nil { // its connections are part of every dashboard
+	path, err := config.Find(name)
+	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -355,13 +387,40 @@ func edit(name string, stderr io.Writer) int {
 	return 0
 }
 
+// folderArg is the folder name asks for, if it does (#224): it ends with a
+// slash, or it's a folder and no dashboard has the name.
+func folderArg(name string) (string, bool) {
+	if name == "" || !config.IsFolder(name) {
+		return "", false
+	}
+	if os.IsPathSeparator(name[len(name)-1]) {
+		return name, true
+	}
+	_, err := config.Find(name)
+	return name, err != nil
+}
+
+// open opens a dashboard, or the picker: on every dashboard termetry finds
+// (name is ""), or on a folder's.
 func open(name string, f flags, stderr io.Writer) int {
 	var (
 		path string
 		raw  []byte
-		d    = &config.Dashboard{} // bare termetry: nothing open until picked
-		err  error
+		d    = &config.Dashboard{} // the picker: nothing open until picked
 	)
+	settings, err := config.LoadSettings()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	folder, isFolder := folderArg(name)
+	if isFolder {
+		name = ""
+		if folder, err = filepath.Abs(folder); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
 	if name != "" {
 		if path, raw, d, err = load(name); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -375,11 +434,6 @@ func open(name string, f flags, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
-	}
-	settings, err := config.LoadSettings()
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
 	}
 	for _, n := range settings.Notes {
 		fmt.Fprintln(stderr, n)
@@ -401,7 +455,8 @@ func open(name string, f flags, stderr io.Writer) int {
 		Pixels:      comp,
 		History:     s.hist,
 		Params:      params,
-		Dashboards:  choices,
+		Dashboards:  func() []app.Choice { return choices(folder) },
+		Folder:      folder,
 		Open:        s.open,
 		Pick:        name == "",
 	})
@@ -430,11 +485,17 @@ func load(name string) (string, []byte, *config.Dashboard, error) {
 }
 
 // choices are the dashboards the picker offers (#141): the ones `termetry
-// list` finds, each with its load error if it has one.
-func choices() []app.Choice {
+// list` finds, or the ones in folder, each with its load error if it has one.
+func choices(folder string) []app.Choice {
+	var es []config.Entry
+	if folder != "" {
+		es = config.ListIn(folder)
+	} else {
+		es = config.List()
+	}
 	var out []app.Choice
-	for _, e := range config.List() {
-		c := app.Choice{Name: e.Name, Path: e.Path}
+	for _, e := range es {
+		c := app.Choice{Name: e.Name, Path: e.Path, Folder: e.Folder}
 		if _, _, _, err := load(e.Path); err != nil {
 			c.Err = err
 		}

@@ -3,8 +3,9 @@
 | Command | What it does |
 |---|---|
 | `termetry` | Pick a dashboard to open (the dashboard picker) |
-| `termetry <name or path>` | Open a dashboard: `<name>.yaml` from this folder, else from `~/.config/termetry/dashboards/` (Windows: `%APPDATA%\termetry\dashboards\`) |
-| `termetry list` | Show the dashboards termetry can find |
+| `termetry <name or path>` | Open a dashboard: `<name>.yaml` from this folder, your [own folders](dashboards.md#your-own-folders), or `~/.config/termetry/dashboards/` (Windows: `%APPDATA%\termetry\dashboards\`) |
+| `termetry <folder>` | Pick from the dashboards in a folder |
+| `termetry list [folder]` | Show the dashboards termetry can find, or a folder's |
 | `termetry new [-from <sample>] <name>` | Write a starter dashboard in this folder, from a sample (`-from`, default `edge`; see [Getting started](getting-started.md)). An unknown sample name lists the samples |
 | `termetry edit <name>` | Open a dashboard in `$EDITOR`; an open dashboard reloads when you save |
 | `termetry validate <name>` | Check a file without opening it (non-zero exit on errors, for CI) |

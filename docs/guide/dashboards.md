@@ -13,7 +13,20 @@ Every example in the guides is a whole dashboard that passes `termetry validate`
 | macOS, Linux | `~/.config/termetry/dashboards/` (or `$XDG_CONFIG_HOME/termetry/dashboards/`) |
 | Windows | `%APPDATA%\termetry\dashboards\` |
 
-A path to a file works too. Keep team dashboards in a repo, and personal ones in the dashboards folder. `termetry list` shows what it can find.
+A path to a file works too, and so does a folder: `termetry team` opens the dashboard picker on the dashboards in `team`. (If a dashboard is also called `team`, it opens instead; `termetry team/` is always the folder.) `termetry list` shows what it can find.
+
+### Your own folders
+
+To find dashboards you keep anywhere else, such as a team repo, list their folders in your settings file. Then they open by name from any folder, and they're in the picker and `termetry list`:
+
+```yaml
+# ~/.config/termetry/settings.yaml (Windows: %APPDATA%\termetry\settings.yaml)
+dashboards:
+  - ~/code/team-dashboards
+  - ~/work/dashboards
+```
+
+Give a full path, or one that starts with `~/`. termetry looks in the current folder first, then in these in order, then in your dashboards folder, and opens the first match. It doesn't look in subfolders.
 
 Start one from a sample with `termetry new [-from <sample>] <name>`. The samples, all with `<placeholder>` IDs:
 

@@ -122,3 +122,55 @@ func TestPickerAtStart(t *testing.T) {
 		t.Errorf("picker at %dx%d:\n%s", MinW, MinH, out)
 	}
 }
+
+// TestPickerFolders (#224): dashboards from several folders are grouped
+// under dim headings the cursor skips; from one folder there are none.
+func TestPickerFolders(t *testing.T) {
+	_, o := pickerDashboards(t)
+	choices := []Choice{
+		{Name: "payments", Path: "/d/payments.yaml", Folder: "this folder"},
+		{Name: "search", Path: "/d/search.yaml", Folder: "~/team"},
+		{Name: "payments", Path: "/t/payments.yaml", Folder: "~/team"},
+	}
+	o.Dashboards = func() []Choice { return choices }
+	m := open(t, o)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	key(m, "l")
+	out := plain(m)
+	a, b, c := strings.Index(out, "this folder"), strings.Index(out, "~/team"), strings.LastIndex(out, "search")
+	if a < 0 || b < a || c < b {
+		t.Errorf("headings above their dashboards:\n%s", out)
+	}
+	key(m, "down") // over the blank line and the heading, to search
+	if got := m.picker.shown()[m.picker.idx].Name; got != "search" || !strings.Contains(plain(m), "› search") {
+		t.Errorf("cursor on %s:\n%s", got, plain(m))
+	}
+	// at every size, the row under the cursor is on screen
+	for h := MinH; h < 40; h++ {
+		m.Update(tea.WindowSizeMsg{Width: MinW, Height: h})
+		for i, c := range choices {
+			m.picker.idx = i
+			if out := plain(m); !strings.Contains(out, "› "+c.Name) {
+				t.Fatalf("height %d: %s isn't shown:\n%s", h, c.Name, out)
+			}
+		}
+	}
+	choices = choices[1:]
+	key(m, "esc")
+	key(m, "l")
+	if out := plain(m); strings.Contains(out, "~/team") {
+		t.Errorf("one folder has no heading:\n%s", out)
+	}
+}
+
+// TestPickerEmptyFolder: the picker says which folder has nothing.
+func TestPickerEmptyFolder(t *testing.T) {
+	_, o := pickerDashboards(t)
+	o.Path, o.Dashboard, o.Pick, o.Folder = "", &config.Dashboard{}, true, "/team"
+	o.Dashboards = func() []Choice { return []Choice{} }
+	m := open(t, o)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	if out := plain(m); !strings.Contains(out, "no dashboards in /team") {
+		t.Error(out)
+	}
+}

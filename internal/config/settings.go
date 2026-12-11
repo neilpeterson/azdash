@@ -19,6 +19,9 @@ type Settings struct {
 	// dashboard file's connections:. A dashboard that declares the same
 	// name wins.
 	Connections map[string]Connection `yaml:"connections,omitempty"`
+	// Dashboards are more folders to find dashboards in (#224), searched
+	// after the current folder: full paths, once loaded.
+	Dashboards []string `yaml:"dashboards,omitempty"`
 	// Agent is the removed built-in agent's section (#161): still read, so
 	// an old file loads, and otherwise ignored.
 	Agent yaml.Node `yaml:"agent,omitempty"`
@@ -58,6 +61,13 @@ func LoadSettings() (Settings, error) {
 	}
 	if errs := checkConnections(s.Connections); len(errs) > 0 {
 		return s, fmt.Errorf("%s: %w", SettingsPath(), errors.Join(errs...))
+	}
+	for i, dir := range s.Dashboards {
+		p, err := expandFolder(dir)
+		if err != nil {
+			return s, fmt.Errorf("%s: %w", SettingsPath(), err)
+		}
+		s.Dashboards[i] = p
 	}
 	if !s.Agent.IsZero() {
 		s.Notes = append(s.Notes, SettingsPath()+": "+AgentRemoved)
