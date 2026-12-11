@@ -62,7 +62,7 @@ Cached data is kept per connection and its settings, so two dashboards whose `op
 termetry saves each query's results on disk, so the next launch shows them at once while fresh data loads. To keep a sensitive source off disk, set `cache: false` on its connection, in a dashboard or in your settings file. Every type of connection takes it:
 
 ```yaml
-name: orders
+name: orders off disk
 connections:
   orders-db: { type: sqlserver, server: <server>.database.windows.net, database: <database>, cache: false }
 panes:
