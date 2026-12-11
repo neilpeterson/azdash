@@ -96,6 +96,32 @@ panes:
       metric: Requests
 ```
 
+When each environment has its own workspace, declare a connection for each and let a `choice` parameter pick it. Every choice must be a connection's name:
+
+```yaml
+name: environments
+parameters:
+  - name: env
+    type: choice
+    choices:
+      - prod
+      - preprod
+connections:
+  prod:
+    type: azure
+    workspace: <prod-workspace-id>
+  preprod:
+    type: azure
+    workspace: <preprod-workspace-id>
+panes:
+  - title: slowest operations in ${env}
+    type: table
+    query:
+      connection: ${env}
+      kind: logs
+      kql: AppRequests | summarize p95_ms = percentile(DurationMs, 95) by OperationName | sort by p95_ms desc
+```
+
 - `type`: `choice` (its first choice is the default), `text`, `subscription` or `resource-group` (both listed from Azure; `default` required).
 - A parameter may use earlier parameters, not later ones. `$${` is a literal `${`.
 - Values are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-`, so a value can never inject KQL.

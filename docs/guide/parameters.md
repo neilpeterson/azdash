@@ -34,6 +34,40 @@ panes:
         | project TimeGenerated, Name, ResultCode, DurationMs
 ```
 
+## Switch connections
+
+When each environment has its own workspace or server, give each a connection and let a parameter pick:
+
+```yaml
+name: environments
+parameters:
+  - name: env
+    type: choice
+    choices:
+      - prod
+      - preprod
+connections:
+  prod:
+    type: azure
+    workspace: <prod-workspace-id>
+  preprod:
+    type: azure
+    workspace: <preprod-workspace-id>
+panes:
+  - title: slowest operations in ${env}
+    type: table
+    width: full
+    query:
+      connection: ${env}
+      kind: logs
+      kql: |
+        AppRequests
+        | summarize requests = count(), p95_ms = percentile(DurationMs, 95) by OperationName
+        | sort by p95_ms desc
+```
+
+The parameter must be a `choice`. termetry checks when it opens the file that every choice names a connection, and that the query works with it.
+
 ## Use them
 
 Press `p` to pick values. The panes that use them reload.
@@ -60,7 +94,7 @@ Your picks last until you quit. The file never changes.
 
 ## Rules
 
-- `${name}` works in queries, connection settings and pane titles.
+- `${name}` works in queries, connection settings and pane titles. In a query's `connection`, it must be a `choice`.
 - A parameter can use the ones above it, as `rg` uses `${sub}`, but not the ones below.
 - Values can have letters, digits, `.`, `_`, `(`, `)` and `-`, up to 90 characters. This keeps a value from ever [becoming part of a query](how-it-works/security.md#parameter-values).
 - Write `$${` for a literal `${`.

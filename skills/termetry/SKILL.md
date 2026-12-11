@@ -64,7 +64,7 @@ panes:
 - Panes fill rows left to right in file order; `full` takes a row of its own; a row that isn't full stretches its panes.
 - Colors are never set in the file. Status colors (2xx green, 4xx amber, 5xx red), threshold colors and series colors are fixed; `theme` changes only the look.
 - `cache: false` on a connection (any type) keeps its results off disk; suggest it when the user says a source is sensitive. `true` is the default, and only `true` or `false` is allowed.
-- `parameters:` make one file serve several environments: `${env}` in queries, connection settings and titles. See [references/azure.md](references/azure.md#parameters).
+- `parameters:` make one file serve several environments: `${env}` in queries, connection settings and titles, or as a query's `connection` to switch between whole connections. See [references/azure.md](references/azure.md#parameters).
 
 ## Choosing a pane
 
