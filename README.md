@@ -70,7 +70,7 @@ A pane can chart several queries from different resources on one time axis. Sign
 
 ### Read-only
 
-termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache. A Reader-only identity is still a good backstop.
+termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache (query results, which [a connection can keep off disk](docs/dashboards.md#cached-data)). A Reader-only identity is still a good backstop.
 
 ## Getting started
 
@@ -185,6 +185,7 @@ The full format, with workspace and Application Insights queries, GitHub and SQL
 | `termetry skills` | Show the AI agent skill; `termetry skills install` writes it where your agent reads skills (`-dir` picks the folder; see [With an AI agent](#with-an-ai-agent)) |
 | `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
 | `termetry audit` | Print where the request audit log is |
+| `termetry cache` | Print the disk cache's folder, entries and size; `termetry cache clear` deletes what's in it (see [Cached data](docs/dashboards.md#cached-data)) |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
 | `termetry help` | Print the commands and flags |
 
