@@ -34,7 +34,7 @@ It's a single Go binary built on [Bubble Tea](https://github.com/charmbracelet/b
 
 ### Look
 
-Smooth line charts with a gradient fill that fades into the background, a hairline grid, last-value tags and dotted threshold lines, in rounded panes with their titles in the border. Where your terminal supports the Kitty graphics protocol (Ghostty, Kitty, WezTerm), charts are real anti-aliased images; everywhere else they draw in eighth-block text (see [How charts draw](docs/guide/commands.md#how-charts-draw)). Each theme (ember, tide, lagoon, dusk) has its own dark background: a dashboard picks one with `theme:`, a pane can take its own gradient, and `t` cycles them live. Status colors mean the same in every theme.
+Smooth line charts with a gradient fill that fades into the background, a hairline grid, last-value tags and dotted threshold lines, in rounded panes with their titles in the border. Where your terminal supports the Kitty graphics protocol (Ghostty, Kitty, WezTerm), charts are real anti-aliased images; everywhere else they draw in eighth-block text (see [How charts draw](docs/guide/how-it-works/drawing.md#images-or-text)). Each theme (ember, tide, lagoon, dusk) has its own dark background: a dashboard picks one with `theme:`, a pane can take its own gradient, and `t` cycles them live. Status colors mean the same in every theme.
 
 ### Explore
 
@@ -70,7 +70,7 @@ A pane can chart several queries from different resources on one time axis. Sign
 
 ### Read-only
 
-termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where; about 20 MB at most). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache (query results, which [a connection can keep off disk](docs/guide/connections/README.md#cached-data)). A Reader-only identity is still a good backstop.
+termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where; about 20 MB at most). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache (query results, which [a connection can keep off disk](docs/guide/how-it-works/refresh.md#cached-data)). A Reader-only identity is still a good backstop.
 
 ## Getting started
 
@@ -153,6 +153,7 @@ The [user guide](docs/guide/README.md):
 - Writing dashboards: [the file](docs/guide/dashboards.md), [panes](docs/guide/panes/README.md), [queries](docs/guide/queries.md), [field settings](docs/guide/fields.md), [layout](docs/guide/layout.md) and [parameters](docs/guide/parameters.md).
 - [Connections](docs/guide/connections/README.md): [Azure](docs/guide/connections/azure.md), [GitHub](docs/guide/connections/github.md) and [SQL Server](docs/guide/connections/sqlserver.md).
 - [With an AI agent](docs/guide/agent.md).
+- How it works: [refresh and caching](docs/guide/how-it-works/refresh.md), [time series](docs/guide/how-it-works/time-series.md), [how charts draw](docs/guide/how-it-works/drawing.md), [security and privacy](docs/guide/how-it-works/security.md) and [file versions](docs/guide/how-it-works/versions.md).
 
 For contributors:
 

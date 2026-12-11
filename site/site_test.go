@@ -34,7 +34,8 @@ func guides(t *testing.T) map[string]string {
 	return out
 }
 
-// TestNav: the sidebar lists every guide page once, and nothing else.
+// TestNav: the sidebar starts with the landing page, then lists every guide
+// page once, and nothing else.
 func TestNav(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("data", "nav.yaml"))
 	if err != nil {
@@ -52,7 +53,14 @@ func TestNav(t *testing.T) {
 			listed[p.Path]++
 		}
 	}
+	if len(nav) == 0 || len(nav[0].Pages) == 0 || nav[0].Pages[0].Path != "/" {
+		t.Error("site/data/nav.yaml doesn't start with the landing page, /")
+	}
+	delete(listed, "/")
 	for f := range guides(t) {
+		if f == "README.md" { // the index on GitHub; the site forwards it
+			continue
+		}
 		p := path.Join("/docs", strings.TrimSuffix(strings.TrimSuffix(f, "README.md"), ".md"))
 		if listed[p] != 1 {
 			t.Errorf("site/data/nav.yaml lists %s %d times; want once (docs/guide/%s)", p, listed[p], f)
@@ -118,14 +126,14 @@ func TestGuideLinks(t *testing.T) {
 	}
 }
 
-// TestPicture: the demo dashboard draws, charts included, as a picture.
+// TestPicture: the landing page's picture has the demo's charts and the agent.
 func TestPicture(t *testing.T) {
 	catalog.Use()
-	svg, err := picture(examples.Demo, sampleCols, 56, false)
+	svg, err := window(examples.Demo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"<svg ", "data:image/png;base64,", ">gateway requests"} {
+	for _, want := range []string{"<svg ", "data:image/png;base64,", ">gateway capacity", "Claude Code"} {
 		if !strings.Contains(string(svg), want) {
 			t.Errorf("the demo's picture has no %s", want)
 		}

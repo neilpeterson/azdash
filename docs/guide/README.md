@@ -21,3 +21,13 @@ termetry draws telemetry dashboards in the terminal from YAML files.
 **Sources**
 
 - [Connections](connections/README.md): [Azure](connections/azure.md), [GitHub](connections/github.md) and [SQL Server](connections/sqlserver.md).
+
+**How it works**
+
+The technical detail, for when you want it.
+
+- [Refresh and caching](how-it-works/refresh.md): how often data updates, and what's saved.
+- [Time series](how-it-works/time-series.md): how a query becomes chart lines.
+- [How charts draw](how-it-works/drawing.md): images, layout and table columns.
+- [Security and privacy](how-it-works/security.md): read-only, sign-in and the audit log.
+- [File versions](how-it-works/versions.md): what changed in the file format.

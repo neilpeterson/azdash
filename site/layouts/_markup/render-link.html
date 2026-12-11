@@ -7,7 +7,8 @@
   {{- if strings.HasPrefix $file "docs/guide/" -}}
     {{- $p := strings.TrimPrefix "docs/guide" $file | replaceRE `/README\.md$` "" | replaceRE `\.md$` "" | printf "/docs%s" -}}
     {{- with site.GetPage $p -}}
-      {{- $href = .RelPermalink }}{{ with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end -}}
+      {{- $page := or (partial "forward.html" .) . -}}
+      {{- $href = $page.RelPermalink }}{{ with $u.Fragment }}{{ $href = printf "%s#%s" $href . }}{{ end -}}
     {{- else -}}
       {{- errorf "%s links to %s, which isn't a guide" $dir .Destination -}}
     {{- end -}}

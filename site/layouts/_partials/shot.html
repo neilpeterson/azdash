@@ -1,7 +1,6 @@
-{{- /* A pane page's card: its first example with a picture. */ -}}
+{{- /* The first picture on a page, or false. */ -}}
 {{- $out := false -}}
-{{- $p := . -}}
 {{- range findRESubmatch "(?s)```yaml\n(.*?)```" .RawContent -}}
-  {{- if not $out }}{{ with partial "picture.html" (index . 1) }}{{ $out = dict "src" . "url" $p.RelPermalink "title" (partial "title.html" $p) }}{{ end }}{{ end -}}
+  {{- if not $out }}{{ $out = partial "picture.html" (index . 1) }}{{ end -}}
 {{- end -}}
 {{- return $out -}}

@@ -1,53 +1,42 @@
 # Connections
 
-A connection is a named data source, and its connector is the kind of source it is. termetry handles no credentials of its own: each connector signs in with the source's own command-line tool.
+A connection is where data comes from. termetry signs in with tools you already use, so it never asks for a password or key.
 
-| Connector | Reads | Signs in with |
+| Type | Reads | Sign in with |
 |---|---|---|
-| [`azure`](azure.md) | Azure Monitor metrics, and Log Analytics and Application Insights logs | `az login` |
-| [`github`](github.md) | A repository's issues, pull requests and Actions runs | `gh auth login` |
-| [`sqlserver`](sqlserver.md) | `SELECT` queries on Azure SQL Database and SQL Managed Instance | `az login` |
+| [`azure`](azure.md) | Azure Monitor metrics, Log Analytics and Application Insights logs | `az login` |
+| [`github`](github.md) | Issues, pull requests and Actions runs | `gh auth login` |
+| [`sqlserver`](sqlserver.md) | SQL queries on Azure SQL and SQL Server | `az login` |
 
-## Declaring connections
-
-An `azure` connection always exists, and a query with no `connection:` key uses it. You can declare named connections under `connections:` and point queries at them by name:
+Declare a connection under `connections:`, with any name you like. Then use that name as each query's `connection`:
 
 ```yaml
 name: named connection
 connections:
-  prod: { type: azure }
+  my-azure: { type: azure }
 panes:
   - title: front door
     type: line
     query:
-      connection: prod
+      connection: my-azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
       metric: RequestCount
 ```
 
-An azure connection always signs in with `az login`; it never takes a key, token or password. It has one optional setting, `workspace`: the Log Analytics workspace (resource ID or Workspace ID GUID) that its logs queries read when they name neither `resource` nor `workspace`. Metrics queries ignore it.
+A query with no `connection` uses Azure. Many examples in these guides leave it out to stay short.
 
-```yaml
-name: ops
-connections:
-  ops-logs: { type: azure, workspace: <workspace-id> }
-panes:
-  - title: container errors
-    type: table
-    width: full
-    query:
-      connection: ops-logs
-      kind: logs
-      kql: |
-        ContainerLogV2
-        | where LogLevel == "error"
-        | project TimeGenerated, PodName, LogMessage
-```
+What else goes in the query depends on the connection's type:
 
-## Shared connections
+| Type | `kind` can be |
+|---|---|
+| `azure` | `metrics` or `logs` |
+| `github` | `issues`, `prs` or `runs` |
+| `sqlserver` | `sql` |
 
-Connections you use in many dashboards can live in your settings file instead, in the same shape. Every dashboard can name them; when a dashboard declares a connection with the same name, the dashboard's wins.
+## Share connections between dashboards
+
+Put connections you use often in your settings file, and every dashboard can use them by name:
 
 ```yaml
 # ~/.config/termetry/settings.yaml (Windows: %APPDATA%\termetry\settings.yaml)
@@ -55,11 +44,11 @@ connections:
   ops-logs: { type: azure, workspace: <workspace-id> }
 ```
 
-Cached data is kept per connection and its settings, so two dashboards whose `ops-logs` point at different workspaces never show each other's rows.
+If a dashboard has a connection with the same name, the dashboard's is used.
 
 ## Cached data
 
-termetry saves each query's results on disk, so the next launch shows them at once while fresh data loads. To keep a sensitive source off disk, set `cache: false` on its connection, in a dashboard or in your settings file. Every type of connection takes it:
+termetry saves results on your disk, so a dashboard shows data the moment you open it. To keep a sensitive source off your disk, add `cache: false` to its connection:
 
 ```yaml
 name: orders off disk
@@ -74,10 +63,4 @@ panes:
       sql: SELECT TOP 50 OrderId, Total, CreatedAt FROM Orders WHERE CreatedAt >= @_start ORDER BY CreatedAt DESC
 ```
 
-- **What it does.** The connection's results stay in memory until you quit, so each launch shows `loading…` first. Opening, switching to or reloading the dashboard also deletes what the connection had on disk. `cache` is `true` by default; anything but `true` or `false` is an error.
-- **Parameters.** Results saved under other values of a parameter in the connection's settings aren't found this way. They go after 30 days, or at once with `termetry cache clear`.
-- **The default connection** opts out by being declared: `azure: { type: azure, cache: false }`. When your settings file and a dashboard declare the same connection, the dashboard's wins whole, so repeat `cache: false` there.
-- **What's on disk.** Query results, column names and values, as plain JSON that only your user can read. Never a password, key or token.
-- **Where.** `~/Library/Caches/termetry` (macOS), `~/.cache/termetry` (Linux) or `%LOCALAPPDATA%\termetry\cache` (Windows); `$XDG_CACHE_HOME/termetry` when that's set. `termetry cache` prints the folder, the number of entries and their size.
-- **How long.** Results unused for 30 days are deleted, and past 200 MB in total the least recently used go first. `termetry cache clear` deletes everything now; it all rebuilds.
-- **Not encrypted.** A key kept on the same machine would add little, so termetry relies on your system's file permissions and disk encryption (FileVault, BitLocker, LUKS), and on `cache: false`.
+`termetry cache clear` deletes everything saved. [Refresh and caching](../how-it-works/refresh.md#cached-data) covers where it's kept and for how long.

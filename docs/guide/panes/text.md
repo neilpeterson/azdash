@@ -1,23 +1,6 @@
 # `text` panes
 
-A `text` pane shows Markdown notes: a section header, runbook steps, on-call notes, links. It has no query, so it never fetches or shows a loading message. With no `height:`, a row of text panes is as tall as its content needs (at most half the pane area); when the content doesn't fit, select the pane and scroll it with `↑` `↓`, `pgup` `pgdn`, `g` `G` or the wheel (the bottom border shows `↓ N more`).
-
-| Option | Meaning |
-|---|---|
-| `content` | Required. The Markdown to show (see below). |
-
-| Markdown | Shows as |
-|---|---|
-| `#`, `##`, `###` | Headings: the theme's top color, the title color, dim; all bold |
-| plain lines | Paragraphs, word-wrapped; lines next to each other join |
-| `**bold**`, `*italic*` | Bright and bold; bright |
-| `` `code` `` | On a darker background |
-| `-`, `*`, `1.` | Lists with `•` (numbered ones keep their numbers); indent two spaces for one level of nesting |
-| `>` | A quote, with a bar in the theme's color |
-| `---` | A hairline across the pane |
-| `[text](https://…)` | A link: the text in the theme's color, then the dim host, as in `edge runbook (wiki.example)`. Your terminal opens it on cmd- or ctrl-click (some need shift-click too; see [keys](../keys.md)). termetry never opens URLs itself. Only `https:` links are links; any other scheme shows as written. |
-
-Anything else (HTML, images, tables) shows as written. Headings and links follow the theme, so `t` recolors them.
+A `text` pane shows notes: a heading, runbook steps, links. It has no query.
 
 ```yaml
 name: notes
@@ -41,3 +24,18 @@ panes:
         ---
         Runbook: [edge runbook](https://wiki.example/runbooks/edge)
 ```
+
+`content` is its one option, and it's required. It's Markdown:
+
+| Write | To get |
+|---|---|
+| `#`, `##`, `###` | Headings |
+| `**bold**`, `*italic*`, `` `code` `` | Styled text |
+| `-` or `1.` | A list. Indent two spaces to nest one level |
+| `>` | A quote |
+| `---` | A line across the pane |
+| `[text](https://…)` | A link. Only `https:` links work |
+
+Anything else, such as tables, images or HTML, shows as written.
+
+A row of text panes is as tall as its content, up to half the screen. If there's more, select the pane and scroll.

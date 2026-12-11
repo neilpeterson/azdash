@@ -7,7 +7,7 @@ locale: en
 disableKinds: [taxonomy, term, rss]
 enableRobotsTXT: true
 params:
-  tagline: Dashboards for your telemetry, in the terminal
+  tagline: Beautiful, full-featured dashboards right in the terminal
   description: Terminal dashboards for your telemetry, from YAML files. Smooth charts and tables over Azure Monitor, Log Analytics, GitHub and SQL Server.
   repo: https://github.com/neilpeterson/termetry
   branch: main

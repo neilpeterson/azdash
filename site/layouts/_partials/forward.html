@@ -1,0 +1,2 @@
+{{- /* Where a page that's only an index on GitHub forwards to on the site, or false. */ -}}
+{{- return cond (eq .Path "/docs") site.Home false -}}

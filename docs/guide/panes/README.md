@@ -1,6 +1,6 @@
 # Panes
 
-A pane's `type:` picks the widget that draws its data.
+A pane's `type:` decides how its data is drawn.
 
 | Type | Shows |
 |---|---|

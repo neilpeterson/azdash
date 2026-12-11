@@ -1,7 +1,9 @@
-# Every page in docs/guide, in reading order (a test checks none is missing).
+# The landing page and every page in docs/guide, in reading order (a test
+# checks none is missing). docs/guide/README.md is the
+# guides' index on GitHub; the site forwards it to the landing page (layouts/_partials/forward.html).
 - title: Start
   pages:
-    - { path: /docs, title: User guide }
+    - { path: /, title: Home }
     - { path: /docs/getting-started, title: Getting started }
     - { path: /docs/commands, title: Commands }
     - { path: /docs/keys, title: Keys }
@@ -15,7 +17,7 @@
     - { path: /docs/parameters, title: Parameters }
 - title: Panes
   pages:
-    - { path: /docs/panes, title: All panes }
+    - { path: /docs/panes, title: Examples }
     - { path: /docs/panes/line, title: line }
     - { path: /docs/panes/table, title: table }
     - { path: /docs/panes/stat, title: stat }
@@ -29,3 +31,10 @@
     - { path: /docs/connections/azure, title: Azure }
     - { path: /docs/connections/github, title: GitHub }
     - { path: /docs/connections/sqlserver, title: SQL Server }
+- title: How it works
+  pages:
+    - { path: /docs/how-it-works/refresh, title: Refresh and caching }
+    - { path: /docs/how-it-works/time-series, title: Time series }
+    - { path: /docs/how-it-works/drawing, title: How charts draw }
+    - { path: /docs/how-it-works/security, title: Security and privacy }
+    - { path: /docs/how-it-works/versions, title: File versions }

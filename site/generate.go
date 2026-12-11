@@ -26,19 +26,15 @@ import (
 // shotNow is the pictures' fixed time, so a build always draws the same ones.
 var shotNow = time.Date(2026, 3, 10, 14, 7, 30, 0, time.UTC)
 
-// The pictures' sizes in columns: a guide's example fills the text column,
-// a sample the page.
-const (
-	exampleCols = 100
-	sampleCols  = 140
-)
+// exampleCols is the width of a guide's picture: it fills the text column.
+const exampleCols = 100
 
 // noPicture are the guide examples drawn without a picture: the demo's
 // made-up values don't suit them (it answers a ratio column with counts), or
 // the picture would show nothing the example is about.
 var noPicture = map[string]bool{
-	"kpis": true, "app-hosts": true, "slo": true, "latency-slo": true,
-	"named-connection": true, "old-format": true,
+	"app-hosts": true, "slo": true, "latency-slo": true,
+	"old-format": true,
 }
 
 // wide are the guide examples that need a wider screen to show their point.
@@ -77,18 +73,12 @@ func generate(root string) error {
 			return err
 		}
 	}
-	for _, s := range examples.Samples {
-		d, err := config.Parse(s.YAML)
-		if err != nil {
-			return fmt.Errorf("sample %s: %w", s.Name, err)
-		}
-		svg, err := picture(s.YAML, sampleCols, exampleRows(d), false)
-		if err != nil {
-			return fmt.Errorf("sample %s: %w", s.Name, err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "sample-"+s.Name+".svg"), svg, 0o644); err != nil {
-			return err
-		}
+	svg, err := window(examples.Demo)
+	if err != nil {
+		return fmt.Errorf("the landing page's picture: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "landing.svg"), svg, 0o644); err != nil {
+		return err
 	}
 	return writeThemes(root)
 }
@@ -178,6 +168,15 @@ func picture(raw []byte, cols, rows int, crop bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	s, err := draw(d, cols, rows)
+	if err != nil {
+		return nil, err
+	}
+	return s.svg(crop), nil
+}
+
+// draw opens a dashboard on demo data and returns its screen.
+func draw(d *config.Dashboard, cols, rows int) (*screen, error) {
 	now := func() time.Time { return shotNow }
 	conn := demo.New()
 	conn.Now = now
@@ -198,7 +197,7 @@ func picture(raw []byte, cols, rows int, crop bool) ([]byte, error) {
 	if txt := s.plain(); strings.Contains(txt, "can't show this data") || strings.Contains(txt, "loading ") || strings.Contains(txt, "too small") {
 		return nil, fmt.Errorf("a pane didn't draw:\n%s", txt)
 	}
-	return s.svg(crop), nil
+	return s, nil
 }
 
 // settle runs what cmd starts and feeds the data back in. Timers are never run.

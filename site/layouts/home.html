@@ -1,8 +1,16 @@
 {{ define "main" }}{{ $h := hugo.Data.home }}
+<div class="shell">
+{{ partial "side.html" . }}
 <main id="main">
   <section class="hero">
     <h1>{{ site.Params.tagline }}</h1>
     <p class="lead">{{ $h.lead }}</p>
+    <a class="pic" href="{{ "pictures/landing.svg" | relURL }}"><img src="{{ "pictures/landing.svg" | relURL }}" width="1411" height="928" alt="A terminal split in two: a dashboard of request, availability and capacity charts, beside Claude Code, which has been asked to split, restyle and add charts" fetchpriority="high"></a>
+  </section>
+
+  <section>
+    <h2>Try it out</h2>
+    <p class="sub">{{ $h.try }}</p>
     <div class="get">
       <div class="box install">
         <span class="box-title">install</span>
@@ -15,39 +23,24 @@
         <button type="button" class="copy">copy</button>
       </div>
       <div class="box install">
-        <span class="box-title">then try it, no sign-in</span>
+        <span class="box-title">then run the demo</span>
         <pre><code>{{ $h.demo }}</code></pre>
         <button type="button" class="copy">copy</button>
       </div>
     </div>
-    <a class="pic" href="{{ "pictures/sample-demo.svg" | relURL }}"><img src="{{ "pictures/sample-demo.svg" | relURL }}" width="1276" height="1080" alt="The demo dashboard: request, availability and capacity charts over a table of recent requests" fetchpriority="high"></a>
-  </section>
-
-  <section class="how">
-    <h2>One pane is a few lines of YAML</h2>
-    {{ with site.GetPage "/docs/panes/line" }}{{ $y := index (index (findRESubmatch "(?s)```yaml\n(.*?)```" .RawContent 1) 0) 1 }}
-    <div class="pair">
-      <figure class="box code"><figcaption class="box-title">yaml</figcaption><button type="button" class="copy">copy</button>{{ transform.Highlight $y "yaml" }}</figure>
-      <img src="{{ partial "picture.html" $y }}" alt="The line chart that YAML draws: requests split by status class" loading="lazy">
-    </div>
-    <p><a href="{{ "docs/getting-started/" | relURL }}">Build your first dashboard</a>, or see <a href="{{ "docs/panes/" | relURL }}">all seven pane types</a>.</p>
-    {{ end }}
-  </section>
-
-  <section class="facts">
-    {{ range $h.facts }}
-    <div class="box"><h2 class="box-title">{{ .title }}</h2><p>{{ .text }}</p>
-      <p><a href="{{ (site.GetPage .link.path).RelPermalink }}{{ with .link.anchor }}#{{ . }}{{ end }}">{{ .link.text }}</a></p></div>
-    {{ end }}
   </section>
 
   <section>
-    <h2>Start from a sample</h2>
-    <div class="grid">
-      {{ range $h.samples }}{{ $src := printf "pictures/sample-%s.svg" .name | relURL }}
-      <a class="shot box" href="{{ $src }}"><span class="box-title">{{ .name }}</span><img src="{{ $src }}" alt="The {{ .name }} sample dashboard" loading="lazy"><span class="box-foot">{{ .text }}</span></a>
-      {{ end }}
+    <h2>Features</h2>
+    <p class="sub">{{ $h.intro }}</p>
+    <div class="features">
+    {{ range $h.features }}
+    <div class="box"><h3 class="box-title">{{ .title }}</h3><p>{{ .text }}</p>
+      <p><a href="{{ (site.GetPage .link.path).RelPermalink }}{{ with .link.anchor }}#{{ . }}{{ end }}">{{ .link.text }}</a></p></div>
+    {{ end }}
     </div>
   </section>
+  {{ partial "pager.html" . }}
 </main>
+</div>
 {{ end }}
