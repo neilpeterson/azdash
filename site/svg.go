@@ -12,7 +12,7 @@ import (
 // their text.
 type screen struct {
 	w, h  int
-	cells []cell
+	cells [][]cell // rows
 	imgs  []placed
 }
 
@@ -28,18 +28,17 @@ type placed struct {
 	png        string // base64
 }
 
-func (s *screen) at(x, y int) *cell { return &s.cells[y*s.w+x] }
+func (s *screen) at(x, y int) *cell { return &s.cells[y][x] }
 
 // parse reads the escapes termetry's frames use: truecolor SGR, cursor
 // positions, OSC 8 links (dropped) and Kitty images.
 func parse(frame string, w, h int) (*screen, error) {
-	const most = 1000 // more cells each way than any picture has
-	if w < 1 || h < 1 || w > most || h > most {
-		return nil, fmt.Errorf("a %dx%d picture: want 1 to %d cells each way", w, h, most)
-	}
-	s := &screen{w: w, h: h, cells: make([]cell, w*h)}
-	for i := range s.cells {
-		s.cells[i].ch = ' '
+	s := &screen{w: w, h: h, cells: make([][]cell, h)}
+	for y := range s.cells {
+		s.cells[y] = make([]cell, w)
+		for x := range s.cells[y] {
+			s.cells[y][x].ch = ' '
+		}
 	}
 	var pen cell
 	x, y, savedX, savedY := 0, 0, 0, 0
