@@ -100,23 +100,26 @@ func TestRotateTwoProcesses(t *testing.T) {
 	f.Write(append(make([]byte, maxAudit), '\n'))
 	f.Close()
 	a.write("a2")
+	want := "b2\na4\n"
 	if missing(a.path + ".1") {
 		// Windows can't rename the file while b has it open: a keeps
-		// appending, and rotates once b is gone.
+		// appending. Once b is gone, a's next write reopens the log,
+		// rotates it, and starts the new one.
 		if got := contents(t, a.path); !strings.HasSuffix(got, "a2\n") {
 			t.Fatal("a line was lost when the rename failed")
 		}
 		b.close()
 		a.write("a3")
+		want = "a3\n" + want
 	}
 	old := contents(t, a.path+".1")
-	if !strings.HasPrefix(old, "a1\nb1\n") {
-		t.Fatalf("audit.log.1 starts %q", old[:20])
+	if !strings.HasPrefix(old, "a1\nb1\n") || !strings.HasSuffix(old, "a2\n") {
+		t.Fatalf("audit.log.1 starts %q and ends %q", old[:20], old[len(old)-20:])
 	}
 	b.write("b2")
 	a.write("a4")
-	if got := contents(t, a.path); got != "b2\na4\n" {
-		t.Errorf("audit.log = %q", got)
+	if got := contents(t, a.path); got != want {
+		t.Errorf("audit.log = %q, want %q", got, want)
 	}
 	if contents(t, a.path+".1") != old {
 		t.Error("rotated twice")
