@@ -4,6 +4,9 @@ A `bar` pane draws one bar per category.
 
 ```yaml
 name: bar-example
+connections:
+  azure:
+    type: azure
 panes:
   - title: slow apis
     type: bar
@@ -17,6 +20,7 @@ panes:
           warn: 500
           critical: 1000
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |

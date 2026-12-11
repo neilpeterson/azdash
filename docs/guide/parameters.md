@@ -13,21 +13,28 @@ parameters:
       - staging
   - name: sub
     type: subscription
+    connection: azure
     default: <subscription-id>
   - name: rg
     type: resource-group
+    connection: azure
     subscription: ${sub}
     default: rg-web-${env}
+connections:
+  azure:
+    type: azure
 panes:
   - title: ${env} requests
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Web/sites/web-${env}
       metric: Requests
   - title: ${env} failures
     type: table
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Insights/components/app-${env}
       kql: |

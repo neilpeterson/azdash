@@ -8,14 +8,19 @@ Use `queries:` to draw more than one query on a chart, such as two metrics, or o
 
 ```yaml
 name: compare
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests and failures
     type: line
     queries:
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
         metric: Requests
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
         metric: Http5xx
 ```
@@ -33,16 +38,21 @@ Set `thresholds` to draw warning and critical lines across a chart. When a serie
 
 ```yaml
 name: latency-slo
+connections:
+  azure:
+    type: azure
 panes:
   - title: latency by region
     type: line
     queries:
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: East
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app-east>
         metric: HttpResponseTime
         aggregation: avg
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: West
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app-west>
         metric: HttpResponseTime

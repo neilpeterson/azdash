@@ -23,6 +23,7 @@ Each source has a reference: [references/azure.md](references/azure.md) (metrics
 | `error` with Azure's message (`metric "X" isn't defined`, a KQL syntax error) | Fix the query; see [references/azure.md](references/azure.md) for finding metric names, dimensions and tables |
 | `error` from GitHub (`not found: owner/repo`, `GitHub rejected the query`) | Fix the query; see [references/github.md](references/github.md) |
 | `error` from SQL Server (`only a single SELECT runs`, `no database user`, `can't reach`) | See [references/sqlserver.md](references/sqlserver.md) |
+| `connection is required: use …` / `no connection named "x"` | Name one of the listed connections in the query, or declare the one it needs under `connections:` (with its `type`). Never assume `azure` exists |
 | `not signed in to …: run az login` / `run gh auth login` | The user signs in; never try to sign in for them |
 | `this line pane can't show this data: …` | The data doesn't fit the widget: change the query's shape (the message says how) or the pane's `type` |
 | `no data: the queries returned no rows` | Wrong resource, a metric with no traffic, or (logs) no diagnostic setting sending that table; try a longer `-range` before changing the query |
@@ -37,11 +38,15 @@ Each source has a reference: [references/azure.md](references/azure.md) (metrics
 name: checkout                 # shown in the header; required
 range: 4h                      # 15m, 1h, 4h (default), 1d, 7d, 30d
 theme: ember                   # ember (default), tide, lagoon, dusk: the look only
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests            # required, unique in the file
     type: line                 # line, table, stat, bar, pie, heatmap, text
     width: 1/2                 # 1/4, 1/3, 1/2 (default), 2/3, 3/4, full
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       metric: Requests
@@ -49,6 +54,7 @@ panes:
   - title: failures
     type: table
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -60,6 +66,7 @@ panes:
 
 - Write block style: a key per line, and a `- ` line per list item, never `{…}` or `[…]`. The app's editor can't open a pane written inline.
 - Unknown keys are errors, everywhere in the file. A `version:` key is optional (termetry writes it when it saves); keep the one that's there.
+- Every query names its `connection`, and every connection is declared under `connections:` (or in the user's settings.yaml). None is built in, not even `azure`. `subscription` and `resource-group` parameters name theirs too.
 - A pane has `query:` or `queries:` (a list), not both; a `text` pane has neither.
 - Other pane keys: `subtitle` and `caption` (replace the border text; `""` hides it), `height` (rows, borders included), `theme`, `fields`, `options`.
 - Panes fill rows left to right in file order; `full` takes a row of its own; a row that isn't full stretches its panes.

@@ -56,8 +56,8 @@ func TestSharedConnections(t *testing.T) {
 	if c, ok := d.Connection("team-logs"); !ok || c.Settings["workspace"] != guidB {
 		t.Errorf("shared connection: %+v %v", c, ok)
 	}
-	if c, ok := d.Connection(""); !ok || c.Type != "azure" || len(c.Settings) != 0 {
-		t.Errorf("default connection: %+v", c)
+	if _, ok := d.Connection("azure"); ok {
+		t.Error("azure isn't built in (#240)")
 	}
 	// Saving never copies the shared connections into the file.
 	out, _ := config.Marshal(d)

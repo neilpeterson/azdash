@@ -305,7 +305,7 @@ parameters:
 panes:
   - {title: a, type: line, query: {kind: metrics, resource: "/subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Web/sites/w", metric: M}}
 `)
-	m := New(Options{Dashboard: d, Connections: map[string]connect.Connection{config.DefaultConnection: ch}})
+	m := New(Options{Dashboard: d, Connections: map[string]connect.Connection{"azure": ch}})
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
 	run2(m, m.listChoices())
 	if got := strings.Join(lists, ","); got != "subscription:,resource-group:"+subA {
@@ -331,7 +331,7 @@ panes:
 	}
 	// a failed list: ! on the chip and the row, the default kept
 	fail = true
-	m2 := New(Options{Dashboard: d, Connections: map[string]connect.Connection{config.DefaultConnection: ch}})
+	m2 := New(Options{Dashboard: d, Connections: map[string]connect.Connection{"azure": ch}})
 	m2.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
 	run2(m2, m2.listChoices())
 	if !m2.failed("sub") || config.Values(m2.Params())["sub"] != subA {

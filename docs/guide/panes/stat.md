@@ -4,11 +4,15 @@ A `stat` pane shows one big number, with a small chart under it and the change f
 
 ```yaml
 name: kpis
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests
     type: stat
     height: 11
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<front-door-profile>
       metric: RequestCount
@@ -21,6 +25,7 @@ panes:
     options:
       reduce: total
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.DocumentDB/databaseAccounts/<cosmos-account>
       metric: TotalRequests
@@ -46,6 +51,9 @@ Set `displayName` to change the label above the number, or `""` to hide it:
 
 ```yaml
 name: labels
+connections:
+  azure:
+    type: azure
 panes:
   - title: CI
     type: stat
@@ -54,6 +62,7 @@ panes:
       defaults:
         displayName: "${value} runs"   # success runs, failure runs, …
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: AppRequests | summarize count() by bin(TimeGenerated, _grain), ResultCode
@@ -64,6 +73,7 @@ panes:
       defaults:
         displayName: ""   # just the number
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       metric: Http5xx
@@ -75,6 +85,9 @@ panes:
 
 ```yaml
 name: scorecard
+connections:
+  azure:
+    type: azure
 panes:
   - title: gateway scorecard
     type: stat
@@ -93,6 +106,7 @@ panes:
           thresholds:
             warn: 1
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |
@@ -111,6 +125,7 @@ panes:
       defaults:
         color: sky
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: ApiManagementGatewayLogs | summarize callers = dcount(CallerIpAddress)

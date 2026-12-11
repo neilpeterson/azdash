@@ -189,7 +189,9 @@ func withConnection(v any) any {
 		}
 	}
 	if props, ok := m["properties"].(map[string]any); ok {
-		props["connection"] = obj{"type": "string", "description": "the connection it runs on (default " + config.DefaultConnection + "). ${name} lets a choice parameter pick it"}
+		props["connection"] = obj{"type": "string", "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it"}
+		req, _ := m["required"].([]any)
+		m["required"] = append([]any{"connection"}, req...)
 		props[config.LabelKey] = obj{"type": "string", "description": "names this query's series in a chart (a split adds ' · <value>'); not sent to the connection"}
 		props[config.IncrementalKey] = obj{"type": "boolean", "description": "false: always refetch the whole range on refresh, instead of only the newest buckets (default true); not sent to the connection"}
 	}
@@ -303,7 +305,7 @@ func Schema() []byte {
 					"choices":      obj{"type": "array", "minItems": 1, "items": obj{"type": "string"}, "description": "A choice parameter's values; the first is the default."},
 					"default":      obj{"type": "string", "description": "Required for text, subscription and resource-group. Values are 1-90 letters, digits, . _ ( ) or -."},
 					"subscription": obj{"type": "string", "description": "A resource-group parameter's subscription: an ID or ${sub}."},
-					"connection":   obj{"type": "string", "description": "The connection that lists a subscription or resource-group parameter's choices (default azure)."},
+					"connection":   obj{"type": "string", "description": "The connection that lists a subscription or resource-group parameter's choices: an azure connection the dashboard or settings.yaml declares. Required for those types."},
 				},
 			}},
 			"connections": obj{"type": "object", "description": "Named data sources; an azure connection exists even when not named.", "additionalProperties": conn},

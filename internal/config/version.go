@@ -13,7 +13,7 @@ import (
 // it only for a breaking change (a key renamed or removed, or its meaning
 // changed), and add the migration from the previous version to migrations.
 // New optional keys don't raise it.
-const Version = 3
+const Version = 4
 
 // migrations[n] turns a version n file into version n+1, on the raw YAML
 // before it's decoded, so a step can read keys the current Go types no
@@ -22,6 +22,7 @@ var migrations = []func(root *yaml.Node) error{
 	migrate0to1,
 	migrate1to2,
 	migrate2to3,
+	migrate3to4,
 }
 
 // fileVersion reads a file's version: its version key, or for a file
@@ -53,6 +54,9 @@ func fileVersion(root *yaml.Node) (int, error) {
 	if hasDroppedTheme(root) {
 		return 2, nil
 	}
+	if len(implicitAzure(root)) > 0 {
+		return 3, nil
+	}
 	return Version, nil
 }
 
@@ -70,6 +74,84 @@ func migrate(root *yaml.Node, v int) (bool, error) {
 	}
 	set(root, "version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(Version)})
 	return true, errors.Join(errs...)
+}
+
+// ---------- 3 → 4 (#240) ----------
+
+// implicitAzure are the queries and parameters that used version 3's
+// built-in azure connection by naming none: queries of the azure kinds
+// (metrics, logs) and subscription and resource-group parameters. Frozen
+// here: the migration must not change if connectors do.
+func implicitAzure(root *yaml.Node) []*yaml.Node {
+	var out []*yaml.Node
+	add := func(m *yaml.Node, ok bool) {
+		if ok && m != nil && m.Kind == yaml.MappingNode && get(m, "connection") == nil {
+			out = append(out, m)
+		}
+	}
+	azureKind := func(q *yaml.Node) bool {
+		k := get(q, "kind")
+		return k != nil && (k.Value == "metrics" || k.Value == "logs")
+	}
+	for _, p := range panes(root) {
+		if q := get(p, "query"); q != nil {
+			add(q, azureKind(q))
+		}
+		if qs := get(p, "queries"); qs != nil && qs.Kind == yaml.SequenceNode {
+			for _, q := range qs.Content {
+				add(q, azureKind(q))
+			}
+		}
+	}
+	if ps := get(root, "parameters"); ps != nil && ps.Kind == yaml.SequenceNode {
+		for _, p := range ps.Content {
+			t := get(p, "type")
+			add(p, t != nil && (t.Value == "subscription" || t.Value == "resource-group"))
+		}
+	}
+	return out
+}
+
+// migrate3to4 names the connection version 3 left implicit (#240): each
+// query and parameter that used the built-in azure connection gets
+// `connection: azure`, and the file declares azure unless it or
+// settings.yaml already does.
+func migrate3to4(root *yaml.Node) error {
+	ms := implicitAzure(root)
+	if len(ms) == 0 {
+		return nil
+	}
+	for _, m := range ms {
+		at := 0
+		if t := get(m, "name"); t != nil { // a parameter: after its name
+			at = 2
+		}
+		m.Content = append(m.Content[:at], append([]*yaml.Node{scalar("connection"), scalar("azure")}, m.Content[at:]...)...)
+	}
+	if _, ok := shared["azure"]; ok {
+		return nil
+	}
+	cs := get(root, "connections")
+	if cs == nil || cs.Kind != yaml.MappingNode {
+		cs = &yaml.Node{Kind: yaml.MappingNode}
+		insertBefore(root, "panes", "connections", cs)
+	}
+	if get(cs, "azure") == nil {
+		az := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("type"), scalar("azure")}}
+		cs.Content = append(cs.Content, scalar("azure"), az)
+	}
+	return nil
+}
+
+// insertBefore adds key: v in front of key before, or at the end.
+func insertBefore(m *yaml.Node, before, key string, v *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == before {
+			m.Content = append(m.Content[:i], append([]*yaml.Node{scalar(key), v}, m.Content[i:]...)...)
+			return
+		}
+	}
+	m.Content = append(m.Content, scalar(key), v)
 }
 
 // ---------- 1 → 2 (#154) ----------

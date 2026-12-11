@@ -4,6 +4,9 @@
 
 ```yaml
 name: overrides
+connections:
+  azure:
+    type: azure
 panes:
   - title: latency
     type: line
@@ -11,6 +14,7 @@ panes:
       defaults:
         unit: ms
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Duration
@@ -27,6 +31,7 @@ panes:
         - match: DurationMs
           display: number
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |
@@ -69,6 +74,9 @@ When a lower value is worse, as with availability, add `good: high`:
 
 ```yaml
 name: slo
+connections:
+  azure:
+    type: azure
 panes:
   - title: latency
     type: line
@@ -80,6 +88,7 @@ panes:
           warn: 500
           critical: 1000
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Duration
@@ -102,6 +111,7 @@ panes:
             warn: 0.999
             critical: 0.99
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |
@@ -116,6 +126,9 @@ An override's `thresholds` replace the default ones completely. If it sets only 
 
 ```yaml
 name: app-hosts
+connections:
+  azure:
+    type: azure
 panes:
   - title: app hosts
     type: table
@@ -138,6 +151,7 @@ panes:
             warn: 0.99
             critical: 0.95
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<web-app>
       kql: |

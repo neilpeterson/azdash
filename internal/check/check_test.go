@@ -107,7 +107,7 @@ func run(t *testing.T, timeout time.Duration) check.Report {
 	w := data.PresetWindow("1h", time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC))
 	return check.Run(context.Background(), d, check.Options{
 		File: "checked.yaml", Window: w, Timeout: timeout,
-		Connections: map[string]connect.Connection{config.DefaultConnection: fake()},
+		Connections: map[string]connect.Connection{"azure": fake()},
 	})
 }
 

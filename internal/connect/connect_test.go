@@ -13,10 +13,10 @@ import (
 )
 
 // TestFromConfig: a file's query becomes the connector's fields, kind
-// first, on its connection (azure when it names none).
+// first, on its connection.
 func TestFromConfig(t *testing.T) {
-	q := FromConfig(config.Query{Kind: "metrics", Params: []config.Param{{Key: "resource", Value: "r"}, {Key: "metric", Value: "M"}}})
-	if q.Connection != config.DefaultConnection || string(q.Fields) != `{"kind":"metrics","resource":"r","metric":"M"}` {
+	q := FromConfig(config.Query{Connection: "azure", Kind: "metrics", Params: []config.Param{{Key: "resource", Value: "r"}, {Key: "metric", Value: "M"}}})
+	if q.Connection != "azure" || string(q.Fields) != `{"kind":"metrics","resource":"r","metric":"M"}` {
 		t.Errorf("%s %s", q.Connection, q.Fields)
 	}
 	if q := FromConfig(config.Query{Connection: "prod", Kind: "logs"}); q.Connection != "prod" {

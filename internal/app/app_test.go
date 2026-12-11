@@ -103,7 +103,7 @@ func logRows(n int) []frame.Frame {
 
 // conns is the connection set for the app.
 func conns(c *connect.Fake) map[string]connect.Connection {
-	return map[string]connect.Connection{config.DefaultConnection: c}
+	return map[string]connect.Connection{"azure": c}
 }
 
 func sample(t *testing.T) *config.Dashboard {
@@ -309,7 +309,7 @@ func TestSelectionAndFullScreen(t *testing.T) {
 func TestRangesThemes(t *testing.T) {
 	m := newModel(t, 160, 50, 10)
 	key(m, ".") // show the header hints
-	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
+	f := m.o.Connections["azure"].(*connect.Fake)
 	n := f.Count()
 	key(m, "1")
 	if w := m.Window(); w.Key != "15m" || w.End.Sub(w.Start) != 15*time.Minute || w.Grain != time.Minute || f.Count() <= n {
@@ -502,7 +502,7 @@ func TestReloadAndErrors(t *testing.T) {
 		t.Errorf("an invalid file keeps the last good dashboard\n%s", out)
 	}
 	// a failed refresh keeps data
-	f := m.o.Connections[config.DefaultConnection].(*connect.Fake)
+	f := m.o.Connections["azure"].(*connect.Fake)
 	f.SetFn(func(q connect.Query, w data.Window) ([]frame.Frame, error) {
 		if kind(q) == "logs" {
 			return logRows(5), nil

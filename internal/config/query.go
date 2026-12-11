@@ -12,7 +12,7 @@ import (
 // the connector's own fields, kept in the order they were written so a
 // saved file reads the way it was written.
 type Query struct {
-	Connection string // "" = the default connection (azure)
+	Connection string // required (#240): none is built in
 	Kind       string
 	Params     []Param // the connector's fields, in order
 }
@@ -87,12 +87,7 @@ func (q Query) Incremental() bool {
 }
 
 // ConnectionName is the connection the query runs on.
-func (q Query) ConnectionName() string {
-	if q.Connection == "" {
-		return DefaultConnection
-	}
-	return q.Connection
-}
+func (q Query) ConnectionName() string { return q.Connection }
 
 // Fields is the query as the connector reads it: kind first, then its
 // fields in order (connection, label and incremental are not included).

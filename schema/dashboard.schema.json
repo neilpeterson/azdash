@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/neilpeterson/termetry/schema/v3/dashboard.schema.json",
+  "$id": "https://github.com/neilpeterson/termetry/schema/v4/dashboard.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -570,7 +570,7 @@
                           ]
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                          "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "incremental": {
@@ -596,6 +596,7 @@
                         }
                       },
                       "required": [
+                        "connection",
                         "kind",
                         "resource",
                         "metric"
@@ -612,7 +613,7 @@
                       },
                       "properties": {
                         "connection": {
-                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                          "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "incremental": {
@@ -639,6 +640,7 @@
                         }
                       },
                       "required": [
+                        "connection",
                         "kind",
                         "kql"
                       ],
@@ -677,7 +679,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                          "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -732,6 +734,7 @@
                         }
                       },
                       "required": [
+                        "connection",
                         "kind"
                       ],
                       "type": "object"
@@ -767,7 +770,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                          "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -824,6 +827,7 @@
                         }
                       },
                       "required": [
+                        "connection",
                         "kind"
                       ],
                       "type": "object"
@@ -856,7 +860,7 @@
                           "type": "array"
                         },
                         "connection": {
-                          "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                          "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                           "type": "string"
                         },
                         "count": {
@@ -907,6 +911,7 @@
                         }
                       },
                       "required": [
+                        "connection",
                         "kind"
                       ],
                       "type": "object"
@@ -917,7 +922,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "connection": {
-                      "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                      "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                       "type": "string"
                     },
                     "incremental": {
@@ -937,6 +942,7 @@
                     }
                   },
                   "required": [
+                    "connection",
                     "kind",
                     "sql"
                   ],
@@ -964,7 +970,7 @@
                         ]
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                        "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "incremental": {
@@ -990,6 +996,7 @@
                       }
                     },
                     "required": [
+                      "connection",
                       "kind",
                       "resource",
                       "metric"
@@ -1006,7 +1013,7 @@
                     },
                     "properties": {
                       "connection": {
-                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                        "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "incremental": {
@@ -1033,6 +1040,7 @@
                       }
                     },
                     "required": [
+                      "connection",
                       "kind",
                       "kql"
                     ],
@@ -1071,7 +1079,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                        "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1126,6 +1134,7 @@
                       }
                     },
                     "required": [
+                      "connection",
                       "kind"
                     ],
                     "type": "object"
@@ -1161,7 +1170,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                        "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1218,6 +1227,7 @@
                       }
                     },
                     "required": [
+                      "connection",
                       "kind"
                     ],
                     "type": "object"
@@ -1250,7 +1260,7 @@
                         "type": "array"
                       },
                       "connection": {
-                        "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                        "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                         "type": "string"
                       },
                       "count": {
@@ -1301,6 +1311,7 @@
                       }
                     },
                     "required": [
+                      "connection",
                       "kind"
                     ],
                     "type": "object"
@@ -1311,7 +1322,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "connection": {
-                    "description": "the connection it runs on (default azure). ${name} lets a choice parameter pick it",
+                    "description": "the connection it runs on: one the dashboard or settings.yaml declares (none is built in). ${name} lets a choice parameter pick it",
                     "type": "string"
                   },
                   "incremental": {
@@ -1331,6 +1342,7 @@
                   }
                 },
                 "required": [
+                  "connection",
                   "kind",
                   "sql"
                 ],
@@ -1400,7 +1412,7 @@
             "type": "array"
           },
           "connection": {
-            "description": "The connection that lists a subscription or resource-group parameter's choices (default azure).",
+            "description": "The connection that lists a subscription or resource-group parameter's choices: an azure connection the dashboard or settings.yaml declares. Required for those types.",
             "type": "string"
           },
           "default": {
@@ -1456,7 +1468,7 @@
       ]
     },
     "version": {
-      "const": 3,
+      "const": 4,
       "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."
     }
   },

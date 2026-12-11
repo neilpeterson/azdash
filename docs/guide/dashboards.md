@@ -110,12 +110,16 @@ For example, to set or hide the subtitle and caption:
 
 ```yaml
 name: gateway
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests
     subtitle: prod gateway        # instead of the resource name
     caption: all regions, 5-minute sums
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Requests
@@ -125,6 +129,7 @@ panes:
     caption: ""                   # and the caption
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Capacity

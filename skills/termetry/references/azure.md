@@ -70,7 +70,7 @@ panes:
 
 Connections can also live in the user's settings file (`~/.config/termetry/settings.yaml`, `%APPDATA%\termetry\settings.yaml` on Windows), shared by every dashboard; a dashboard's own connection of the same name wins, whole.
 
-`cache: false` on a connection keeps its results off disk (memory only), for sensitive data. The default connection opts out by being declared: a connection named `azure`, with `type: azure` and `cache: false`.
+`cache: false` on a connection keeps its results off disk (memory only), for sensitive data.
 
 ## Parameters
 
@@ -86,15 +86,21 @@ parameters:
       - staging
   - name: sub
     type: subscription
+    connection: azure
     default: <subscription-id>
   - name: rg
     type: resource-group
+    connection: azure
     subscription: ${sub}
     default: rg-web-${env}
+connections:
+  azure:
+    type: azure
 panes:
   - title: ${env} requests
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Web/sites/web-${env}
       metric: Requests
@@ -126,6 +132,6 @@ panes:
       kql: AppRequests | summarize p95_ms = percentile(DurationMs, 95) by OperationName | sort by p95_ms desc
 ```
 
-- `type`: `choice` (its first choice is the default), `text`, `subscription` or `resource-group` (both listed from Azure; `default` required).
+- `type`: `choice` (its first choice is the default), `text`, `subscription` or `resource-group` (both listed from Azure; `default` and `connection`, a declared azure connection, required).
 - A parameter may use earlier parameters, not later ones. `$${` is a literal `${`.
 - Values are 1 to 90 letters, digits, `.`, `_`, `(`, `)` or `-`, so a value can never inject KQL.

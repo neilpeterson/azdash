@@ -440,25 +440,23 @@ func open(name string, f flags, stderr io.Writer) int {
 	}
 
 	cs := catalog.Connectors()
-	conns := openDefault(cs) // on failure panes show the error; the dashboard still opens
 	s := &session{hist: history.Default()}
 	defer s.stopWatch()
 
 	comp := compositor(f)
 	m := app.New(app.Options{
-		Path:        path,
-		Dashboard:   d,
-		Connectors:  cs,
-		Connections: conns,
-		Loader:      data.NewLoader(cacheData()),
-		Range:       f.rng,
-		Pixels:      comp,
-		History:     s.hist,
-		Params:      params,
-		Dashboards:  func() []app.Choice { return choices(folder) },
-		Folder:      folder,
-		Open:        s.open,
-		Pick:        name == "",
+		Path:       path,
+		Dashboard:  d,
+		Connectors: cs,
+		Loader:     data.NewLoader(cacheData()),
+		Range:      f.rng,
+		Pixels:     comp,
+		History:    s.hist,
+		Params:     params,
+		Dashboards: func() []app.Choice { return choices(folder) },
+		Folder:     folder,
+		Open:       s.open,
+		Pick:       name == "",
 	})
 	s.prog = program(m, comp)
 	if path != "" {

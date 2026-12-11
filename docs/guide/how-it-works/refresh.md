@@ -27,10 +27,14 @@ If termetry gets that wrong for a query, turn it off with `incremental: false`:
 
 ```yaml
 name: full refresh
+connections:
+  azure:
+    type: azure
 panes:
   - title: running total
     type: line
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: AppRequests | summarize count() by bin(TimeGenerated, _grain)
@@ -64,6 +68,5 @@ Results are kept per connection, its settings and parameter values, so dashboard
 
 Set `cache: false` on a [connection](../connections/README.md#cached-data). Its results then stay in memory until you quit, and what it had on disk is deleted.
 
-- For the default Azure connection, declare one named `azure`, with `type: azure` and `cache: false`.
 - If your settings file and a dashboard both declare the connection, repeat `cache: false` in the dashboard.
 - Results saved under other parameter values aren't found. They expire after 30 days, or run `termetry cache clear`.
