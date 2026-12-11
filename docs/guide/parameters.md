@@ -8,7 +8,9 @@ parameters:
   - name: env
     type: choice
     label: environment
-    choices: [prod, staging]
+    choices:
+      - prod
+      - staging
   - name: sub
     type: subscription
     default: <subscription-id>

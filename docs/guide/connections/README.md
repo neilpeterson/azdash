@@ -13,7 +13,8 @@ Declare a connection under `connections:`, with any name you like. Then use that
 ```yaml
 name: named connection
 connections:
-  my-azure: { type: azure }
+  my-azure:
+    type: azure
 panes:
   - title: front door
     type: line
@@ -43,7 +44,9 @@ Put connections you use often in your settings file, and every dashboard can use
 ```yaml
 # ~/.config/termetry/settings.yaml (Windows: %APPDATA%\termetry\settings.yaml)
 connections:
-  ops-logs: { type: azure, workspace: <workspace-id> }
+  ops-logs:
+    type: azure
+    workspace: <workspace-id>
 ```
 
 If a dashboard has a connection with the same name, the dashboard's is used.
@@ -55,7 +58,11 @@ termetry saves results on your disk, so a dashboard shows data the moment you op
 ```yaml
 name: orders off disk
 connections:
-  orders-db: { type: sqlserver, server: <server>.database.windows.net, database: <database>, cache: false }
+  orders-db:
+    type: sqlserver
+    server: <server>.database.windows.net
+    database: <database>
+    cache: false
 panes:
   - title: recent orders
     type: table

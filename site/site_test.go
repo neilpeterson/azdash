@@ -162,3 +162,41 @@ func TestGuideExamples(t *testing.T) {
 		}
 	}
 }
+
+// flowStyle is a YAML line whose value is written inline: key: {…}, - […].
+var flowStyle = regexp.MustCompile(`^\s*(- )?([\w${}.-]+: )?[\[{].*[\]}]\s*(#.*)?$`)
+
+// TestBlockStyle: the YAML people copy (the README's, the guides', the agent
+// skill's and the samples') is in block style, as docs/spec.md says.
+func TestBlockStyle(t *testing.T) {
+	check := func(file, src string) {
+		for _, l := range strings.Split(src, "\n") {
+			if flowStyle.MatchString(strings.TrimSuffix(l, "\r")) && !strings.HasPrefix(strings.TrimSpace(l), "#") {
+				t.Errorf("%s: write this in block style, a key or item per line:\n%s", file, l)
+			}
+		}
+	}
+	for _, dir := range []string{"../docs/guide", "../skills/termetry", "../examples", "../README.md"} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			ext := filepath.Ext(p)
+			if err != nil || ext != ".md" && ext != ".yaml" {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			if ext == ".yaml" {
+				check(p, string(b))
+				return nil
+			}
+			for _, m := range yamlBlock.FindAllStringSubmatch(strings.ReplaceAll(string(b), "\r\n", "\n"), -1) {
+				check(p, m[1])
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

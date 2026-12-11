@@ -28,22 +28,59 @@
     });
   }
 
-  // Install tabs.
-  const tabs = [...document.querySelectorAll("[role=tab]")];
-  const pick = (t) => {
-    for (const x of tabs) {
-      const on = x === t;
-      x.setAttribute("aria-selected", on);
-      x.tabIndex = on ? 0 : -1;
-      document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
+  // Tabs in a guide: each h4 in a .tabbed becomes a tab, over what follows it.
+  // Without this script they stay headings.
+  document.querySelectorAll(".tabbed").forEach((box, n) => {
+    const list = document.createElement("div");
+    list.className = "tabs";
+    list.setAttribute("role", "tablist");
+    let panel;
+    for (const el of [...box.children]) {
+      if (el.tagName === "H4") {
+        const i = list.children.length, t = document.createElement("button");
+        panel = document.createElement("div");
+        panel.id = `tabbed-${n}-${i}`;
+        panel.setAttribute("role", "tabpanel");
+        panel.hidden = i > 0;
+        t.type = "button";
+        t.id = `${panel.id}-tab`;
+        t.textContent = el.firstChild.textContent.trim();
+        t.tabIndex = i ? -1 : 0;
+        t.setAttribute("role", "tab");
+        t.setAttribute("aria-selected", i === 0);
+        t.setAttribute("aria-controls", panel.id);
+        panel.setAttribute("aria-labelledby", t.id);
+        list.append(t);
+        box.append(panel);
+        el.remove();
+      } else if (panel) panel.append(el);
     }
+    box.prepend(list);
+  });
+
+  // Picking a tab picks the one of the same name in every group on the page,
+  // and keeps the picked one where it was on the screen.
+  const groups = [...document.querySelectorAll("[role=tablist]")].map((g) => [...g.children]);
+  const pick = (t) => {
+    const top = t.getBoundingClientRect().top;
+    for (const g of groups) {
+      const to = g.includes(t) ? t : g.find((x) => x.textContent === t.textContent);
+      if (!to) continue;
+      for (const x of g) {
+        const on = x === to;
+        x.setAttribute("aria-selected", on);
+        x.tabIndex = on ? 0 : -1;
+        document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
+      }
+    }
+    scrollBy({ top: t.getBoundingClientRect().top - top, behavior: "instant" });
   };
-  tabs.forEach((t, i) => {
+  for (const g of groups) g.forEach((t, i) => {
     t.addEventListener("click", () => pick(t));
     t.addEventListener("keydown", (e) => {
       const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!d) return;
-      const n = tabs[(i + d + tabs.length) % tabs.length];
+      const n = g[(i + d + g.length) % g.length];
       pick(n);
       n.focus();
     });

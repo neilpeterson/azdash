@@ -7,7 +7,10 @@ There is no default sqlserver connection: declare one and name it in every query
 ```yaml
 name: orders
 connections:
-  orders-db: { type: sqlserver, server: <server>.database.windows.net, database: <database> }
+  orders-db:
+    type: sqlserver
+    server: <server>.database.windows.net
+    database: <database>
 panes:
   - title: failed jobs
     type: line

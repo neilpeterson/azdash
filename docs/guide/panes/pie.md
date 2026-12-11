@@ -7,7 +7,9 @@ name: pie-example
 panes:
   - title: requests by status
     type: pie
-    options: { shape: donut, limit: 4 }
+    options:
+      shape: donut
+      limit: 4
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>

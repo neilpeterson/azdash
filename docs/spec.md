@@ -505,15 +505,28 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
 
      ```yaml
      connections:
-       ops-logs: { type: azure, workspace: <workspace resource ID> }   # #34
+       ops-logs:   # #34
+         type: azure
+         workspace: <workspace resource ID>
      panes:
        - title: apim
          type: line
-         query: { kind: metrics, resource: <resource ID>, metric: Requests, aggregation: sum, split: GatewayResponseCodeCategory }
+         query:
+           kind: metrics
+           resource: <resource ID>
+           metric: Requests
+           aggregation: sum
+           split: GatewayResponseCodeCategory
        - title: errors by api
          type: table
-         query: { connection: ops-logs, kind: logs, kql: "ApiManagementGatewayLogs | where ResponseCode >= 500 | summarize count() by ApiId" }
-         fields: { overrides: [ { match: count_, unit: count } ] }
+         query:
+           connection: ops-logs
+           kind: logs
+           kql: "ApiManagementGatewayLogs | where ResponseCode >= 500 | summarize count() by ApiId"
+         fields:
+           overrides:
+             - match: count_
+               unit: count
      ```
 
      The shape above is fixed; the keys are decided below (#57), with more field-setting keys for #65.
@@ -718,10 +731,13 @@ Decided (#44): termetry is built so new kinds of data and new kinds of panes are
 17. **Documentation site**
     - Decided (#223, hands-on with the maintainer): a website with a landing page and the user guides, built from this repo and published on GitHub Pages.
     - **One source: docs/guide.** The guides are plain Markdown with no front matter, and read the same on GitHub and on the site. The site mounts the folder; nothing is copied. Everything in docs/guide is on the site, and nothing else under docs/ is: this spec and the contributor docs stay out. A folder's `README.md` is that section's page, except docs/guide's own, which is only an index on GitHub: on the site, `/docs/` forwards to the landing page. docs/dashboards.md and docs/keys.md remain as pointers, so old links work.
-      - One page each: getting started, commands, keys, with an AI agent; dashboard files, queries, field settings, layout, parameters; every pane type (`panes/`); every connector (`connections/`); and how it works (`how-it-works/`).
+      - One page each: tutorial, commands, keys, with an AI agent; dashboard files, queries, field settings, layout, parameters; every pane type (`panes/`); every connector (`connections/`); and how it works (`how-it-works/`).
       - **Short, and how-to first.** A guide says how to do something, example first, in plain words. Technical detail (what's fetched and cached, how results become lines, layout rules, the read-only guard, file versions) goes in `how-it-works/`: refresh and caching, time series, how charts draw, security and privacy, file versions. A guide links there rather than explaining it.
       - `site/data/nav.yaml` lists the landing page and every guide page, in reading order, with its title; the sidebar, the previous and next links, search and page titles come from it. A test fails when a guide isn't listed, or a listed page doesn't exist.
       - Links are relative, as GitHub reads them. The site turns a link to a guide into a link to its page, and any other file into a GitHub link. A test checks that every relative link and heading anchor resolves.
+      - **The tutorial** (`tutorial.md`, #236, hands-on with the maintainer; its old address, `/docs/getting-started/`, forwards to it) covers the whole path: install, tour the demo, make a dashboard, add a pane, edit in the app, edit with an agent, several environments (parameters), several dashboards, validate. The list of samples is in Commands. The reader builds one file, `first.yaml`, on their own data; steps that differ by source are in tabs (Azure logs, SQL Server, GitHub). The GitHub ones read a public repository, so they run with nothing to edit.
+      - **Tabs.** In a guide, `<!-- tabs -->` and `<!-- /tabs -->` go around a run of `####` headings. The site makes each heading a tab, and picking one picks the tab of the same name in every group on the page. GitHub, and the site without JavaScript, show the headings one after another.
+      - **Block style.** YAML examples in the README, the guides, the agent skill and the samples put a key on each line and each list item on its own `- ` line, never `{…}` or `[…]`: it's how most YAML is written, and the app's editor can't open a pane written inline. Both styles load. A test checks.
     - **Generator: Hugo, with a theme of our own** in `site/` (layouts, one stylesheet, one script). Hugo is a Go program, so `go run ./site` builds the site at a pinned Hugo version with nothing to install but Go; `-serve` previews it and `-base` sets its address. Rejected: Astro Starlight and Docusaurus (Node and a large dependency tree in a Go repo); MkDocs Material (Python, and in maintenance mode); a separate repo (a feature and its docs in two PRs, and out of reach of the tests).
     - **Pictures are real and never stale.** Each build draws them with termetry's own code (`site/generate.go`, `site/svg.go`): the app renders the dashboard on the demo connection at a fixed time (2026-03-10 14:07:30 UTC), range 4h, as a terminal with Kitty graphics shows it, and the frame becomes an SVG (text as text, chart images embedded at twice a 9x19 cell, blocks and box lines as shapes so they don't depend on the reader's font). Nothing generated is committed.
       - Every whole-dashboard YAML example in a guide is followed by its picture, 100 columns wide without the header; the Panes page (Examples in the sidebar) ends with one of each pane type. The picture is found by the example's `name:`, so names must differ (the build and a test check). Examples the demo data doesn't suit (listed in `noPicture`) and sqlserver examples get none. A pane that can't draw fails the build.

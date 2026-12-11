@@ -7,7 +7,8 @@ name: edge
 range: 4h
 theme: ember
 connections:
-  my-azure: { type: azure }
+  my-azure:
+    type: azure
 panes:
   - title: front door
     type: line

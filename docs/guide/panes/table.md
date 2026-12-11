@@ -9,7 +9,12 @@ panes:
     type: table
     fields:
       overrides:
-        - { match: p95_ms, unit: ms, display: meter, thresholds: { warn: 500, critical: 1000 } }
+        - match: p95_ms
+          unit: ms
+          display: meter
+          thresholds:
+            warn: 500
+            critical: 1000
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>

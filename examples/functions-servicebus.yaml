@@ -21,7 +21,9 @@ panes:
     height: 11
     fields:
       defaults:
-        thresholds: { warn: 10, critical: 50 }
+        thresholds:
+          warn: 10
+          critical: 50
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
@@ -46,7 +48,9 @@ panes:
     height: 11
     fields:
       defaults:
-        thresholds: { warn: 1, critical: 100 }
+        thresholds:
+          warn: 1
+          critical: 100
     query:
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
@@ -100,7 +104,8 @@ panes:
     type: bar
     width: 1/3
     fields:
-      defaults: { unit: ms }
+      defaults:
+        unit: ms
     query:
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>

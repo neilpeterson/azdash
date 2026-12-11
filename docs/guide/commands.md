@@ -8,7 +8,7 @@
 | `termetry <name or path>` | Open a dashboard ([where termetry looks](dashboards.md#where-files-live)) |
 | `termetry <folder>` | Pick from the dashboards in a folder |
 | `termetry list [folder]` | List the dashboards termetry can find, or a folder's |
-| `termetry demo [sample]` | Open the demo, or a [sample](getting-started.md#samples), on built-in data |
+| `termetry demo [sample]` | Open the demo, or a [sample](#samples), on built-in data |
 
 Opening a dashboard or the demo takes these flags:
 
@@ -22,9 +22,31 @@ Opening a dashboard or the demo takes these flags:
 
 | Command | What it does |
 |---|---|
-| `termetry new <name>` | Write a starter dashboard in this folder. `-from` picks the [sample](getting-started.md#samples) |
+| `termetry new <name>` | Write a starter dashboard in this folder. `-from` picks the [sample](#samples) |
 | `termetry edit <name>` | Open a dashboard in `$EDITOR` |
 | `termetry skills install` | Install the [AI agent](agent.md) skill. `-dir` picks the folder. `termetry skills` alone shows the skill |
+
+## Samples
+
+Start from a sample instead of an empty file. Preview one on built-in data, then make your own copy:
+
+```bash
+termetry demo aks
+```
+
+```bash
+termetry new -from aks mydash
+```
+
+Replace each `<placeholder>` in `mydash.yaml` with your own resource IDs.
+
+| Sample | What it shows |
+|---|---|
+| `edge` (default) | Front Door and API Management requests, and a request log |
+| `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; failed requests |
+| `aks` | AKS node CPU and memory, pod count, log volume and container logs |
+| `functions-servicebus` | Function runs and errors, Service Bus messages, and exceptions |
+| `demo` | The demo: edge, gateway, availability tests, capacity and a request log |
 
 ## Check a dashboard
 

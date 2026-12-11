@@ -32,4 +32,5 @@ outputs:
 markup:
   highlight: { noClasses: false }
   goldmark:
+    renderer: { unsafe: true } # keeps the guides' <!-- tabs --> comments; the guides are ours
     parser: { wrapStandAloneImageWithinParagraph: false }

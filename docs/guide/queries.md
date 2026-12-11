@@ -50,7 +50,9 @@ panes:
     fields:
       defaults:
         unit: seconds
-        thresholds: { warn: 0.5, critical: 1 }
+        thresholds:
+          warn: 0.5
+          critical: 1
 ```
 
 [Thresholds](fields.md#thresholds) also work in tables, stats and bars.

@@ -17,7 +17,7 @@ The version changes only when a key is renamed or removed, or its meaning change
 |---|---|
 | 3 | Four themes instead of nine. Dropped names open as the nearest one: `neon` as `lagoon`, `steel` and `azure` as `tide`, `copper` and `orchid` as `dusk` |
 | 2 | No `style:` key. The terminal decides how charts draw |
-| 1 | `query:` instead of `metric:`. `metric:` becomes `query: { kind: metrics, … }`, its `name` becomes `metric`, its `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs` |
+| 1 | `query:` instead of `metric:`. `metric:` becomes `query:` with `kind: metrics`, its `name` becomes `metric`, its `unit` moves to `fields.defaults.unit`, and a query with `kql` gets `kind: logs` |
 | 0 | The first format, before `version:` existed |
 
 A version 0 file looks like this:

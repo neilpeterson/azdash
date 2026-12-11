@@ -5,7 +5,8 @@ Sign in with `az login`, then declare a connection. An Azure query is either `me
 ```yaml
 name: app service
 connections:
-  my-azure: { type: azure }
+  my-azure:
+    type: azure
 panes:
   - title: latency
     type: line
@@ -123,7 +124,9 @@ To skip repeating it, set the workspace on a connection. Queries on that connect
 ```yaml
 name: ops
 connections:
-  ops-logs: { type: azure, workspace: <workspace-id> }
+  ops-logs:
+    type: azure
+    workspace: <workspace-id>
 panes:
   - title: container errors
     type: table
