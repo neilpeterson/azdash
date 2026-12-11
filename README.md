@@ -49,7 +49,7 @@ Smooth line charts with a gradient fill that fades into the background, a hairli
 
 - **Query editor:** `e` opens the selected pane's YAML beside a live preview. `ctrl+r` runs it without touching the file; `ctrl+s` saves just that pane, comments and all.
 - **Hot reload:** edit the file in any editor (`termetry edit <name>`), and the open dashboard reloads on save. A save that leaves the file invalid keeps the last good dashboard on screen and shows the error.
-- **History:** every change is a version. `u` `U` undo and redo, `h` goes back to any earlier one.
+- **History:** every change is a version. `u` `U` undo and redo, `h` goes back to any earlier one, up to 200 per dashboard.
 - **Dashboard picker:** `l` switches dashboards (type to filter); plain `termetry` starts there.
 - **Parameters:** `p` picks a dashboard's environment, subscription or resource group while it's open; `-param` sets one from the command line.
 - **AI agent:** ask any agent that edits files (Claude Code, GitHub Copilot, Codex) to add or change panes. The termetry skill teaches it the file format and to run `termetry check` after each edit, and the open dashboard reloads as it saves (see [With an AI agent](docs/guide/agent.md)).
@@ -70,7 +70,7 @@ A pane can chart several queries from different resources on one time axis. Sign
 
 ### Read-only
 
-termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache. A Reader-only identity is still a good backstop.
+termetry only reads, whatever your role allows. Every request passes a read-only guard, an allowlist per source, and anything else is refused before it's sent: writes, and reads that return secrets (such as listing keys). Every request, allowed or refused, goes to a local audit log (`termetry audit` says where; about 20 MB at most). SQL doesn't travel over HTTP, so termetry instead refuses any SQL query that isn't a single `SELECT` before sending it, and audits every one; there the real guarantee is the database's permissions, so sign in with an identity that has `db_datareader` only. A dashboard file is declarative, with no commands or URLs, so editing one can't turn it into an action. The only things termetry writes are its own files: dashboards, their history and its cache (query results, which [a connection can keep off disk](docs/guide/connections/README.md#cached-data)). A Reader-only identity is still a good backstop.
 
 ## Getting started
 

@@ -274,6 +274,7 @@ func Schema() []byte {
 			cfg["properties"] = props
 		}
 		props["type"] = obj{"const": c.Type()}
+		props["cache"] = obj{"type": "boolean", "description": "false: keep this connection's results in memory only, never in the disk cache (default true)"}
 		cfg["required"] = []string{"type"}
 		conns = append(conns, cfg)
 	}

@@ -57,6 +57,28 @@ func moveFolders(oldName, name string) (string, error) {
 	return notice, errors.Join(errs...)
 }
 
+// RemoveAgentFolder deletes the state folder's copilot/ folder, left by the
+// agent removed in v0.3.0 (#161): nothing uses it, and it may hold old chat
+// text (#203). It returns the one-line notice to print when there was one,
+// and any error.
+func RemoveAgentFolder() (string, error) {
+	dir := filepath.Join(StateDir(), "copilot")
+	fi, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err == nil && !fi.IsDir() {
+		return "", nil // not the agent's: it made a folder
+	}
+	if err == nil {
+		err = os.RemoveAll(dir)
+	}
+	if err != nil {
+		return "", fmt.Errorf("couldn't remove %s (left by the agent removed in v0.3.0): %w", dir, err)
+	}
+	return fmt.Sprintf("removed %s (left by the agent removed in v0.3.0)", dir), nil
+}
+
 // exists reports whether path exists (any error but "not there" counts as
 // existing, so nothing is overwritten on a permissions problem).
 func exists(path string) bool {

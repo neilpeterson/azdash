@@ -95,3 +95,30 @@ func TestMoveOldFoldersNothing(t *testing.T) {
 		t.Fatalf("%q, %v", notice, err)
 	}
 }
+
+// TestRemoveAgentFolder: the old agent's copilot folder is deleted with a
+// notice, and nothing else in the state folder is; without one it's silent.
+func TestRemoveAgentFolder(t *testing.T) {
+	isolate(t)
+	if notice, err := RemoveAgentFolder(); notice != "" || err != nil {
+		t.Fatalf("no folder: %q, %v", notice, err)
+	}
+	dir := filepath.Join(StateDir(), "copilot")
+	write(t, filepath.Join(dir, "session", "chat.json"), "{}")
+	write(t, filepath.Join(StateDir(), "history", "x", "index.json"), "{}")
+	notice, err := RemoveAgentFolder()
+	if err != nil || notice != "removed "+dir+" (left by the agent removed in v0.3.0)" {
+		t.Fatalf("%q, %v", notice, err)
+	}
+	if exists(dir) || read(filepath.Join(StateDir(), "history", "x", "index.json")) == "" {
+		t.Error("the copilot folder is still there, or the history isn't")
+	}
+	if notice, err := RemoveAgentFolder(); notice != "" || err != nil {
+		t.Errorf("second run: %q, %v", notice, err)
+	}
+	// a file of that name isn't the agent's
+	write(t, dir, "mine")
+	if notice, err := RemoveAgentFolder(); notice != "" || err != nil || read(dir) != "mine" {
+		t.Errorf("a file: %q, %v", notice, err)
+	}
+}

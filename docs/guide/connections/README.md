@@ -56,3 +56,28 @@ connections:
 ```
 
 Cached data is kept per connection and its settings, so two dashboards whose `ops-logs` point at different workspaces never show each other's rows.
+
+## Cached data
+
+termetry saves each query's results on disk, so the next launch shows them at once while fresh data loads. To keep a sensitive source off disk, set `cache: false` on its connection, in a dashboard or in your settings file. Every type of connection takes it:
+
+```yaml
+name: orders
+connections:
+  orders-db: { type: sqlserver, server: <server>.database.windows.net, database: <database>, cache: false }
+panes:
+  - title: recent orders
+    type: table
+    query:
+      connection: orders-db
+      kind: sql
+      sql: SELECT TOP 50 OrderId, Total, CreatedAt FROM Orders WHERE CreatedAt >= @_start ORDER BY CreatedAt DESC
+```
+
+- **What it does.** The connection's results stay in memory until you quit, so each launch shows `loading…` first. Opening, switching to or reloading the dashboard also deletes what the connection had on disk. `cache` is `true` by default; anything but `true` or `false` is an error.
+- **Parameters.** Results saved under other values of a parameter in the connection's settings aren't found this way. They go after 30 days, or at once with `termetry cache clear`.
+- **The default connection** opts out by being declared: `azure: { type: azure, cache: false }`. When your settings file and a dashboard declare the same connection, the dashboard's wins whole, so repeat `cache: false` there.
+- **What's on disk.** Query results, column names and values, as plain JSON that only your user can read. Never a password, key or token.
+- **Where.** `~/Library/Caches/termetry` (macOS), `~/.cache/termetry` (Linux) or `%LOCALAPPDATA%\termetry\cache` (Windows); `$XDG_CACHE_HOME/termetry` when that's set. `termetry cache` prints the folder, the number of entries and their size.
+- **How long.** Results unused for 30 days are deleted, and past 200 MB in total the least recently used go first. `termetry cache clear` deletes everything now; it all rebuilds.
+- **Not encrypted.** A key kept on the same machine would add little, so termetry relies on your system's file permissions and disk encryption (FileVault, BitLocker, LUKS), and on `cache: false`.

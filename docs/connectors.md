@@ -73,6 +73,8 @@ type Connection interface {
 
 Optional, found by type assertion on the connection: `Describer` (a query's short name for the title, a caption, and an empty message), `Keyer` (a hash of the resolved settings, part of the cache key: cover every setting that changes results, never a secret), `Choices` (a parameter's choices), `Incremental` (which queries a live refresh may fetch only the newest buckets of, spliced onto the cache: answer true only when each bucket's value depends on that bucket's rows alone) and `Batcher` (`QueryMany`: answer several queries in one call, a result per query in order; the loader calls it once per group of a round's due queries on the connection with the same window).
 
+`type` and `cache` (#225: `cache: false` keeps a connection's results off disk) are termetry's own keys: neither is in the `cfg` your connector gets, and the dashboard schema adds both, so don't declare or check them.
+
 ## What every connector promises
 
 - **Read-only.** A dashboard never changes what it reads. An HTTP connector declares its allowlist, a `guard.List` of the methods, hosts and paths its queries need (GET where it can; a POST only for an endpoint that can't write), and builds its client on it: `List.Transport(next)` for a plain `http.Client`, `List.Policy()` for an Azure SDK pipeline. The guard refuses everything else before it's sent and writes the audit log. Add the token below the guard, so a refused request never asks for one. A connector that doesn't speak HTTP checks each query before sending it (`sqlserver`: `Check`, a single `SELECT`), writes every query, allowed or refused, with `guard.AuditQuery`, and its guide says the database's permissions are the guarantee and recommends a read-only role. See `internal/connect/sqlserver`.

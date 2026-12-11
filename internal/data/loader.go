@@ -2,12 +2,8 @@ package data
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -81,6 +77,10 @@ type Loader struct {
 	mem     map[string][]frame.Frame
 	backoff map[string]time.Time
 	state   map[string]*fetchState
+	memOnly map[string]bool // connections kept off disk (SetMemoryOnly)
+	pruned  time.Time       // the last prune's start
+
+	disk sync.Mutex // held while the disk cache's files change
 }
 
 // fetchState is what the loader remembers about a source and window.
@@ -117,7 +117,7 @@ func (l *Loader) Cached(src Source, w Window) ([]frame.Frame, bool) {
 	if ok {
 		return r, true
 	}
-	if r, ok = l.readDisk(k); ok {
+	if r, ok = l.readDisk(src, w); ok {
 		l.mu.Lock()
 		l.mem[k] = r
 		l.mu.Unlock()
@@ -204,6 +204,7 @@ type fetch struct {
 	id, k       string
 	w, fw       Window // the window, and the part of it to fetch
 	incremental bool
+	disk        bool // its result may go to disk: its connection wasn't opted out when it started
 	cached      []frame.Frame
 	timeout     time.Duration
 	started     time.Time
@@ -234,7 +235,7 @@ func (l *Loader) plan(r Request) (*fetch, tea.Cmd) {
 			return Msg{Source: id, Window: w, Err: &Delayed{Wait: until.Sub(now)}}
 		}
 	}
-	f := &fetch{src: src, id: id, k: k, w: w, fw: w, timeout: l.Timeout, started: now, st: st}
+	f := &fetch{src: src, id: id, k: k, w: w, fw: w, timeout: l.Timeout, started: now, st: st, disk: l.onDisk(src)}
 	cached, have := l.Cached(src, w)
 	if !r.Force && have && now.Sub(st.full) < FullEvery {
 		var from time.Time
@@ -347,7 +348,9 @@ func (l *Loader) finish(f *fetch, r []frame.Frame, err error) Msg {
 	l.mu.Lock()
 	l.mem[f.k] = r
 	l.mu.Unlock()
-	l.writeDisk(f.k, r)
+	if f.disk {
+		l.writeDisk(f.src, f.w, r)
+	}
 	return Msg{Source: f.id, Window: f.w, Frames: r, Full: full, Took: took}
 }
 
@@ -396,42 +399,4 @@ func (l *Loader) cut(src Source, cached []frame.Frame, w Window) (time.Time, boo
 		return time.Time{}, false // nothing to save: fetch it all
 	}
 	return from, true
-}
-
-// ---------- disk ----------
-
-func (l *Loader) path(k string) string {
-	h := sha256.Sum256([]byte(k))
-	return filepath.Join(l.Dir, hex.EncodeToString(h[:12])+".json")
-}
-
-func (l *Loader) writeDisk(k string, fs []frame.Frame) {
-	if l.Dir == "" {
-		return
-	}
-	b, err := frame.Encode(fs)
-	if err != nil {
-		return
-	}
-	if os.MkdirAll(l.Dir, 0o700) != nil {
-		return
-	}
-	tmp := l.path(k) + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		os.Rename(tmp, l.path(k))
-	}
-}
-
-// readDisk returns the cached frames; a file from an older termetry (or a
-// torn write) is ignored.
-func (l *Loader) readDisk(k string) ([]frame.Frame, bool) {
-	if l.Dir == "" {
-		return nil, false
-	}
-	b, err := os.ReadFile(l.path(k))
-	if err != nil {
-		return nil, false
-	}
-	fs, err := frame.Decode(b)
-	return fs, err == nil
 }

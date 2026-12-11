@@ -37,8 +37,33 @@ const DefaultConnection = "azure"
 
 // Connection is a named data source: a connector type and its settings.
 type Connection struct {
-	Type     string         `yaml:"type" json:"type"`
+	Type string `yaml:"type" json:"type"`
+	// Cache false keeps the connection's results off disk (#225); nil is
+	// true. It's termetry's own key, so connectors never see it.
+	Cache    *bool          `yaml:"cache,omitempty" json:"cache,omitempty"`
 	Settings map[string]any `yaml:",inline" json:"settings,omitempty"`
+}
+
+// MemoryOnly reports whether the connection's results stay off disk
+// (cache: false).
+func (c Connection) MemoryOnly() bool { return c.Cache != nil && !*c.Cache }
+
+// UnmarshalYAML reads a connection, refusing a cache that isn't a boolean:
+// left empty, it would otherwise read as unset, and cache.
+func (c *Connection) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if v.Kind == yaml.AliasNode {
+				v = v.Alias
+			}
+			if k.Value == "cache" && v.ShortTag() != "!!bool" {
+				return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: a connection's cache: use true or false", k.Line)}}
+			}
+		}
+	}
+	type plain Connection
+	return n.Decode((*plain)(c))
 }
 
 // Connection returns the connection called name ("" = the default): the
@@ -369,6 +394,10 @@ func (d *Dashboard) Clone() *Dashboard {
 	if d.Connections != nil {
 		c.Connections = make(map[string]Connection, len(d.Connections))
 		for k, v := range d.Connections {
+			if v.Cache != nil {
+				b := *v.Cache
+				v.Cache = &b
+			}
 			if v.Settings != nil {
 				v.Settings = deepCopy(v.Settings).(map[string]any)
 			}

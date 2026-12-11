@@ -11,7 +11,8 @@
 | `termetry check <name>` | Run every pane's queries and report what each would show: rows, series, errors, no data, a row cap, slow queries. `-json` for scripts and AI agents; exit 1 on errors, and on warnings too with `-strict`. Takes `-range` and `-param` like opening |
 | `termetry skills` | Show the AI agent skill; `termetry skills install` writes it where your agent reads skills (`-dir` picks the folder; see [With an AI agent](agent.md)) |
 | `termetry demo [sample]` | Open the demo dashboard, or a named sample, on built-in data: no Azure, no sign-in, nothing saved. An unknown sample name lists the samples |
-| `termetry audit` | Print where the request audit log is |
+| `termetry audit` | Print where the request audit log is. Over 10 MB it becomes `audit.log.1` beside it, and a new one starts |
+| `termetry cache` | Print the disk cache's folder, entries and size; `termetry cache clear` deletes what's in it (see [Cached data](connections/README.md#cached-data)) |
 | `termetry version` | Print the version, commit and build date (`-version` does the same) |
 | `termetry help` | Print the commands and flags |
 
