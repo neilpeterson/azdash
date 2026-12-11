@@ -12,11 +12,11 @@ import (
 )
 
 // Choice is a dashboard the picker offers (#141): its name, where it comes
-// from (a file path, or a sample's name in demo mode), and why it can't
-// open, if it can't.
+// from (a file path, or a sample's name in demo mode), the folder it's
+// listed under (#224), and why it can't open, if it can't.
 type Choice struct {
-	Name, Path string
-	Err        error
+	Name, Path, Folder string
+	Err                error
 }
 
 // pickerState is the dashboard picker: the choices, the filter typed so
@@ -26,7 +26,7 @@ type pickerState struct {
 	all  []Choice
 	q    string
 	idx  int
-	top  int
+	top  int   // the first row drawn (pickerRows)
 	err  error // the chosen dashboard's error, shown in the footer
 }
 
@@ -64,6 +64,33 @@ func (p *pickerState) shown() []Choice {
 		}
 	}
 	return out
+}
+
+// pickerRow is a line of the list: a choice (its index), or, when idx is
+// -1, a folder's heading or ("") the blank line above one.
+type pickerRow struct {
+	idx     int
+	heading string
+}
+
+// pickerRows lays out list, grouped under folder headings when all the
+// picker's choices come from more than one folder (#224).
+func (p *pickerState) pickerRows(list []Choice) []pickerRow {
+	grouped := false
+	for _, c := range p.all {
+		grouped = grouped || c.Folder != p.all[0].Folder
+	}
+	var rows []pickerRow
+	for i, c := range list {
+		if grouped && (i == 0 || c.Folder != list[i-1].Folder) {
+			if i > 0 {
+				rows = append(rows, pickerRow{idx: -1})
+			}
+			rows = append(rows, pickerRow{idx: -1, heading: c.Folder})
+		}
+		rows = append(rows, pickerRow{idx: i})
+	}
+	return rows
 }
 
 func (m *Model) pickerKey(msg tea.KeyMsg) tea.Cmd {
@@ -156,6 +183,14 @@ func (m *Model) switchTo(path string, d *config.Dashboard) tea.Cmd {
 	return tea.Batch(m.load(), m.listChoices(), m.ensureTick())
 }
 
+// pickerPlace is where the picker looked, for when it found nothing.
+func (m *Model) pickerPlace() string {
+	if m.o.Folder != "" {
+		return m.o.Folder
+	}
+	return config.FolderNames()
+}
+
 // drawPicker renders the picker as a centered panel.
 func (m *Model) drawPicker(c *render.Canvas, view render.Rect) render.Rect {
 	p := &m.picker
@@ -164,7 +199,7 @@ func (m *Model) drawPicker(c *render.Canvas, view render.Rect) render.Rect {
 	}
 	list := p.shown()
 	w := min(view.W-4, 72)
-	h := min(view.H-2, max(len(p.all), 3)+7)
+	h := min(view.H-2, max(len(p.pickerRows(p.all)), 3)+7)
 	r := render.Rect{X: view.X + (view.W-w)/2, Y: view.Y + 1, W: w, H: max(8, h)}
 	c.Fill(r, render.TipBg)
 	for y := r.Y; y < r.Y+r.H; y++ {
@@ -189,22 +224,37 @@ func (m *Model) drawPicker(c *render.Canvas, view render.Rect) render.Rect {
 	top := r.Y + 4
 	switch {
 	case len(p.all) == 0:
-		c.Text(r.X+2, top, render.Clip("no dashboards here or in "+config.DashboardDir(), r.W-4), render.Dim, false)
+		c.Text(r.X+2, top, render.Clip("no dashboards in "+m.pickerPlace(), r.W-4), render.Dim, false)
 		return r
 	case len(list) == 0:
 		c.Text(r.X+2, top, "nothing matches", render.Dim, false)
 		return r
 	}
-	if p.idx < p.top {
-		p.top = p.idx
+	lines := p.pickerRows(list)
+	for i, l := range lines {
+		if l.idx != p.idx {
+			continue
+		}
+		first := i // the cursor's row, and the heading right above it
+		if i > 0 && lines[i-1].heading != "" {
+			first--
+		}
+		if first < p.top {
+			p.top = first
+		}
+		if i >= p.top+rows {
+			p.top = i - rows + 1
+		}
 	}
-	if p.idx >= p.top+rows {
-		p.top = p.idx - rows + 1
-	}
-	p.top = max(0, min(p.top, len(list)-rows))
-	for i := p.top; i < len(list) && i < p.top+rows; i++ {
-		ch, y := list[i], top+i-p.top
-		sel := i == p.idx
+	p.top = max(0, min(p.top, len(lines)-rows))
+	for i := p.top; i < len(lines) && i < p.top+rows; i++ {
+		l, y := lines[i], top+i-p.top
+		if l.idx < 0 {
+			c.Text(r.X+2, y, render.Clip(l.heading, r.W-4), render.Dim, false)
+			continue
+		}
+		ch := list[l.idx]
+		sel := l.idx == p.idx
 		if sel {
 			for xx := r.X + 1; xx < r.X+r.W-1; xx++ {
 				c.Paint(xx, y, render.Lerp(render.TipBg, render.Accent, 0.25))
@@ -223,7 +273,7 @@ func (m *Model) drawPicker(c *render.Canvas, view render.Rect) render.Rect {
 			c.RightText(r.X+r.W-3, y, "can't open", render.Dim, false)
 		}
 	}
-	if len(list) > rows {
+	if len(lines) > rows {
 		c.RightText(r.X+r.W-3, r.Y+2, render.Clip(strconv.Itoa(p.idx+1)+"/"+strconv.Itoa(len(list)), 10), render.Dim, false)
 	}
 	if p.err != nil {

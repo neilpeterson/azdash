@@ -49,6 +49,9 @@ type Options struct {
 	Dashboards func() []Choice
 	Open       func(Choice) (string, *config.Dashboard, error)
 	Pick       bool
+	// Folder is the one folder Dashboards lists ("" = all termetry
+	// searches), for saying it has none (#224).
+	Folder string
 }
 
 // DemoRefresh is how often demo mode refreshes, so it looks alive.

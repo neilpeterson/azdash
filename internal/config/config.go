@@ -749,60 +749,6 @@ func configDir(name string) string {
 	return filepath.Join(home, ".config", name)
 }
 
-// DashboardDir is where personal dashboards live.
-func DashboardDir() string { return filepath.Join(ConfigDir(), "dashboards") }
-
-// Find resolves a dashboard name or path: a path to a file, else
-// <name>.yaml in the current folder, else in the dashboards folder.
-func Find(name string) (string, error) {
-	if name == "" {
-		return "", errors.New("name a dashboard (termetry list shows what's available)")
-	}
-	if fi, err := os.Stat(name); err == nil && !fi.IsDir() {
-		return filepath.Abs(name)
-	}
-	base := name
-	if !strings.HasSuffix(base, ".yaml") && !strings.HasSuffix(base, ".yml") {
-		base += ".yaml"
-	}
-	for _, dir := range []string{".", DashboardDir()} {
-		p := filepath.Join(dir, base)
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return filepath.Abs(p)
-		}
-	}
-	return "", fmt.Errorf("no dashboard %q in the current folder or %s", name, DashboardDir())
-}
-
-// Entry is a dashboard file found by List.
-type Entry struct{ Name, Path string }
-
-// List finds dashboards in the current folder and the dashboards folder.
-// Files in the current folder must look like dashboards (have panes).
-func List() []Entry {
-	var out []Entry
-	seen := map[string]bool{}
-	for _, dir := range []string{".", DashboardDir()} {
-		matches, _ := filepath.Glob(filepath.Join(dir, "*.yaml"))
-		more, _ := filepath.Glob(filepath.Join(dir, "*.yml"))
-		for _, p := range append(matches, more...) {
-			abs, _ := filepath.Abs(p)
-			if seen[abs] {
-				continue
-			}
-			data, err := os.ReadFile(p)
-			if err != nil || !bytes.Contains(data, []byte("panes:")) {
-				continue
-			}
-			seen[abs] = true
-			name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(p), ".yaml"), ".yml")
-			out = append(out, Entry{name, abs})
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
-}
-
 // StateDir holds the product's own state: dashboard history and the audit
 // log (~/.local/state/<Name>, or
 // %LOCALAPPDATA%\<Name>\state on Windows).
