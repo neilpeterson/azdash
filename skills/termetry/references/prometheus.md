@@ -1,0 +1,47 @@
+# The prometheus connection
+
+A `prometheus` connection runs PromQL through the Prometheus HTTP API, on any server that speaks it: Prometheus, Azure Monitor managed Prometheus, Thanos, Mimir. Every request is a read-only GET to `/api/v1/query` or `/api/v1/query_range` under the connection's `url`, through termetry's guard and audit log.
+
+```yaml
+connections:
+  cluster:
+    type: prometheus
+    url: https://<workspace>.<region>.prometheus.monitor.azure.com
+    auth:
+      type: azure
+```
+
+- `url` is the server's root (termetry adds `/api/v1/...`; don't include it). `https://` only, except `http://` to this machine (`http://localhost:9090` for a `kubectl port-forward`).
+- `auth.type`: `none` (the default) or `azure` (Azure Monitor managed Prometheus: the user's `az login`, and the Monitoring Data Reader role on the Azure Monitor workspace). The block takes no other keys yet. Never put a token or password in the file.
+- To find a managed Prometheus endpoint: `az resource show --resource-group <rg> --name <workspace> --resource-type Microsoft.Monitor/accounts --query properties.metrics.prometheusQueryEndpoint --output tsv`.
+
+## Queries
+
+```yaml
+query:
+  connection: cluster
+  kind: range
+  promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))
+  legend: "{{namespace}}"
+```
+
+- `kind: range` is a time series over the dashboard's range, evaluated at the pane's grain (1m for 15m and 1h, 5m for 4h, 15m for 1d, 1h for 7d, 6h for 30d). Use it for `line`, `heatmap`, and `stat` with a sparkline.
+- `kind: instant` is the value at the end of the range, as a table: one string column per label (sorted), then `value`. Use it for `table`, `bar`, `pie`, and a plain `stat`. It must return a vector or a scalar: wrap a range selector (`x[5m]`) in a function such as `rate()`.
+- `legend` names each series from its labels, Grafana's format: `"{{namespace}}/{{pod}}"`. Always quote it. On an instant query it replaces the label columns with one `series` column, which is what a bar or pie needs for its categories. Without a legend, a range series is named by its label values.
+- Write `rate()` and `increase()` windows yourself, at least 4× the scrape interval (`[5m]` is safe for the usual 30s or 1m scrape). Grafana's `$__rate_interval` and `$__interval` don't exist yet.
+- Values are point-in-time: a stat shows the latest, never a total over the range. Use `increase(x[1h])` for "how many in the last hour".
+- No series is no data, never zero. `NaN` and `±Inf` are left out (a gap).
+- `${param}` works in `promql` and `legend`, like any query.
+
+## Messages
+
+| `check` says | What to do |
+|---|---|
+| `PromQL error: …` | Fix the expression; the message has Prometheus's position (`1:5`) |
+| `no data: the queries returned no rows` | The selector matched nothing: check the metric and label names, or try a longer `-range` |
+| `a range query returned a vector` / `an instant query returned a range of samples` | Change `kind`, or wrap the selector in `rate()` |
+| `not signed in to Azure: run az login` | The user signs in |
+| `no read access to …: it needs the Monitoring Data Reader role` | The user needs the role on the Azure Monitor workspace; don't change the file |
+| `not found: … has no Prometheus query API` | The `url` is wrong; remove any `/api/v1` and check the host |
+
+Azure Monitor managed Prometheus collects the usual Kubernetes metrics: `up`, `kube_pod_info`, `kube_pod_status_phase`, `kube_node_status_condition`, `kube_pod_container_status_restarts_total`, `container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`. Its series carry a `cluster` label.

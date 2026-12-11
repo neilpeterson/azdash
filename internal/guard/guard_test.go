@@ -127,3 +127,31 @@ func TestPolicyStopsBeforeSending(t *testing.T) {
 		t.Fatalf("GET: %v (sent %d)", err, tr.sent)
 	}
 }
+
+// TestLoopback (#217): plain http passes only to this machine, and only
+// for a list that opts in.
+func TestLoopback(t *testing.T) {
+	rule := Rule{Method: "GET", Host: regexp.MustCompile(`.*`), Path: regexp.MustCompile(`^/api/v1/query$`)}
+	off := List{Name: "x", Allow: []Rule{rule}}
+	on := List{Name: "x", Allow: []Rule{rule}, Loopback: true}
+	for _, c := range []struct {
+		l    List
+		url  string
+		pass bool
+	}{
+		{off, "http://localhost:9090/api/v1/query", false},
+		{on, "http://localhost:9090/api/v1/query", true},
+		{on, "http://127.0.0.1:9090/api/v1/query", true},
+		{on, "http://[::1]:9090/api/v1/query", true},
+		{on, "http://prometheus.internal:9090/api/v1/query", false},
+		{on, "http://127.0.0.1.example.com/api/v1/query", false},
+		{on, "http://10.0.0.5:9090/api/v1/query", false},
+		{on, "ftp://localhost/api/v1/query", false},
+		{on, "https://prometheus.internal/api/v1/query", true},
+	} {
+		u, _ := url.Parse(c.url)
+		if err := c.l.Check("GET", u); (err == nil) != c.pass {
+			t.Errorf("%s (loopback %v): %v, want pass %v", c.url, c.l.Loopback, err, c.pass)
+		}
+	}
+}

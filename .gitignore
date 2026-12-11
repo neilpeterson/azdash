@@ -50,6 +50,7 @@ go.work.sum
 !/examples/webapp-sql.yaml
 !/examples/aks.yaml
 !/examples/functions-servicebus.yaml
+!/examples/kubernetes.yaml
 !/.github/**/*.yml
 !/.goreleaser.yaml
 !/testdata/**

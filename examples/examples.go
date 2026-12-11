@@ -25,6 +25,9 @@ var aks []byte
 //go:embed functions-servicebus.yaml
 var functionsServiceBus []byte
 
+//go:embed kubernetes.yaml
+var kubernetes []byte
+
 // Named is an embedded dashboard, the name `termetry new -from` and `termetry
 // demo` know it by, and its file in examples/.
 type Named struct {
@@ -45,6 +48,7 @@ var Samples = []Named{
 	{"webapp-sql", "webapp-sql.yaml", webappSQL},
 	{"aks", "aks.yaml", aks},
 	{"functions-servicebus", "functions-servicebus.yaml", functionsServiceBus},
+	{"kubernetes", "kubernetes.yaml", kubernetes},
 	{"demo", "demo.yaml", Demo},
 }
 

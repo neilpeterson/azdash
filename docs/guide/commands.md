@@ -46,6 +46,7 @@ Replace each `<placeholder>` in `mydash.yaml` with your own resource IDs.
 | `webapp-sql` | App Service requests, response time and CPU; Azure SQL DTU and deadlocks; failed requests |
 | `aks` | AKS node CPU and memory, pod count, log volume and container logs |
 | `functions-servicebus` | Function runs and errors, Service Bus messages, and exceptions |
+| `kubernetes` | A cluster from Prometheus: nodes, pods, restarts, CPU and memory by namespace, and the busiest pods |
 | `demo` | The demo: edge, gateway, availability tests, capacity and a request log |
 
 ## Check a dashboard

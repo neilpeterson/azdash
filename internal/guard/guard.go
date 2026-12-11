@@ -33,13 +33,28 @@ type Rule struct {
 	Path   *regexp.Regexp
 }
 
-// List is a connector's allowlist. A request passes only over https, with
-// no dot segments in its path, matching no Deny pattern and matching an
-// Allow rule. An empty list allows nothing.
+// List is a connector's allowlist. A request passes only over https (or
+// plain http to this machine, when Loopback says so), with no dot segments
+// in its path, matching no Deny pattern and matching an Allow rule. An
+// empty list allows nothing.
 type List struct {
 	Name  string           // the connector: "azure", "github"
 	Allow []Rule           // what its queries need
 	Deny  []*regexp.Regexp // paths refused even when a rule allows them (reads that return secrets)
+	// Loopback also allows plain http to localhost, 127.0.0.1 and [::1]
+	// (#217: a kubectl port-forward). Nothing leaves the machine, so TLS
+	// adds nothing; every other host still needs https.
+	Loopback bool
+}
+
+// IsLoopback reports whether host is this machine: localhost, 127.0.0.0/8
+// or ::1.
+func IsLoopback(host string) bool {
+	host = strings.ToLower(host)
+	if host == "localhost" || host == "::1" {
+		return true
+	}
+	return strings.HasPrefix(host, "127.") && strings.Count(host, ".") == 3
 }
 
 // dotSegment is a "." or ".." path segment, refused everywhere so a path
@@ -53,7 +68,7 @@ func (l List) Check(method string, u *url.URL) error {
 	if dec, err := url.PathUnescape(path); err == nil {
 		path = dec
 	}
-	if u.Scheme != "https" {
+	if u.Scheme != "https" && !(l.Loopback && u.Scheme == "http" && IsLoopback(host)) {
 		return fmt.Errorf("%w: %s %s (not https)", ErrBlocked, method, redact(u))
 	}
 	if dotSegment.MatchString(path) {

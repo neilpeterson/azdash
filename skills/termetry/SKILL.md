@@ -1,17 +1,17 @@
 ---
 name: termetry
-description: Write and edit termetry dashboards, the YAML files termetry renders as telemetry dashboards in the terminal (line, table, stat, bar, pie, heatmap and text panes over Azure Monitor metrics, Log Analytics KQL, GitHub issues, pull requests and Actions runs, and SQL Server queries). Use when creating, changing, fixing or reviewing a termetry dashboard file, choosing a pane or query for it, or when `termetry check` reports a problem.
+description: Write and edit termetry dashboards, the YAML files termetry renders as telemetry dashboards in the terminal (line, table, stat, bar, pie, heatmap and text panes over Azure Monitor metrics, Log Analytics KQL, GitHub issues, pull requests and Actions runs, SQL Server queries, and PromQL on Prometheus). Use when creating, changing, fixing or reviewing a termetry dashboard file, choosing a pane or query for it, or when `termetry check` reports a problem.
 ---
 
 # termetry dashboards
 
-termetry renders a dashboard file in the terminal: `termetry <name>` opens it, and an open dashboard reloads every time the file is saved. You edit the file; termetry only reads data (every request is read-only and audited). It never needs a key or token: the azure and sqlserver connections sign in with the user's `az login`, a github connection with their `gh auth login`.
+termetry renders a dashboard file in the terminal: `termetry <name>` opens it, and an open dashboard reloads every time the file is saved. You edit the file; termetry only reads data (every request is read-only and audited). It never needs a key or token: the azure and sqlserver connections sign in with the user's `az login`, a github connection with their `gh auth login`, a prometheus connection with `az login` (`auth: type: azure`) or nothing.
 
-Each source has a reference: [references/azure.md](references/azure.md) (metrics and KQL) [references/github.md](references/github.md) (issues, PRs and Actions runs) and [references/sqlserver.md](references/sqlserver.md) (SQL queries on Azure SQL).
+Each source has a reference: [references/azure.md](references/azure.md) (metrics and KQL) [references/github.md](references/github.md) (issues, PRs and Actions runs) [references/sqlserver.md](references/sqlserver.md) (SQL queries on Azure SQL) and [references/prometheus.md](references/prometheus.md) (PromQL).
 
 ## The loop: edit, then check
 
-1. Find the file: `termetry list` shows the dashboards termetry can find, and where each lives. `termetry new -from <sample> <name>` writes a starter file (samples: `edge`, `webapp-sql`, `aks`, `functions-servicebus`, `demo`).
+1. Find the file: `termetry list` shows the dashboards termetry can find, and where each lives. `termetry new -from <sample> <name>` writes a starter file (samples: `edge`, `webapp-sql`, `aks`, `functions-servicebus`, `kubernetes`, `demo`).
 2. Edit the YAML.
 3. **Run `termetry check <name> -json` after every edit**, and read the result before saying the pane works. It runs every pane's queries the way the open dashboard would and reports what each pane would show. Fix every `error`, and every `warn` you didn't intend, then check again.
 4. `termetry validate <name>` checks only the file (offline, no sign-in): use it when the user can't reach Azure.
@@ -24,6 +24,7 @@ Each source has a reference: [references/azure.md](references/azure.md) (metrics
 | `error` from GitHub (`not found: owner/repo`, `GitHub rejected the query`) | Fix the query; see [references/github.md](references/github.md) |
 | `error` from SQL Server (`only a single SELECT runs`, `no database user`, `can't reach`) | See [references/sqlserver.md](references/sqlserver.md) |
 | `connection is required: use …` / `no connection named "x"` | Name one of the listed connections in the query, or declare the one it needs under `connections:` (with its `type`). Never assume `azure` exists |
+| `PromQL error: …`, or a prometheus result-type message | See [references/prometheus.md](references/prometheus.md) |
 | `not signed in to …: run az login` / `run gh auth login` | The user signs in; never try to sign in for them |
 | `this line pane can't show this data: …` | The data doesn't fit the widget: change the query's shape (the message says how) or the pane's `type` |
 | `no data: the queries returned no rows` | Wrong resource, a metric with no traffic, or (logs) no diagnostic setting sending that table; try a longer `-range` before changing the query |
