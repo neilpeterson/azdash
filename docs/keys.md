@@ -82,8 +82,10 @@ Hidden series stay in the legend, dimmed. It's only for this session: the file d
 
 | Key | What it does |
 |---|---|
-| `u` `U` | Undo / redo a change (as many steps as you like) |
+| `u` `U` | Undo / redo a change (as many steps as history keeps) |
 | `h` | History: go back to any earlier version |
+
+termetry keeps each dashboard's newest 200 versions. If the file is deleted or moved, its history is deleted once the file has been missing for 30 days.
 
 ## View
 

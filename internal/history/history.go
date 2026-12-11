@@ -46,6 +46,10 @@ type index struct {
 	Versions []Version `json:"versions"`
 	Cur      int       `json:"cur"`  // version ID on screen / in the file
 	Redo     []int     `json:"redo"` // undone version IDs, last undone last
+
+	// MissingSince is when the dashboard file was first seen to be gone
+	// (RemoveMissing); zero while it's there.
+	MissingSince time.Time `json:"missing_since,omitzero"`
 }
 
 // ErrNothing is returned when there is nothing to undo or redo.
@@ -130,6 +134,16 @@ func (s *Store) putState(name string, b []byte) error {
 	return os.Rename(tmp, name)
 }
 
+func (s *Store) removeState(name string) {
+	if s.mem != nil {
+		s.memMu.Lock()
+		delete(s.mem, name)
+		s.memMu.Unlock()
+		return
+	}
+	os.Remove(name)
+}
+
 func abs(path string) string {
 	a, err := filepath.Abs(path)
 	if err != nil {
@@ -141,6 +155,10 @@ func abs(path string) string {
 func (s *Store) folder(path string) string {
 	h := sha256.Sum256([]byte(abs(path)))
 	return filepath.Join(s.Dir, hex.EncodeToString(h[:10]))
+}
+
+func (s *Store) versionFile(path string, id int) string {
+	return filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id))
 }
 
 func (s *Store) load(path string) (*index, error) {
@@ -164,7 +182,7 @@ func (s *Store) store(path string, ix *index) error {
 }
 
 func (s *Store) content(path string, id int) ([]byte, error) {
-	return s.readState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id)))
+	return s.readState(s.versionFile(path, id))
 }
 
 func hash(b []byte) string {
@@ -181,6 +199,16 @@ func (ix *index) get(id int) (Version, bool) {
 	return Version{}, false
 }
 
+// nextID numbers a new version: one past the highest, so a number isn't
+// reused once old versions are deleted.
+func (ix *index) nextID() int {
+	id := 0
+	for _, v := range ix.Versions {
+		id = max(id, v.ID)
+	}
+	return id + 1
+}
+
 // SaveBytes records raw file content as a new version. Saving the content
 // already current is a no-op (so writing the file back on undo, then seeing
 // it reload, doesn't add a version). It reports whether a version was added.
@@ -195,13 +223,20 @@ func (s *Store) SaveBytes(path string, raw []byte, who, summary string) (Version
 	if cur, ok := ix.get(ix.Cur); ok && cur.Hash == h {
 		return cur, false, nil
 	}
-	v := Version{ID: len(ix.Versions) + 1, Parent: ix.Cur, When: time.Now(), Who: who, Summary: summary, Hash: h}
-	if err := s.putState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", v.ID)), raw); err != nil {
+	v := Version{ID: ix.nextID(), Parent: ix.Cur, When: time.Now(), Who: who, Summary: summary, Hash: h}
+	if err := s.putState(s.versionFile(path, v.ID), raw); err != nil {
 		return v, false, err
 	}
 	ix.Versions = append(ix.Versions, v)
 	ix.Cur, ix.Redo = v.ID, nil
-	return v, true, s.store(path, ix)
+	old := ix.prune(maxVersions)
+	if err := s.store(path, ix); err != nil {
+		return v, true, err
+	}
+	for _, id := range old {
+		s.removeState(s.versionFile(path, id)) // one left behind is never listed
+	}
+	return v, true, nil
 }
 
 // Save writes d to the file and records it as a version.
@@ -260,7 +295,7 @@ func (s *Store) switchTo(path string, ix *index, id int) (*config.Dashboard, err
 		return nil, err
 	}
 	if !bytes.Equal(out, raw) {
-		if err := s.putState(filepath.Join(s.folder(path), fmt.Sprintf("v%d.yaml", id)), out); err != nil {
+		if err := s.putState(s.versionFile(path, id), out); err != nil {
 			return nil, err
 		}
 		for i := range ix.Versions {
@@ -286,7 +321,10 @@ func (s *Store) Undo(path string) (*config.Dashboard, Version, error) {
 		return nil, Version{}, err
 	}
 	cur, ok := ix.get(ix.Cur)
-	if !ok || cur.Parent == 0 {
+	if !ok {
+		return nil, Version{}, ErrNothing
+	}
+	if _, ok := ix.get(cur.Parent); !ok { // the first version, or made from one since deleted
 		return nil, Version{}, ErrNothing
 	}
 	ix.Redo = append(ix.Redo, cur.ID)
