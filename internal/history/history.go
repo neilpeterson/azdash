@@ -127,11 +127,7 @@ func (s *Store) putState(name string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
 	}
-	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, name)
+	return replaceFile(name, b, 0o600)
 }
 
 func (s *Store) removeState(name string) {
@@ -252,16 +248,43 @@ func (s *Store) Save(path string, d *config.Dashboard, who, summary string) (Ver
 	return v, err
 }
 
+// writeFile replaces the dashboard at path with raw, atomically and keeping
+// its mode. A symlinked dashboard is written through the link: the file it
+// points to changes and the link stays (#263).
 func writeFile(path string, raw []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp := path + ".termetry.tmp"
-	if err := os.WriteFile(tmp, raw, mode); err != nil {
+	return replaceFile(path, raw, mode)
+}
+
+// replaceFile writes b to a new temp file beside path (os.CreateTemp: a
+// fresh name, created exclusively, so it never follows a link planted
+// there) with mode, then renames it over path (#263).
+func replaceFile(path string, b []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp, mode)
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
 
 // upgraded parses a stored version. A version in the old file format comes
