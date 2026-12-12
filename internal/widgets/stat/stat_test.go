@@ -511,3 +511,25 @@ func TestDisplayName(t *testing.T) {
 		t.Errorf("a lone tile's digits at row %d, want %d", lone, one(sptr("")))
 	}
 }
+
+// TestGap: a blank row separates the big digits from the sparkline and
+// delta under them, when the tile has a row to spare.
+func TestGap(t *testing.T) {
+	w := data.PresetWindow("4h", now)
+	p := mustNew(t, config.Pane{Title: "n", Type: "stat"})
+	p.SetData(w, series(w, "sum", map[string][]float64{"": flat(48, 10)}), nil)
+	p.SetPrevious(w.Key, series(data.Previous(w), "sum", map[string][]float64{"": flat(48, 8)}), nil)
+	lines := strings.Split(draw(t, p, w, 40, 11).Plain(), "\n")
+	last, spark := -1, -1
+	for i, l := range lines {
+		if strings.ContainsAny(l, "▀▄") {
+			last = i
+		}
+		if spark < 0 && strings.ContainsAny(l, "▁▂▃▅▆▇█") && !strings.ContainsAny(l, "▀▄") {
+			spark = i
+		}
+	}
+	if last < 0 || spark != last+2 || strings.TrimSpace(strings.Trim(lines[last+1], "│ ")) != "" {
+		t.Errorf("digits end at row %d, sparkline at %d; want a blank row between:\n%s", last, spark, strings.Join(lines, "\n"))
+	}
+}

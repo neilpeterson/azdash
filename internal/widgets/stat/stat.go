@@ -625,6 +625,12 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 	if d.text != "" {
 		rows++
 	}
+	// a blank row between the big digits and what's under them, when the
+	// tile has one to spare
+	gap := full && (spark || d.text != "") && t.H-rows >= 1
+	if gap {
+		rows++
+	}
 	y := t.Y + max(0, (t.H-rows+1)/2)
 	if t.H-rows < 1 {
 		y = t.Y
@@ -663,6 +669,9 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 			c.Text(x+w+1, y+2, unit, unitCol, false)
 		}
 		y += 3
+		if gap {
+			y++
+		}
 	} else {
 		// compact: label, then the value bold, the unit dim
 		val := num
