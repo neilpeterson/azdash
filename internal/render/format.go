@@ -208,11 +208,13 @@ const AxisWidth = 6
 //     that write the step (the smallest gap between ticks) exactly in the
 //     scale (0.02 → 2, 50k → 0); a step that isn't round in it (a decimal
 //     step in 1024-byte units) gets two significant digits (0.95MB);
-//   - scale: of the unit's scales (a count's plain, k, M, B; bytes' B, KB,
-//     MB…; ms or s), the one whose longest label is shortest, then with the
-//     fewest decimals, then the larger (8k, not 8000; 1.5M, not 1500k;
-//     1500, not 1.5k); a count axis too small to fit AxisWidth plainly
-//     takes m, µ or n (50µ);
+//   - scale: as Azure and Grafana do, each label on its own takes the
+//     largest of the unit's scales (a count's plain, k, M, B; bytes' B, KB,
+//     MB…; ms or s) its value reaches, and an automatic choice of decimals
+//     drops trailing zeros: 0 500 1k 1.5k 2k; 100% 95% 90%; 0.05 0.1 0.15.
+//     When that doesn't fit AxisWidth, one scale for every label: the
+//     largest the top reaches that fits, else the shortest; a count axis
+//     too small to fit plainly takes m, µ or n (50µ);
 //   - zero is 0 with its unit (0, 0ms, 0%), never 0.00 or 0k.
 func AxisLabels(ticks []float64, unit string, decimals int) []string {
 	m, step := 0.0, math.Inf(1)
@@ -251,17 +253,28 @@ func AxisLabels(ticks []float64, unit string, decimals int) []string {
 			tiny = append(tiny, axisScale{mul: 1, div: p.div, suf: p.suf + suf})
 		}
 	}
+	if l := perLabel(ticks, step, decimals, cands); maxWidth(l) <= AxisWidth {
+		return l
+	}
 	var best []string
-	bestW, bestD := 0, 0
+	bestW, bestMag := 0, 0.0
 	try := func(c axisScale) {
+		mag := c.div / c.mul              // what one of the scale's units is worth
 		if c.div > 1 && m*c.mul < c.div { // never 0.25k: a scale's unit fits the top
 			return
 		}
-		l, d := c.labels(ticks, step, decimals)
+		l, _ := c.labels(ticks, step, decimals)
 		w := maxWidth(l)
-		if best == nil || w < bestW || w == bestW && d <= bestD {
-			best, bestW, bestD = l, w, d
+		reached := m >= mag
+		switch {
+		case best == nil:
+		case w <= AxisWidth && bestW > AxisWidth: // fitting beats not fitting
+		case w > AxisWidth && bestW > AxisWidth && w < bestW: // neither fits: the shorter
+		case w <= AxisWidth && bestW <= AxisWidth && reached && mag > bestMag: // both fit: the larger the top reaches
+		default:
+			return
 		}
+		best, bestW, bestMag = l, w, mag
 	}
 	for _, c := range cands {
 		try(c)
@@ -276,6 +289,35 @@ func AxisLabels(ticks []float64, unit string, decimals int) []string {
 		}
 	}
 	return best
+}
+
+// perLabel writes each tick in the largest scale its own value reaches,
+// with the decimals that write the step in that scale; automatic decimals
+// drop trailing zeros (1.0k is 1k), as Azure and Grafana label axes.
+func perLabel(ticks []float64, step float64, decimals int, cands []axisScale) []string {
+	out := make([]string, len(ticks))
+	for k, t := range ticks {
+		c := cands[0]
+		for _, o := range cands[1:] {
+			if math.Abs(t)*o.mul >= o.div && o.div/o.mul > c.div/c.mul {
+				c = o
+			}
+		}
+		l, _ := c.labels([]float64{t}, step, decimals)
+		s := l[0]
+		if decimals < 0 {
+			num := strings.TrimSuffix(s, c.suf)
+			if strings.Contains(num, ".") {
+				num = strings.TrimRight(strings.TrimRight(num, "0"), ".")
+			}
+			s = num + c.suf
+			if num == "0" && !c.plain {
+				s = "0"
+			}
+		}
+		out[k] = s
+	}
+	return out
 }
 
 // axisScale is one way to write an axis: values × mul / div, then suf.

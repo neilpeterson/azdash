@@ -37,12 +37,12 @@ func decimalsOf(l string) int {
 	return n
 }
 
-// readable checks what every y-axis must be (#251): distinct labels, the
-// same decimals on each but 0, and none wider than AxisWidth.
+// readable checks what every y-axis must be (#251): distinct labels, none
+// wider than AxisWidth, and no more decimals than the step needs (each
+// label drops trailing zeros, as Azure and Grafana write them).
 func readable(t *testing.T, name string, ls []string) {
 	t.Helper()
 	seen := map[string]bool{}
-	dec := -1
 	for _, l := range ls {
 		if seen[l] {
 			t.Errorf("%s: %q repeats: %q", name, l, ls)
@@ -51,34 +51,29 @@ func readable(t *testing.T, name string, ls []string) {
 		if Width(l) > AxisWidth {
 			t.Errorf("%s: %q is wider than %d: %q", name, l, AxisWidth, ls)
 		}
-		if strings.HasPrefix(l, "0") && !strings.HasPrefix(l, "0.") {
-			continue // zero is written plainly
-		}
-		if d := decimalsOf(l); dec < 0 {
-			dec = d
-		} else if d != dec {
-			t.Errorf("%s: mixed decimals: %q", name, ls)
+		if d := decimalsOf(l); d > 0 && strings.Contains(l, ".") && strings.HasSuffix(strings.TrimRightFunc(l, func(r rune) bool { return r < '0' || r > '9' }), "0") {
+			t.Errorf("%s: %q keeps a trailing zero: %q", name, l, ls)
 		}
 	}
 }
 
 // TestAxisLabelsSmall (#251): a chart of 0.03–0.13 labels its axis with
-// distinct values at the same decimals, 0-based or fitted, never
-// 0.1 0.1 0.1 0.0.
+// distinct values, 0-based or fitted, never 0.1 0.1 0.1 0.0.
 func TestAxisLabelsSmall(t *testing.T) {
-	want := []string{"0", "0.05", "0.10", "0.15", "0.20"}
+	want := []string{"0", "0.05", "0.1", "0.15", "0.2"}
 	if got := AxisLabels(zeroBased(0.13), UnitCount, -1); !reflect.DeepEqual(got, want) {
 		t.Errorf("0-based: got %q, want %q", got, want)
 	}
 	lo, step := NiceRange(0.03, 0.13, false)
 	readable(t, "fitted", AxisLabels(ticks(lo, step), UnitCount, -1))
-	if got := AxisLabels(ticks(0.02, 0.02), "", -1); !reflect.DeepEqual(got, []string{"0.02", "0.04", "0.06", "0.08", "0.10"}) {
+	if got := AxisLabels(ticks(0.02, 0.02), "", -1); !reflect.DeepEqual(got, []string{"0.02", "0.04", "0.06", "0.08", "0.1"}) {
 		t.Errorf("0.02 steps: %q", got)
 	}
 }
 
 // TestAxisLabelsWidth (#251): very small values and large ones with units
-// read well within AxisWidth, in one scale.
+// read well within AxisWidth, each label in the largest scale it reaches,
+// as Azure and Grafana write them (0 500 1k 1.5k 2k).
 func TestAxisLabelsWidth(t *testing.T) {
 	bytes := func(mx float64) []float64 {
 		_, step := BinaryNice(0, mx, func(_, mx float64) (float64, float64) { return NiceZero(mx) })
@@ -90,17 +85,17 @@ func TestAxisLabelsWidth(t *testing.T) {
 		unit  string
 		want  []string
 	}{
-		{"0.0004–0.0012", zeroBased(0.0012), UnitCount, []string{"0", "0.0005", "0.0010", "0.0015", "0.0020"}},
+		{"0.0004–0.0012", zeroBased(0.0012), UnitCount, []string{"0", "0.0005", "0.001", "0.0015", "0.002"}},
 		{"0.00004–0.00012", zeroBased(0.00012), UnitCount, []string{"0", "50µ", "100µ", "150µ", "200µ"}},
 		{"millions", zeroBased(3.5e6), UnitCount, []string{"0", "1M", "2M", "3M", "4M"}},
-		{"millions/s", zeroBased(1.8e6), UnitCountPerSec, []string{"0", "0.5M/s", "1.0M/s", "1.5M/s", "2.0M/s"}},
-		{"thousands", zeroBased(1800), UnitCount, []string{"0", "500", "1000", "1500", "2000"}},
-		{"bytes, millions", bytes(3.5e6), UnitBytes, []string{"0MB", "1MB", "2MB", "3MB", "4MB"}},
+		{"millions/s", zeroBased(1.8e6), UnitCountPerSec, []string{"0", "500k/s", "1M/s", "1.5M/s", "2M/s"}},
+		{"thousands", zeroBased(1800), UnitCount, []string{"0", "500", "1k", "1.5k", "2k"}},
+		{"bytes, millions", bytes(3.5e6), UnitBytes, []string{"0B", "1MB", "2MB", "3MB", "4MB"}},
 		{"bytes, decimal steps", zeroBased(3.5e6), UnitBytes, nil},
-		{"ms, millions", zeroBased(3.2e6), UnitMs, []string{"0s", "1000s", "2000s", "3000s", "4000s"}},
-		{"ms to s", zeroBased(1800), UnitMs, []string{"0s", "0.5s", "1.0s", "1.5s", "2.0s"}},
+		{"ms, millions", zeroBased(3.2e6), UnitMs, []string{"0ms", "1000s", "2000s", "3000s", "4000s"}},
+		{"ms to s", zeroBased(1800), UnitMs, []string{"0ms", "500ms", "1s", "1.5s", "2s"}},
 		{"seconds, tiny", zeroBased(0.0004), UnitSeconds, []string{"0ms", "0.2ms", "0.4ms", "0.6ms", "0.8ms"}},
-		{"percent, fitted", ticks(97.5, 0.5), UnitPercent, []string{"97.5%", "98.0%", "98.5%", "99.0%", "99.5%"}},
+		{"percent, fitted", ticks(97.5, 0.5), UnitPercent, []string{"97.5%", "98%", "98.5%", "99%", "99.5%"}},
 		{"ratio", zeroBased(0.9), UnitRatio, []string{"0%", "25%", "50%", "75%", "100%"}},
 	} {
 		got := AxisLabels(c.ticks, c.unit, -1)

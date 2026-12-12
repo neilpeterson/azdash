@@ -9,7 +9,7 @@ Time series on one chart: one line per series, a legend, the peak, a last-value 
 - Reads a metrics query (with an optional `split`) or a logs query binned by `_grain`. Several queries share one time axis and one y-axis.
 - A split shows its five largest values; the rest sum into `other`. A status-class split (`2xx`…`5xx`) keeps its status colors when it's the chart's only split.
 - `fields` `thresholds` draw dotted warn and critical rules; a series at a level takes that color.
-- `fields` `decimals` sets the digits of the legend, tags and hover; the first series' sets the y-axis. Without it, axis labels take the decimals their step needs (`0.05 0.10 0.15`).
+- `fields` `decimals` sets the digits of the legend, tags and hover; the first series' sets the y-axis. Without it, axis labels are written as Azure and Grafana write them: each in the largest unit it reaches, with the decimals the step needs (`0 500 1k 1.5k 2k`, `0.05 0.1 0.15`).
 - `fields … displayName` renames a series in the legend and hover: `"${value} runs"` for a split's values, or `""` to keep just the swatch and value.
 - On a line chart, `mapping: http-status` (or `display: status`) colors a split of codes like `200`, `404` by class.
 - No options.

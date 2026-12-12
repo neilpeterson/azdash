@@ -40,7 +40,7 @@ func axisLabels(out string) []string {
 func TestSmallValues(t *testing.T) {
 	p, w := smallPane(nil)
 	out := draw(p, widgets.DrawContext{Window: w, Hover: -1})
-	if got := strings.Join(axisLabels(out), " "); got != "0.20 0.15 0.10 0.05 0" {
+	if got := strings.Join(axisLabels(out), " "); got != "0.2 0.15 0.1 0.05 0" {
 		t.Errorf("axis: %q\n%s", got, out)
 	}
 	for _, want := range []string{"kube-system 0.13", "apps 0.03", "◂0.13", "peak 0.13"} {
