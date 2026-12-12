@@ -72,16 +72,16 @@ type Pane struct {
 
 // Query is one of a pane's queries.
 type Query struct {
-	Connection string     `json:"connection"`
-	Caption    string     `json:"caption,omitempty"` // what it reads, as the pane's caption says
-	Rows       int        `json:"rows"`
-	Series     int        `json:"series"`
-	First      *time.Time `json:"first,omitempty"` // the time span its rows cover
-	Last       *time.Time `json:"last,omitempty"`
-	Capped     int        `json:"capped,omitempty"` // the row cap it hit
-	Error      string     `json:"error,omitempty"`
-	Took       time.Duration
-	Ms         int64 `json:"took_ms"`
+	Connection string        `json:"connection"`
+	Caption    string        `json:"caption,omitempty"` // what it reads, as the pane's caption says
+	Rows       int           `json:"rows"`
+	Series     int           `json:"series"`
+	First      *time.Time    `json:"first,omitempty"` // the time span its rows cover
+	Last       *time.Time    `json:"last,omitempty"`
+	Capped     int           `json:"capped,omitempty"` // the row cap it hit
+	Error      string        `json:"error,omitempty"`
+	Took       time.Duration `json:"-"` // Ms is what -json reports (#266)
+	Ms         int64         `json:"took_ms"`
 }
 
 // Options are what Run needs besides the dashboard.

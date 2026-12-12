@@ -560,7 +560,7 @@ func (m *Model) apply(d *config.Dashboard) tea.Cmd {
 		m.sel = selection{}
 	}
 	if rangeChanged {
-		return tea.Batch(m.selectRange(data.PresetIndex(d.Range)), m.ensureTick())
+		return tea.Batch(m.selectRange(data.PresetIndex(d.Range)), m.listChoices(), m.ensureTick()) // choices too (#266)
 	}
 	return tea.Batch(m.load(), m.listChoices(), m.ensureTick())
 }
