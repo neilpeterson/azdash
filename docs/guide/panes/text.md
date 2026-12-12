@@ -31,7 +31,7 @@ panes:
 |---|---|
 | `#`, `##`, `###` | Headings |
 | `**bold**`, `*italic*`, `` `code` `` | Styled text |
-| `-` or `1.` | A list. Indent two spaces to nest one level |
+| `-`, `*` or `1.` | A list. Indent two spaces to nest one level |
 | `>` | A quote |
 | `---` | A line across the pane |
 | `[text](https://…)` | A link. Only `https:` links work |

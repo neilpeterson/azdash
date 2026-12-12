@@ -131,7 +131,7 @@
           }
         ]
       },
-      "description": "Named data sources; an azure connection exists even when not named.",
+      "description": "Named data sources. Every query names one, and none is built in: declare each here or in settings.yaml.",
       "type": "object"
     },
     "name": {
@@ -1600,7 +1600,7 @@
     },
     "version": {
       "const": 4,
-      "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."
+      "description": "The file format's version. Optional: a file without it is read by its shape, and an older format is migrated in memory; termetry always writes it. A file newer than termetry reads is refused."
     }
   },
   "required": [

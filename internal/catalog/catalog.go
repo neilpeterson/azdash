@@ -293,7 +293,7 @@ func Schema() []byte {
 		"additionalProperties": false,
 		"required":             []string{"name", "panes"},
 		"properties": obj{
-			"version": obj{"const": config.Version, "description": "The file format's version. Optional (a file without it is read as the current format, or migrated from the first one); termetry always writes it. A file newer than termetry reads is refused."},
+			"version": obj{"const": config.Version, "description": "The file format's version. Optional: a file without it is read by its shape, and an older format is migrated in memory; termetry always writes it. A file newer than termetry reads is refused."},
 			"name":    obj{"type": "string", "minLength": 1, "description": "Shown in the header breadcrumb."},
 			"range":   obj{"enum": config.Ranges, "description": "Default time range (4h when omitted)."},
 			"theme":   enum(config.Themes),
@@ -309,7 +309,7 @@ func Schema() []byte {
 					"connection":   obj{"type": "string", "description": "The connection that lists a subscription or resource-group parameter's choices: an azure connection the dashboard or settings.yaml declares. Required for those types."},
 				},
 			}},
-			"connections": obj{"type": "object", "description": "Named data sources; an azure connection exists even when not named.", "additionalProperties": conn},
+			"connections": obj{"type": "object", "description": "Named data sources. Every query names one, and none is built in: declare each here or in settings.yaml.", "additionalProperties": conn},
 			"panes":       obj{"type": "array", "minItems": 1, "items": paneSchema()},
 		},
 	}

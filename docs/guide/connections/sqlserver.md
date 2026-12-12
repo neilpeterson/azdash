@@ -58,6 +58,7 @@ If a step is missing, the pane says so:
 | The pane says | Missing |
 |---|---|
 | `no database user for <you> in <database>` | Step 2 |
+| `can't open database <database>: check its name, and that <you> has a user in it` | The `database` name, or step 2 |
 | `can't reach <server>` | Step 3 |
 | `not signed in to Azure` | Run `az login` |
 

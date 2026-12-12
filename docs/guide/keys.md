@@ -26,7 +26,7 @@ A few rules cover most of them:
 | `esc` | Go back |
 | `↑` `↓`, `j` `k`, wheel | Scroll |
 | `pgup` `pgdn`, `space` | Scroll a page |
-| `g` `G` | Go to the top or bottom |
+| `g` `G`, `home` `end` | Go to the top or bottom |
 
 When a table, bar or text pane is selected, the scroll keys move its own rows.
 
@@ -108,5 +108,7 @@ termetry keeps each dashboard's last 200 versions. If you delete the file, its h
 | `l`, click the dashboard's name | Switch dashboards. Type to filter |
 | `?` | Show every key |
 | `q`, `ctrl+c` | Quit |
+
+In the dashboard list, type to filter. `↑` `↓` (also `tab` `shift+tab` and `ctrl+n` `ctrl+p`) move, `pgup` `pgdn` move ten, `home` `end` go to the first or last, and `enter` opens.
 
 Switching dashboards keeps the time range, and any parameter both dashboards have. Zoom, selection and the `t` theme reset.

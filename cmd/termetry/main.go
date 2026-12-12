@@ -151,6 +151,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rest := fs.Args()
+	// opening a dashboard (or the demo) takes its flags after the name too:
+	// termetry web-app -param env=staging (#269). Commands parse their own.
+	if len(rest) > 0 && (rest[0] == "demo" || !commands[rest[0]]) {
+		head := rest[:0:0]
+		if rest[0] == "demo" {
+			head, rest = []string{"demo"}, rest[1:]
+		}
+		names, err := parseAnywhere(fs, rest)
+		if err != nil {
+			return 2
+		}
+		rest = append(head, names...)
+	}
 	if f.version || len(rest) == 1 && rest[0] == "version" {
 		fmt.Fprintln(stdout, buildInfo())
 		return 0
@@ -225,6 +238,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	return open(rest[0], f, stderr)
+}
+
+// commands are the words that aren't a dashboard's name.
+var commands = map[string]bool{
+	"help": true, "version": true, "list": true, "validate": true, "new": true, "check": true,
+	"skills": true, "edit": true, "audit": true, "cache": true, "demo": true,
 }
 
 // checkFlags checks the flags for opening a dashboard.
