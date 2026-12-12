@@ -306,6 +306,10 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions}, nil
 }
 
+// CacheFiles is the connector's own file in the cache folder, for
+// `termetry cache clear` (connect.CacheFiler).
+func (*Connector) CacheFiles() []string { return []string{RegionsPath()} }
+
 // RegionsPath is the file in the cache folder that remembers resources'
 // regions.
 func RegionsPath() string { return filepath.Join(config.CacheDir(), "regions.json") }
@@ -509,6 +513,7 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 			return nil, az.Explain(err, id)
 		}
 		f := logsFrame(resp, time.Now())
+		connect.AggregationsFromNames(&f)
 		if UsesGrain(v.KQL) { // only a query that bins by _grain is a time series
 			f.Meta.Type, f.Meta.Grain = frame.SeriesLong, w.Grain
 		}
@@ -637,10 +642,10 @@ func (c *Connection) Choices(ctx context.Context, q connect.ChoiceQuery) ([]conn
 	case "subscription":
 		ns, err = c.c.Discovery.Subscriptions(ctx)
 	case "resource-group":
-		if q.Subscription == "" {
+		if q.Within == "" {
 			return nil, errors.New("a resource-group parameter needs a subscription")
 		}
-		ns, err = c.c.Discovery.ResourceGroups(ctx, q.Subscription)
+		ns, err = c.c.Discovery.ResourceGroups(ctx, q.Within)
 	default:
 		return nil, fmt.Errorf("an azure connection doesn't list %s choices", q.Type)
 	}
@@ -657,3 +662,5 @@ func (c *Connection) Choices(ctx context.Context, q connect.ChoiceQuery) ([]conn
 	}
 	return out, nil
 }
+
+var _ connect.CacheFiler = (*Connector)(nil)

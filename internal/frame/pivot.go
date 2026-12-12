@@ -74,28 +74,6 @@ func ShapeOf(f Frame) (Shape, error) {
 	return s, nil
 }
 
-// AggregationOf is a KQL column's aggregation, read from its name:
-// count_ is count, sum_* sum, avg_* avg, min_* min, max_* max and
-// percentile* avg. Any other name is "last" (widgets show its last value).
-func AggregationOf(name string) string {
-	n := strings.ToLower(name)
-	switch {
-	case n == "count_":
-		return "count"
-	case strings.HasPrefix(n, "sum_"):
-		return "sum"
-	case strings.HasPrefix(n, "avg_"):
-		return "avg"
-	case strings.HasPrefix(n, "min_"):
-		return "min"
-	case strings.HasPrefix(n, "max_"):
-		return "max"
-	case strings.HasPrefix(n, "percentile"):
-		return "avg"
-	}
-	return "last"
-}
-
 // Pivot turns a long frame into a time series: a time field on a grid of
 // the frame's grain starting at start truncated to the grain, then one
 // number field per value column and split (labeled with the split
@@ -103,7 +81,8 @@ func AggregationOf(name string) string {
 // buckets with no rows are trimmed. A missing bucket is 0 for count and sum
 // aggregations; for others the last value carries forward, so an average
 // doesn't dive to 0 (0 before the series' first value). Each field's
-// aggregation is its own, else read from its name (AggregationOf).
+// aggregation is the one its connector set; none is "last" (#268: frame
+// reads nothing from names).
 func Pivot(f Frame, start time.Time) (Frame, error) {
 	sh, err := ShapeOf(f)
 	if err != nil {
@@ -188,7 +167,7 @@ func Pivot(f Frame, start time.Time) (Frame, error) {
 		src := vals[s.col]
 		cfg := src.Config
 		if cfg.Aggregation == "" {
-			cfg.Aggregation = AggregationOf(src.Name)
+			cfg.Aggregation = "last"
 		}
 		carry := cfg.Aggregation != "sum" && cfg.Aggregation != "count"
 		vs := make([]any, n)

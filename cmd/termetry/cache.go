@@ -7,8 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/neilpeterson/termetry/internal/catalog"
 	"github.com/neilpeterson/termetry/internal/config"
-	"github.com/neilpeterson/termetry/internal/connect/azure"
+	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/render"
 )
@@ -30,8 +31,14 @@ func cacheCommand(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case len(args) == 1 && args[0] == "clear":
 		n, size, err := data.ClearCache(cacheData())
-		if rerr := os.Remove(azure.RegionsPath()); !errors.Is(rerr, os.ErrNotExist) {
-			err = errors.Join(err, rerr)
+		for _, k := range catalog.Connectors() { // each connector's own files (#268)
+			if cf, ok := k.(connect.CacheFiler); ok {
+				for _, f := range cf.CacheFiles() {
+					if rerr := os.Remove(f); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+						err = errors.Join(err, rerr)
+					}
+				}
+			}
 		}
 		if err != nil {
 			fmt.Fprintln(stderr, err)

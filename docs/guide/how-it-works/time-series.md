@@ -30,7 +30,7 @@ With a split and more than one number, lines are named `<column> · <value>`.
 
 ### Totals and averages
 
-termetry reads how to combine values from the column's name:
+For Azure logs and SQL Server queries, termetry reads how to combine values from the column's name (in SQL, name the column with `AS`: `COUNT(*) AS count_`, `SUM(Bytes) AS sum_bytes`):
 
 | Name | Legend shows | A missing point is |
 |---|---|---|
