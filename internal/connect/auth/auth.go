@@ -50,6 +50,32 @@ type Options struct {
 	// AzureScope is the token scope the azure method asks for
 	// (prometheus: https://prometheus.monitor.azure.com/.default).
 	AzureScope string
+	// AzureHosts are the host suffixes the token may go to, each starting
+	// with a dot (prometheus: .prometheus.monitor.azure.com). A sign-in is
+	// bound to the hosts its audience serves: a file someone shares can't
+	// send the viewer's token anywhere else (#260).
+	AzureHosts []string
+}
+
+// HostIn reports whether host (a name, without a port) ends in one of
+// suffixes, each starting with a dot. Case and a trailing dot are ignored.
+func HostIn(host string, suffixes []string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, s := range suffixes {
+		if len(host) > len(s) && strings.HasSuffix(host, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// Hosts lists suffixes for a message: *.a.example or *.b.example.
+func Hosts(suffixes []string) string {
+	out := make([]string, len(suffixes))
+	for i, s := range suffixes {
+		out[i] = "*" + s
+	}
+	return strings.Join(out, " or ")
 }
 
 // Signer adds a method's credentials to a request.
@@ -201,6 +227,7 @@ var NewCredential = azure.NewCredential
 
 type azureSigner struct {
 	scope string
+	hosts []string
 
 	mu    sync.Mutex
 	cred  azcore.TokenCredential
@@ -208,14 +235,18 @@ type azureSigner struct {
 }
 
 func openAzure(_ Config, o Options) (Signer, error) {
-	if o.AzureScope == "" {
+	if o.AzureScope == "" || len(o.AzureHosts) == 0 {
 		return nil, errors.New("auth type azure isn't available for this connection type")
 	}
-	return &azureSigner{scope: o.AzureScope}, nil
+	return &azureSigner{scope: o.AzureScope, hosts: o.AzureHosts}, nil
 }
 
-// Sign adds a bearer token, reused until two minutes before it expires.
+// Sign adds a bearer token, reused until two minutes before it expires,
+// and only for the hosts the token's audience serves (#260).
 func (a *azureSigner) Sign(ctx context.Context, r *http.Request) error {
+	if h := r.URL.Hostname(); !HostIn(h, a.hosts) {
+		return fmt.Errorf("auth: azure signs in only to %s, and %s isn't one", Hosts(a.hosts), h)
+	}
 	tok, err := a.get(ctx)
 	if err != nil {
 		return err

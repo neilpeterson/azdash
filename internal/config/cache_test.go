@@ -16,7 +16,7 @@ func TestConnectionCache(t *testing.T) {
 	file := func(body string) string {
 		return "name: x\nconnections:\n  c: " + body + "\npanes:\n- {title: a, type: text, options: {content: x}}\n"
 	}
-	for _, typ := range []string{"type: azure", "type: github", "type: sqlserver, server: s.example, database: d"} {
+	for _, typ := range []string{"type: azure", "type: github", "type: sqlserver, server: s.database.windows.net, database: d"} {
 		for v, want := range map[string]bool{"": false, ", cache: true": false, ", cache: false": true} {
 			d, err := config.Parse([]byte(file("{" + typ + v + "}")))
 			if err != nil {

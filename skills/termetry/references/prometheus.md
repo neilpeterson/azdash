@@ -12,7 +12,7 @@ connections:
 ```
 
 - `url` is the server's root (termetry adds `/api/v1/...`; don't include it). `https://` only, except `http://` to this machine (`http://localhost:9090` for a `kubectl port-forward`).
-- `auth.type`: `none` (the default) or `azure` (Azure Monitor managed Prometheus: the user's `az login`, and the Monitoring Data Reader role on the Azure Monitor workspace). The block takes no other keys yet. Never put a token or password in the file.
+- `auth.type`: `none` (the default) or `azure` (Azure Monitor managed Prometheus: the user's `az login`, and the Monitoring Data Reader role on the Azure Monitor workspace). `azure` works only with a `url` on `*.prometheus.monitor.azure.com`; any other host is a load error. The block takes no other keys yet. Never put a token or password in the file.
 - To find a managed Prometheus endpoint: `az resource show --resource-group <rg> --name <workspace> --resource-type Microsoft.Monitor/accounts --query properties.metrics.prometheusQueryEndpoint --output tsv`.
 
 ## Queries

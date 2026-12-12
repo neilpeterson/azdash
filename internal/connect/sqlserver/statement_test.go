@@ -100,7 +100,7 @@ func TestCheckUnicode(t *testing.T) {
 // only contains a placeholder; long text cells are cut.
 func TestHarden(t *testing.T) {
 	for cfg, ok := range map[string]bool{
-		`{"server":"<server>","database":"d"}`:                      true,
+		`{"server":"<server>.database.windows.net","database":"d"}`: true,
 		`{"server":"evil.example/<server>","database":"d"}`:         false,
 		`{"server":"a.database.windows.net","database":"d\n"}`:      true, // trimmed
 		`{"server":"a.database.windows.net","database":"d\u0000x"}`: false,

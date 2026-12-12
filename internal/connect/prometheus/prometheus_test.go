@@ -29,6 +29,9 @@ func init() { guard.SetAuditPath("") }
 
 const base = "https://prom.example.com"
 
+// azBase is an Azure Monitor workspace, where auth: azure may sign in.
+const azBase = "https://ws.eastus.prometheus.monitor.azure.com"
+
 // fake is the network: it answers each request with Fn and keeps the last
 // request.
 type fake struct {
@@ -222,7 +225,7 @@ func TestErrors(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := `{"url":"` + base + `"}`
 			if c.auth != "" {
-				cfg = `{"url":"` + base + `","auth":{"type":"` + c.auth + `"}}`
+				cfg = `{"url":"` + azBase + `","auth":{"type":"` + c.auth + `"}}`
 				auth.NewCredential = func() (azcore.TokenCredential, error) { return tokenCred{}, nil }
 				defer func() { auth.NewCredential = nil }()
 			}
@@ -268,7 +271,7 @@ func TestAzureAuth(t *testing.T) {
 	var scopes []string
 	auth.NewCredential = func() (azcore.TokenCredential, error) { return scopeCred{&scopes}, nil }
 	defer func() { auth.NewCredential = nil }()
-	c, f := open(t, `{"url":"`+base+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, ok(`{"resultType":"vector","result":[]}`) })
+	c, f := open(t, `{"url":"`+azBase+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, ok(`{"resultType":"vector","result":[]}`) })
 	if _, err := c.Query(context.Background(), q(`{"kind":"instant","promql":"x"}`), window); err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +282,7 @@ func TestAzureAuth(t *testing.T) {
 		t.Errorf("header %q, scopes %v", h, scopes)
 	}
 	auth.NewCredential = func() (azcore.TokenCredential, error) { return failCred{}, nil }
-	c, f = open(t, `{"url":"`+base+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, "" })
+	c, f = open(t, `{"url":"`+azBase+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, "" })
 	_, err := c.Query(context.Background(), q(`{"kind":"instant","promql":"x"}`), window)
 	if err == nil || err.Error() != "not signed in to Azure: run az login" || f.last != nil {
 		t.Errorf("no sign-in: %v (sent: %v)", err, f.last != nil)
@@ -298,17 +301,21 @@ func (s scopeCred) GetToken(_ context.Context, o policy.TokenRequestOptions) (az
 func TestChecks(t *testing.T) {
 	k := New()
 	for cfg, want := range map[string]string{
-		`{}`:                                                       "url is required",
-		`{"url":"prom.example.com"}`:                               "use https://",
-		`{"url":"http://prom.example.com"}`:                        "plain http is only for this machine",
-		`{"url":"https://p.example.com/api/v1"}`:                   "leave out /api/v1",
-		`{"url":"https://p.example.com?x=1"}`:                      "without a query",
-		`{"url":"https://p","token":"x"}`:                          `unknown setting "token"`,
-		`{"url":"https://p","auth":{}}`:                            "auth: type is required: use none, azure",
-		`{"url":"https://p","auth":{"type":"aws"}}`:                `auth type "aws": use none, azure`,
-		`{"url":"https://p","auth":{"type":"azure","x":1}}`:        `unknown setting "x" for type azure`,
-		`{"url":"http://localhost:9090"}`:                          "",
-		`{"url":"https://p.example.com/","auth":{"type":"azure"}}`: "",
+		`{}`:                                                "url is required",
+		`{"url":"prom.example.com"}`:                        "use https://",
+		`{"url":"http://prom.example.com"}`:                 "plain http is only for this machine",
+		`{"url":"https://p.example.com/api/v1"}`:            "leave out /api/v1",
+		`{"url":"https://p.example.com?x=1"}`:               "without a query",
+		`{"url":"https://p","token":"x"}`:                   `unknown setting "token"`,
+		`{"url":"https://p","auth":{}}`:                     "auth: type is required: use none, azure",
+		`{"url":"https://p","auth":{"type":"aws"}}`:         `auth type "aws": use none, azure`,
+		`{"url":"https://p","auth":{"type":"azure","x":1}}`: `unknown setting "x" for type azure`,
+		`{"url":"http://localhost:9090"}`:                   "",
+		`{"url":"https://p.eastus.prometheus.monitor.azure.com/","auth":{"type":"azure"}}`:            "",
+		`{"url":"https://<workspace>.<region>.prometheus.monitor.azure.com","auth":{"type":"azure"}}`: "",
+		`{"url":"https://p.example.com/","auth":{"type":"azure"}}`:                                    "auth: azure signs in only to an Azure Monitor workspace",
+		`{"url":"https://prometheus.monitor.azure.com.example.com","auth":{"type":"azure"}}`:          "auth: azure signs in only",
+		`{"url":"https://p.example.com/"}`:                                                            "",
 	} {
 		err := k.CheckConfig(json.RawMessage(cfg))
 		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {

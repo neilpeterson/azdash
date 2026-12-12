@@ -276,7 +276,7 @@ parameters:
 connections:
   preprod: {type: azure, workspace: 00000000-0000-0000-0000-000000000001}
   prod: {type: azure, workspace: 00000000-0000-0000-0000-000000000002}
-  db: {type: sqlserver, server: s.example, database: d}
+  db: {type: sqlserver, server: s.database.windows.net, database: d}
   here: {type: azure}
 panes:
   - title: errors

@@ -85,3 +85,26 @@ func TestAzureNeedsScope(t *testing.T) {
 		t.Error("azure opened without a scope")
 	}
 }
+
+// TestAzureBoundToHosts (#260): the azure method needs its hosts, and never
+// signs (or asks for a token) for a request to another host.
+func TestAzureBoundToHosts(t *testing.T) {
+	if _, err := (Config{Type: "azure"}).Open(Options{AzureScope: "s"}); err == nil {
+		t.Error("azure opened without its hosts")
+	}
+	s, err := (Config{Type: "azure"}).Open(Options{AzureScope: "s", AzureHosts: []string{".svc.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"https://evil.example/x", "https://svc.example/x", "https://svc.example.evil.example/x"} {
+		r, _ := http.NewRequest("GET", u, nil)
+		if err := s.Sign(context.Background(), r); err == nil || !strings.Contains(err.Error(), "signs in only to *.svc.example") || r.Header.Get("Authorization") != "" {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	for host, ok := range map[string]bool{"a.svc.example": true, "A.SVC.example.": true, "svc.example": false, "a.svc.example.x": false} {
+		if HostIn(host, []string{".svc.example"}) != ok {
+			t.Errorf("HostIn(%s) != %v", host, ok)
+		}
+	}
+}
