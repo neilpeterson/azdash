@@ -39,6 +39,7 @@ panes:
 |---|---|
 | `url` | The server's root, where `/api/v1/query` is found. Use `https://`. Plain `http://` works only for this machine, such as a `kubectl port-forward` to `http://localhost:9090`. |
 | `auth` | How to sign in. Leave it out when the server needs no sign-in. |
+| `scrapeInterval` | How often the server scrapes, as Grafana's data source setting: `15s` unless you set it, at least `1s`. It sets the smallest step and `$__rate_interval` (see Queries). |
 
 ## Signing in
 

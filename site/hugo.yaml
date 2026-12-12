@@ -8,7 +8,7 @@ disableKinds: [taxonomy, term, rss]
 enableRobotsTXT: true
 params:
   tagline: Beautiful, full-featured dashboards right in the terminal
-  description: Terminal dashboards for your telemetry, from YAML files. Smooth charts and tables over Azure Monitor, Log Analytics, GitHub and SQL Server.
+  description: Terminal dashboards for your telemetry, from YAML files. Smooth charts and tables over Azure Monitor, Log Analytics, Prometheus, GitHub and SQL Server.
   repo: https://github.com/neilpeterson/termetry
   branch: main
 # The guides are the pages: docs/guide is mounted, not copied, and nothing

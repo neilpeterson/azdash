@@ -10,7 +10,7 @@
 | `termetry list [folder]` | List the dashboards termetry can find, or a folder's |
 | `termetry demo [sample]` | Open the demo, or a [sample](#samples), on built-in data |
 
-Opening a dashboard or the demo takes these flags:
+Opening a dashboard or the demo takes these flags, before or after the name (`termetry web-app -range 1d`):
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -23,7 +23,7 @@ Opening a dashboard or the demo takes these flags:
 | Command | What it does |
 |---|---|
 | `termetry new <name>` | Write a starter dashboard in this folder. `-from` picks the [sample](#samples) |
-| `termetry edit <name>` | Open a dashboard in `$EDITOR` |
+| `termetry edit <name>` | Open a dashboard in `$VISUAL`, else `$EDITOR` (else `vi`, or `notepad` on Windows) |
 | `termetry skills install` | Install the [AI agent](agent.md) skill. `-dir` picks the folder. `termetry skills` alone shows the skill |
 
 ## Samples

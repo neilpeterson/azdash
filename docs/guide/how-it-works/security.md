@@ -7,9 +7,9 @@ termetry only reads, whatever your role allows. Every web request must match a l
 - Anything that writes.
 - Reads that return secrets, such as listing keys.
 
-For GitHub, that leaves only `GET` requests for searches and Actions runs.
+For GitHub, that leaves only `GET` requests for searches and Actions runs. For Prometheus, only `GET` queries (`/api/v1/query` and `/api/v1/query_range`) on the connection's own server.
 
-A dashboard file can't change this: it has no commands or web addresses in it. termetry writes only its own files, which are dashboards, their history, cached results and the audit log.
+A dashboard file can't change this: it has no commands in it. It does name the hosts some sources read from (a Prometheus `url`, a GitHub Enterprise `host`, a SQL `server`), so open files from people you trust. termetry writes only its own files, which are dashboards, their history, cached results and the audit log.
 
 As a backstop, sign in with an identity that can only read.
 
@@ -20,6 +20,7 @@ termetry never asks for a password or key. It gets a token from the tool you've 
 | Source | Asks |
 |---|---|
 | Azure, SQL Server | The Azure CLI (`az login`) |
+| Prometheus | Nothing, or with `auth: {type: azure}` the Azure CLI (`az login`) |
 | GitHub | The GitHub CLI (`gh auth login`). For Enterprise Server, sign in to its host: `gh auth login --hostname <host>` |
 
 A token goes only to the hosts it's for, whatever a dashboard file says, so a file someone shares can't collect yours:
@@ -34,7 +35,7 @@ A Log Analytics Workspace ID in a file is an address, not a secret. Azure still 
 SQL doesn't go over the web, so termetry checks each query's text instead. It runs only a single `SELECT` (or `WITH … SELECT`), and refuses:
 
 - A second statement.
-- Anything that changes data or permissions: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `EXEC`, `GRANT`, `SELECT … INTO`.
+- Anything that changes data or permissions: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `EXEC`, `GRANT`, `SELECT … INTO`, and `NEXT VALUE FOR`, which advances a sequence.
 - Anything that reaches another server: `OPENQUERY`, `OPENROWSET`, `OPENDATASOURCE`.
 - Words that start another statement, such as `DECLARE`, `SET`, `USE` and `WAITFOR`.
 
@@ -55,7 +56,7 @@ At 10 MB it becomes `audit.log.1` and a new one starts, so it uses about 20 MB a
 
 ## Parameter values
 
-A [parameter](../parameters.md)'s value can have only letters, digits and `.` `_` `(` `)` `-`. So it can't become part of a query or point somewhere else, wherever it came from.
+A [parameter](../parameters.md)'s value can have only letters, digits and `.` `_` `(` `)` `-`, wherever it came from. So it can't change a query's syntax, such as closing a string or adding a statement. It still changes what a pane reads, as it's meant to: a value in a resource ID or a host picks that resource or host.
 
 ## Text from data
 

@@ -16,7 +16,7 @@ Each source has a reference: [references/azure.md](references/azure.md) (metrics
 3. **Run `termetry check <name> -json` after every edit**, and read the result before saying the pane works. It runs every pane's queries the way the open dashboard would and reports what each pane would show. Fix every `error`, and every `warn` you didn't intend, then check again.
 4. `termetry validate <name>` checks only the file (offline, no sign-in): use it when the user can't reach Azure.
 
-`check` takes `-range 15m|1h|4h|1d|7d|30d` (default: the file's `range`) and `-param name=value`. It exits 1 on errors, and on warnings too with `-strict`. Per pane, the JSON report gives `status` (`ok`, `warn`, `error`), `rows`, `series`, `took_ms`, `problems` (the pane's own messages) and `queries` (each with `caption`, `rows`, `series`, `first`/`last` time, `capped`, `error`).
+`check` takes `-range 15m|1h|4h|1d|7d|30d` (default: the file's `range`) and `-param name=value`. It exits 1 on errors, and on warnings too with `-strict`. Per pane, the JSON report gives `status` (`ok`, `warn`, `error`), `rows`, `series`, `took_ms`, `problems` (the pane's own messages) and `queries` (each with `connection`, `caption`, `rows`, `series`, `first`/`last` time, `capped`, `took_ms`, `error`).
 
 | `check` says | What to do |
 |---|---|
@@ -71,7 +71,7 @@ panes:
 - A pane has `query:` or `queries:` (a list), not both; a `text` pane has neither.
 - Other pane keys: `subtitle` and `caption` (replace the border text; `""` hides it), `height` (rows, borders included), `theme`, `fields`, `options`.
 - Panes fill rows left to right in file order; `full` takes a row of its own; a row that isn't full stretches its panes.
-- Colors are never set in the file. Status colors (2xx green, 4xx amber, 5xx red), threshold colors and series colors are fixed; `theme` changes only the look.
+- Status colors (2xx green, 4xx amber, 5xx red) and threshold colors are fixed, and series take the next palette color; `theme` changes only the look. The one color a file sets is a field's `color` (`blue`, `teal`, `violet`, `pink`, `lime`, `sky`, `purple`, `sand`, `ok`, `info`, `warn`, `error`), for a stat pane's filled tiles.
 - `cache: false` on a connection (any type) keeps its results off disk; suggest it when the user says a source is sensitive. `true` is the default, and only `true` or `false` is allowed.
 - `parameters:` make one file serve several environments: `${env}` in queries, connection settings and titles, or as a query's `connection` to switch between whole connections. See [references/azure.md](references/azure.md#parameters).
 
@@ -101,7 +101,7 @@ termetry puts `let _start`, `let _end` (the range, UTC) and `let _grain` (the ra
 ## Craft
 
 - **Pick the aggregation for the question.** Counts and requests: `sum`. Latency: `avg`, or a percentile in KQL. Capacity, CPU, memory, queue depth, anything with a ceiling: `max` (an average hides the saturation you're looking for), or both `avg` and `max` as two queries.
-- **Units and thresholds** go in `fields:`: `unit: ms` under `defaults`, and `warn: 500` and `critical: 1000` under its `thresholds`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. Add `good: high` to `thresholds` for things where lower is worse (availability).
+- **Units and thresholds** go in `fields:`: `unit: ms` under `defaults`, and `warn: 500` and `critical: 1000` under its `thresholds`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. Add `good: high` to `thresholds` for things where lower is worse (availability). `defaults` apply to every field; `overrides` is a list, each `match:` naming one field exactly (a column or series name) with its own settings, such as `- {match: code, mapping: http-status}` or `- {match: elapsed, display: meter}`.
 - **One y-axis per chart**: chart like with like. Requests and latency belong in two panes.
 - **Split for the dimension people ask about** (status class, region, instance). A split shows its five largest values and sums the rest into `other`; a status-class split (`2xx`, `4xx`, `5xx`) is colored by status.
 - **Several resources or metrics on one chart**: `queries:` with a `label:` on each.

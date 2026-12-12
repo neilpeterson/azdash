@@ -86,6 +86,8 @@ panes:
 		{[]string{"-param", "env=prod", "-param", "env=staging", "p"}, "given twice"},
 		{[]string{"-param", "env", "p"}, "name=value"},
 		{[]string{"-param", "x=1", "demo"}, "no parameter"},
+		{[]string{"p", "-param", "env=dev"}, `"dev" is not one of prod, staging`}, // flags after the name (#269)
+		{[]string{"demo", "-param", "x=1"}, "no parameter"},
 	}
 	for _, c := range cases {
 		var out, errb bytes.Buffer

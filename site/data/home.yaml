@@ -17,7 +17,7 @@ features:
     text: Drag across a chart and every pane zooms to that window. Hover for exact values, and open any pane full screen.
     link: { path: /docs/keys, text: Every key }
   - title: Sources
-    text: Azure Monitor, Log Analytics, GitHub and SQL Server today. Sources plug in through one connector interface, and the list is growing.
+    text: Azure Monitor, Log Analytics, Prometheus, GitHub and SQL Server today. Sources plug in through one connector interface, and the list is growing.
     link: { path: /docs/connections, text: Connections }
   - title: Live and fast
     text: Saved results show the moment you open a dashboard, then refresh on their own. Each refresh fetches only what's new.
