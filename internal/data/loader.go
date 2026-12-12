@@ -18,18 +18,22 @@ const RefreshEvery = 60 * time.Second
 // Timeout bounds a fetch for a pane that has nothing to show yet.
 const Timeout = 45 * time.Second
 
+// Slow is how long a full fetch may take before it counts as slow: the
+// pane's caption says so, and check warns (#112).
+const Slow = 10 * time.Second
+
 // BackgroundTimeout bounds a refresh while cached data is on screen
 // (Log Analytics' own server default), so a slow query still lands in the
 // cache.
 const BackgroundTimeout = 3 * time.Minute
 
-// FullEvery is the longest a source goes without a full fetch: incremental
+// fullEvery is the longest a source goes without a full fetch: incremental
 // refreshes in between correct only their newest buckets.
-const FullEvery = 15 * time.Minute
+const fullEvery = 15 * time.Minute
 
-// PreviousEvery is how often a previous window (data.Previous) refreshes:
+// previousEvery is how often a previous window (data.Previous) refreshes:
 // it's history.
-const PreviousEvery = 15 * time.Minute
+const previousEvery = 15 * time.Minute
 
 // slack absorbs timer jitter, so a source due every 60s isn't skipped by a
 // tick that fires a moment early.
@@ -126,14 +130,14 @@ func (l *Loader) Cached(src Source, w Window) ([]frame.Frame, bool) {
 }
 
 // Interval is how often w refreshes: its range's interval, a previous
-// window's PreviousEvery, or Every when set.
+// window's previousEvery, or Every when set.
 func (l *Loader) Interval(w Window) time.Duration {
 	if l.Every > 0 {
 		return l.Every
 	}
 	k, prev := Compared(w)
 	if prev {
-		return PreviousEvery
+		return previousEvery
 	}
 	for _, p := range Presets {
 		if p.Label == k {
@@ -237,7 +241,7 @@ func (l *Loader) plan(r Request) (*fetch, tea.Cmd) {
 	}
 	f := &fetch{src: src, id: id, k: k, w: w, fw: w, timeout: l.Timeout, started: now, st: st, disk: l.onDisk(src)}
 	cached, have := l.Cached(src, w)
-	if !r.Force && have && now.Sub(st.full) < FullEvery {
+	if !r.Force && have && now.Sub(st.full) < fullEvery {
 		var from time.Time
 		if from, f.incremental = l.cut(src, cached, w); f.incremental {
 			f.fw.Start, f.cached = from, cached

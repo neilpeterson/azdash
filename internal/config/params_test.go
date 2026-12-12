@@ -182,23 +182,6 @@ func TestParametersErrors(t *testing.T) {
 	}
 }
 
-// TestParametersUniqueTitles: titles are compared after substitution.
-func TestParametersUniqueTitles(t *testing.T) {
-	d, err := Parse([]byte(`name: p
-parameters:
-  - {name: env, type: choice, choices: [prod, staging]}
-panes:
-  - {title: "${env} requests", type: line, query: {kind: metrics, resource: /subscriptions/s/resourceGroups/g/providers/A.B/c/d, metric: m}}
-  - {title: prod requests, type: line, query: {kind: metrics, resource: /subscriptions/s/resourceGroups/g/providers/A.B/c/d, metric: m}}
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := UniqueTitles(d); err == nil || !strings.Contains(err.Error(), "prod requests") {
-		t.Errorf("titles that clash after substitution: %v", err)
-	}
-}
-
 func TestParametersUses(t *testing.T) {
 	d, _ := Parse([]byte(paramsDash))
 	for _, n := range []string{"env", "sub", "rg", "region"} {

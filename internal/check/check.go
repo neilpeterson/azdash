@@ -8,7 +8,6 @@ package check
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,10 +22,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/prepare"
 	"github.com/neilpeterson/termetry/internal/widgets"
 )
-
-// Slow is when a fetch counts as slow: the pane's caption says so (the
-// app's SlowFetch).
-const Slow = 10 * time.Second
 
 // Timeout bounds each query: the app's background limit, so a query that
 // would only land in the cache on the first launch is still reported.
@@ -218,7 +213,7 @@ func Judge(p Pane, k widgets.Type, fields *config.Fields, results [][]frame.Fram
 			p.problem(Warn, msg)
 		}
 	}
-	if p.Took > Slow {
+	if p.Took > data.Slow {
 		p.problem(Warn, fmt.Sprintf("slow (%ds): the caption says so; a first load waits up to %ds", int(p.Took.Seconds()), int(data.Timeout.Seconds())))
 	}
 	return p
@@ -312,36 +307,7 @@ func (c *opener) get(name string) connect.Connection {
 	if conn, ok := c.open[name]; ok {
 		return conn
 	}
-	conn := c.dial(name)
+	conn := connect.Open(c.d, c.o.Connectors, name)
 	c.open[name] = conn
 	return conn
-}
-
-func (c *opener) dial(name string) connect.Connection {
-	cfg, ok := c.d.Connection(name)
-	if !ok {
-		return failing{name, fmt.Errorf("no connection named %q (declare it under connections)", name)}
-	}
-	b, _ := json.Marshal(cfg.Settings)
-	for _, k := range c.o.Connectors {
-		if k.Type() != cfg.Type {
-			continue
-		}
-		conn, err := k.Open(name, b, connect.Env{})
-		if err != nil {
-			return failing{name, err}
-		}
-		return conn
-	}
-	return failing{name, fmt.Errorf("no connector for connection type %q", cfg.Type)}
-}
-
-type failing struct {
-	name string
-	err  error
-}
-
-func (f failing) Name() string { return f.name }
-func (f failing) Query(context.Context, connect.Query, data.Window) ([]frame.Frame, error) {
-	return nil, f.err
 }

@@ -3,12 +3,12 @@ package prometheus
 import (
 	"encoding/json"
 	"fmt"
-	"hash/fnv"
 	"math"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/neilpeterson/termetry/internal/connect/noise"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
@@ -82,11 +82,11 @@ func DemoFrames(fields json.RawMessage, w data.Window, now time.Time) ([]frame.F
 	start, end := w.Start.Truncate(step), w.End.Add(-time.Nanosecond).Truncate(step)
 	ss := make([]series, len(sets))
 	for i, s := range sets {
-		seed := demoSeed(v.PromQL, labelText(s))
+		seed := noise.Seed(v.PromQL, labelText(s))
 		scale := 1 + float64(seed%90)
 		ss[i].Metric = s
 		at := func(t time.Time) sample {
-			return sample{T: t, V: math.Round(scale*(1+0.3*demoNoise(seed, t))*100) / 100}
+			return sample{T: t, V: math.Round(scale*(1+0.3*noise.Smooth(seed, t))*100) / 100}
 		}
 		if v.Kind == "range" {
 			for t := start; !t.After(end); t = t.Add(step) {
@@ -113,23 +113,4 @@ func (s sample) MarshalJSON() ([]byte, error) {
 		val = fmt.Sprint(f)
 	}
 	return json.Marshal([]any{float64(s.T.UnixMilli()) / 1000, val})
-}
-
-func demoSeed(parts ...string) uint64 {
-	h := fnv.New64a()
-	for _, p := range parts {
-		h.Write([]byte(p))
-		h.Write([]byte{0})
-	}
-	return h.Sum64()
-}
-
-// demoNoise is smooth noise in [-1, 1] that drifts over about 20 minutes.
-func demoNoise(s uint64, t time.Time) float64 {
-	x := float64(t.Unix()) / 1200
-	i := math.Floor(x)
-	f := (1 - math.Cos((x-i)*math.Pi)) / 2
-	u := func(k int64) float64 { return 2*float64(demoSeed(fmt.Sprint(s, k))>>11)/(1<<53) - 1 }
-	a, b := u(int64(i)), u(int64(i)+1)
-	return a + (b-a)*f
 }

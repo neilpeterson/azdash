@@ -218,21 +218,6 @@ func (s Source) Fetch(ctx context.Context, w data.Window) ([]frame.Frame, error)
 	return fs, nil
 }
 
-// SignIn is implemented by an error that means the user must sign in with
-// another tool: termetry never signs in itself (spec, Sign-in belongs to
-// other tools). Command is what to run ("az login", "gh auth login"), and
-// the error's message names it.
-type SignIn interface{ SignInCommand() string }
-
-// SignInCommand is the command err asks the user to run, or "".
-func SignInCommand(err error) string {
-	var s SignIn
-	if errors.As(err, &s) {
-		return s.SignInCommand()
-	}
-	return ""
-}
-
 // Explained is implemented by an error that carries the source's own,
 // longer explanation (where a query failed to parse, say) beside its short
 // message: panes show the message; check and the query editor add this.
@@ -268,4 +253,37 @@ type ChoiceQuery struct {
 // listing is a read.
 type Chooser interface {
 	Choices(ctx context.Context, q ChoiceQuery) ([]Choice, error)
+}
+
+// Open opens d's connection name with the connector of its type. One that
+// d doesn't declare, or that has no connector or can't open, is a failing
+// connection, so every query on it says why.
+func Open(d *config.Dashboard, connectors []Connector, name string) Connection {
+	cfg, ok := d.Connection(name)
+	if !ok {
+		return failing{name, fmt.Errorf("no connection named %q (declare it under connections)", name)}
+	}
+	b, _ := json.Marshal(cfg.Settings)
+	for _, k := range connectors {
+		if k.Type() != cfg.Type {
+			continue
+		}
+		conn, err := k.Open(name, b, Env{})
+		if err != nil {
+			return failing{name, err}
+		}
+		return conn
+	}
+	return failing{name, fmt.Errorf("no connector for connection type %q", cfg.Type)}
+}
+
+// failing is a connection that couldn't open: every query fails with Err.
+type failing struct {
+	N   string
+	Err error
+}
+
+func (f failing) Name() string { return f.N }
+func (f failing) Query(context.Context, Query, data.Window) ([]frame.Frame, error) {
+	return nil, f.Err
 }

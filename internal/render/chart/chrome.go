@@ -3,7 +3,6 @@ package chart
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/neilpeterson/termetry/internal/render"
@@ -144,26 +143,43 @@ func Overlay(c *render.Canvas, gr render.Rect, frac float64, t Time, lines []Lin
 		}
 		rows = append(rows, [2]string{l.Label, v})
 	}
+	sw := make([]render.RGB, len(lines))
+	for i, l := range lines {
+		sw[i] = l.G.At(0.15)
+	}
+	return Tip(c, gr, cx, gr.Y+1, when, rows, sw, t.Grain)
+}
+
+// Tip draws a hover tooltip beside column cx, its top at row top: the
+// time, a label and value per row, and the grain. swatches, when given,
+// color a square before each row's label. It returns its rectangle.
+func Tip(c *render.Canvas, gr render.Rect, cx, top int, when string, rows [][2]string, swatches []render.RGB, grain time.Duration) render.Rect {
+	pad, lx := 6, 2
+	if swatches != nil {
+		pad, lx = 8, 4
+	}
 	w := render.Width(when) + 4
 	for _, r := range rows {
-		w = max(w, render.Width(r[0])+render.Width(r[1])+8)
+		w = max(w, render.Width(r[0])+render.Width(r[1])+pad)
 	}
 	h := len(rows) + 4
 	tx := cx + 3
 	if tx+w > gr.X+gr.W {
 		tx = cx - 3 - w
 	}
-	box := render.Rect{X: tx, Y: gr.Y + 1, W: w, H: h}
+	box := render.Rect{X: tx, Y: top, W: w, H: h}
 	c.Fill(box, render.TipBg)
 	c.Frame(box, render.Border)
 	c.Text(tx+2, box.Y+1, when, render.Title, true)
 	for i, r := range rows {
 		y := box.Y + 2 + i
-		c.Set(tx+2, y, '■', lines[i].G.At(0.15), false)
-		c.Text(tx+4, y, r[0], render.Dim, false)
+		if swatches != nil {
+			c.Set(tx+2, y, '■', swatches[i], false)
+		}
+		c.Text(tx+lx, y, r[0], render.Dim, false)
 		c.RightText(tx+w-2, y, r[1], render.Title, true)
 	}
-	c.RightText(tx+w-2, box.Y+h-2, "per "+render.Grain(t.Grain), render.Dim, false)
+	c.RightText(tx+w-2, box.Y+h-2, "per "+render.Grain(grain), render.Dim, false)
 	return box
 }
 
@@ -278,6 +294,3 @@ func Sum(v []float64) float64 {
 	}
 	return t
 }
-
-// Labels joins hidden series names for a caption.
-func Labels(keys []string) string { return strings.Join(keys, ", ") }

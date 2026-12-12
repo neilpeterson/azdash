@@ -29,8 +29,8 @@ func ruleRow(gr render.Rect, sc Scale, v float64) (y, dot int, on, above bool) {
 // Rules draws threshold rules over the graph: braille, every other dot, in
 // each rule's color. They sit behind the series (cells a line's top passes
 // through are left alone, and so are any cells holding a series glyph) and
-// over the fill (a cell's background is kept), in every style: a blank or
-// grid cell, a blocks area cell (█) and an hd pixel cell (▀) take the dots.
+// over the fill (a cell's background is kept): a blank or grid cell and a
+// blocks area cell (█) take the dots.
 // A rule off the axis isn't drawn; the axis is never stretched for one.
 func Rules(c *render.Canvas, gr render.Rect, sc Scale, rules []Rule, tops [][]int) {
 	if gr.W <= 0 || gr.H <= 0 {
@@ -57,8 +57,6 @@ func Rules(c *render.Canvas, gr render.Rect, sc Scale, rules []Rule, tops [][]in
 			case mine[[2]int{x, y}]:
 				bits |= ch - 0x2800
 			case ch == ' ' || ch == '─' || ch == '━' || ch == '█':
-			case ch == '▀': // hd: the cell's two pixels blend into its background
-				p.BG = render.Lerp(p.FG, p.BG, 0.5)
 			default:
 				continue // a series glyph
 			}

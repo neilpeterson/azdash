@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/connect/azure"
 	"github.com/neilpeterson/termetry/internal/connect/github"
 	"github.com/neilpeterson/termetry/internal/connect/prometheus"
 	"github.com/neilpeterson/termetry/internal/data"
@@ -130,20 +131,9 @@ func (c *Connection) Describe(q connect.Query) connect.Description {
 	caption := v.Kind
 	switch {
 	case v.Metric != "":
-		agg := v.Aggregation
-		if agg == "" {
-			agg = "sum"
-		}
-		caption = v.Metric + " (" + agg + ")"
-		if v.Split != "" {
-			caption += " by " + v.Split
-		}
+		caption = azure.MetricsCaption(v.Metric, v.Aggregation, v.Split)
 	case v.KQL != "":
-		table := "logs"
-		if f := strings.Fields(v.KQL); len(f) > 0 {
-			table = f[0]
-		}
-		caption = "logs · " + table
+		caption = azure.LogsCaption(v.KQL)
 	}
 	if caption == "" {
 		caption = Caption

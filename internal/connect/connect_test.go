@@ -3,8 +3,6 @@ package connect
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/neilpeterson/termetry/internal/config"
@@ -61,21 +59,6 @@ func TestSourceChecksFrames(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
-
-// TestSignInCommand: an error that needs a sign-in names its command.
-func TestSignInCommand(t *testing.T) {
-	if got := SignInCommand(fmt.Errorf("wrapped: %w", signIn{})); got != "gh auth login" {
-		t.Errorf("%q", got)
-	}
-	if got := SignInCommand(errors.New("other")); got != "" {
-		t.Errorf("%q", got)
-	}
-}
-
-type signIn struct{}
-
-func (signIn) Error() string         { return "not signed in to GitHub: run gh auth login" }
-func (signIn) SignInCommand() string { return "gh auth login" }
 
 // TestSourceKey: a connection's Key (its type and a hash of its settings)
 // is part of the ID, so two connections with the same name but different

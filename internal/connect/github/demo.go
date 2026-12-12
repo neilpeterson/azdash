@@ -3,10 +3,10 @@ package github
 import (
 	"encoding/json"
 	"fmt"
-	"hash/fnv"
 	"slices"
 	"time"
 
+	"github.com/neilpeterson/termetry/internal/connect/noise"
 	"github.com/neilpeterson/termetry/internal/data"
 )
 
@@ -30,11 +30,11 @@ var (
 
 // demoHash is a stable number for parts.
 func demoHash(parts ...any) uint64 {
-	h := fnv.New64a()
-	for _, p := range parts {
-		fmt.Fprint(h, p, "\x00")
+	s := make([]string, len(parts))
+	for i, p := range parts {
+		s[i] = fmt.Sprint(p)
 	}
-	return h.Sum64()
+	return noise.Seed(s...)
 }
 
 // DemoItems are made-up items for a github query in w, for termetry demo:

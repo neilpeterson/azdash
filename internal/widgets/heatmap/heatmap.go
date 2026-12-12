@@ -248,7 +248,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 
 	// legend: the total, and the color key on the right
 	if e.Err != nil {
-		c.Text(in.X+side, legendY+1, render.Clip(staleText(e.Err), in.W-2*side), render.Accent, false)
+		c.Text(in.X+side, legendY+1, render.Clip(widgets.StaleText(e.Err), in.W-2*side), render.Accent, false)
 	}
 	p.legend(c, in, legendY, side, total, g, lo, hi, ctx.Theme)
 
@@ -473,26 +473,7 @@ func (p *Pane) overlay(c *render.Canvas, gr render.Rect, frac float64, g Grid, v
 		}
 		rows = append(rows, [2]string{"total", widgets.Format(g.Count, t)})
 	}
-	w := render.Width(when) + 4
-	for _, r := range rows {
-		w = max(w, render.Width(r[0])+render.Width(r[1])+6)
-	}
-	h := len(rows) + 4
-	tx := cx + 3
-	if tx+w > gr.X+gr.W {
-		tx = cx - 3 - w
-	}
-	box := render.Rect{X: tx, Y: gr.Y, W: w, H: h}
-	c.Fill(box, render.TipBg)
-	c.Frame(box, render.Border)
-	c.Text(tx+2, box.Y+1, when, render.Title, true)
-	for i, r := range rows {
-		y := box.Y + 2 + i
-		c.Text(tx+2, y, r[0], render.Dim, false)
-		c.RightText(tx+w-2, y, r[1], render.Title, true)
-	}
-	c.RightText(tx+w-2, box.Y+h-2, "per "+render.Grain(p.tm.Grain), render.Dim, false)
-	return box
+	return chart.Tip(c, gr, cx, gr.Y, when, rows, nil, p.tm.Grain)
 }
 
 // rangeLabel is a bucket for the tooltip: a numeric range (100 – 200 ms)
@@ -555,29 +536,7 @@ func Raster(cols [][]render.RGB, half, rows int) pixels.Raster {
 
 // caption is the queries' captions, ending "(truncated)" when a query hit
 // its row cap.
-func (p *Pane) caption(ctx widgets.DrawContext) string {
-	s := ctx.Caption()
-	key := ctx.Window.Key
-	if e, ok := p.results[key]; !ok || e.Frames == nil {
-		if ctx.Parent == nil {
-			return s
-		}
-		key = ctx.Parent.Key
-	}
-	for _, f := range p.results[key].Frames {
-		if f.Meta.Capped > 0 {
-			return widgets.Suffix(s, "(truncated)")
-		}
-	}
-	return s
-}
-
-func staleText(err error) string {
-	if data.DelayOf(err) > 0 {
-		return "refresh delayed"
-	}
-	return "refresh failed: " + err.Error()
-}
+func (p *Pane) caption(ctx widgets.DrawContext) string { return widgets.CappedCaption(ctx, p.results) }
 
 // The heatmap's optional capabilities.
 var _ widgets.Chart = (*Pane)(nil)

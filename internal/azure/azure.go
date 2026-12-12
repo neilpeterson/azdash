@@ -156,12 +156,12 @@ func New() (*Clients, error) {
 	if err != nil {
 		return nil, Explain(err, "")
 	}
-	return NewWith(cred, nil)
+	return newWith(cred, nil)
 }
 
-// NewWith builds the clients with a given credential and transport (nil for
+// newWith builds the clients with a given credential and transport (nil for
 // the default); tests use it with recorded responses.
-func NewWith(cred azcore.TokenCredential, transport policy.Transporter) (*Clients, error) {
+func newWith(cred azcore.TokenCredential, transport policy.Transporter) (*Clients, error) {
 	logs, err := azlogs.NewClient(cred, &azlogs.ClientOptions{ClientOptions: ClientOptions(transport)})
 	if err != nil {
 		return nil, err
@@ -202,8 +202,8 @@ func (m *metricsClient) client(resource string) (*armmonitor.MetricsClient, erro
 	return c, nil
 }
 
-// ISOGrain writes a grain as ISO 8601 (PT5M, PT1H, P1D).
-func ISOGrain(d time.Duration) string {
+// isoGrain writes a grain as ISO 8601 (PT5M, PT1H, P1D).
+func isoGrain(d time.Duration) string {
 	switch {
 	case d >= 24*time.Hour && d%(24*time.Hour) == 0:
 		return fmt.Sprintf("P%dD", d/(24*time.Hour))
@@ -225,7 +225,7 @@ func (m *metricsClient) List(ctx context.Context, resource string, q MetricQuery
 	opts := &armmonitor.MetricsClientListOptions{
 		Metricnames: &q.Name,
 		Aggregation: &agg,
-		Interval:    ptr(ISOGrain(q.Grain)),
+		Interval:    ptr(isoGrain(q.Grain)),
 		Timespan:    ptr(q.Start.UTC().Format(time.RFC3339) + "/" + q.End.UTC().Format(time.RFC3339)),
 	}
 	if q.Split != "" {
@@ -284,7 +284,7 @@ func (b *batchClient) QueryBatch(ctx context.Context, q Batch) (map[string]Batch
 	}
 	opts := &azmetrics.QueryResourcesOptions{
 		Aggregation: ptr(strings.ToLower(agg)),
-		Interval:    ptr(ISOGrain(q.Query.Grain)),
+		Interval:    ptr(isoGrain(q.Query.Grain)),
 		StartTime:   ptr(q.Query.Start.UTC().Format(time.RFC3339)),
 		EndTime:     ptr(q.Query.End.UTC().Format(time.RFC3339)),
 	}

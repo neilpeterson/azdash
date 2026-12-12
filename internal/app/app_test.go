@@ -530,7 +530,9 @@ func TestUndoHistory(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
 	d2 := d.Clone()
 	d2.Range = "1d"
-	st.Save(path, d2, history.ByAgent, "range 1d")
+	raw2, _ := config.Marshal(d2)
+	st.WriteFile(path, raw2)
+	st.SaveBytes(path, raw2, history.ByFile, "range 1d")
 	_, cmd := m.Update(ApplyMsg{Dashboard: d2, Note: "agent: range 1d"})
 	run(m, cmd)
 	if m.Window().Key != "1d" {
@@ -546,7 +548,7 @@ func TestUndoHistory(t *testing.T) {
 	}
 	key(m, "h")
 	out := plain(m)
-	if !m.hist.open || !strings.Contains(out, "history") || !strings.Contains(out, "range 1d") || !strings.Contains(out, "agent") {
+	if !m.hist.open || !strings.Contains(out, "history") || !strings.Contains(out, "range 1d") || !strings.Contains(out, "file") {
 		t.Errorf("history list\n%s", out)
 	}
 	key(m, "j") // the older version

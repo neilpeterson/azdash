@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -96,5 +97,15 @@ func TestVersionRules(t *testing.T) {
 	out, _ := Marshal(&Dashboard{Name: "x"})
 	if !strings.HasPrefix(string(out), "version: 4\n") {
 		t.Errorf("Marshal writes the version first:\n%s", out)
+	}
+}
+
+// TestDroppedThemes: every theme the v2 migration renames is gone, and
+// each maps to one that is kept.
+func TestDroppedThemes(t *testing.T) {
+	for from, to := range droppedThemes {
+		if slices.Contains(Themes, from) || !slices.Contains(Themes, to) {
+			t.Errorf("%s → %s", from, to)
+		}
 	}
 }

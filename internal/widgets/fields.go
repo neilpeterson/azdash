@@ -8,7 +8,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/render"
-	"github.com/neilpeterson/termetry/internal/theme"
 )
 
 // Settings resolves a field's settings: the pane's overrides for its name
@@ -97,10 +96,6 @@ const (
 	Critical
 )
 
-func (l Level) String() string {
-	return [...]string{"none", "ok", "warn", "critical"}[l]
-}
-
 // LevelOf is a value's level under its field's thresholds. With good: low
 // (the default) a value at or above critical is critical, else at or above
 // warn is warn; good: high reverses the comparisons (at or below).
@@ -134,7 +129,7 @@ func LevelOf(c config.FieldConfig, v any) Level {
 // LevelColor is a level's status color, the same in every theme (#111):
 // warn amber, critical red. ok is false for NoLevel and OK, which keep the
 // widget's normal color.
-func LevelColor(l Level, _ theme.Theme) (render.RGB, bool) {
+func LevelColor(l Level) (render.RGB, bool) {
 	switch l {
 	case Warn:
 		return render.StatusWarn, true
@@ -159,4 +154,35 @@ func Scale(c config.FieldConfig, v, lo, hi float64) float64 {
 		return 0
 	}
 	return math.Max(0, math.Min(1, (v-lo)/(hi-lo)))
+}
+
+// Exact is a value in full for the tooltip: a whole count with thousands
+// separators, anything else by its unit with two decimals (or the field's
+// own decimals).
+func Exact(set config.FieldConfig, v float64) string {
+	unit := render.NormalizeUnit(set.Unit)
+	if (unit == "" || unit == render.UnitCount) && set.Decimals == nil && v == math.Trunc(v) && math.Abs(v) < 1e15 {
+		s := group(strconv.FormatInt(int64(math.Abs(v)), 10))
+		if v < 0 {
+			s = "-" + s
+		}
+		return s
+	}
+	d := 2
+	if set.Decimals != nil {
+		d = *set.Decimals
+	}
+	return render.ValueDecimals(v, unit, d)
+}
+
+// group inserts thousands separators into a run of digits.
+func group(s string) string {
+	var b strings.Builder
+	for i, ch := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(ch)
+	}
+	return b.String()
 }

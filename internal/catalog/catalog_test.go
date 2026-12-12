@@ -72,8 +72,12 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	if got, want := props(pane), keys(reflect.TypeOf(config.Pane{})); !reflect.DeepEqual(got, want) {
 		t.Errorf("pane: schema %v, Go %v", got, want)
 	}
-	if !reflect.DeepEqual(config.Themes, theme.Names()) {
-		t.Errorf("theme names out of step: config %v, theme %v", config.Themes, theme.Names())
+	var names []string
+	for _, th := range theme.Named {
+		names = append(names, th.Name)
+	}
+	if !reflect.DeepEqual(config.Themes, names) {
+		t.Errorf("theme names out of step: config %v, theme %v", config.Themes, names)
 	}
 }
 

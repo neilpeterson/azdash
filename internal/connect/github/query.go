@@ -74,15 +74,10 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 
 // ---------- issues and pull requests: the search API ----------
 
-// SearchQuery is the GitHub search q for an issues or prs query on repo:
+// searchQuery is the GitHub search q for an issues or prs query on repo:
 // its filters as qualifiers and, for a count, the window on the counted
 // time (GitHub's ranges include their end, so it ends a second before the
 // window's).
-func SearchQuery(fields json.RawMessage, repo string, w data.Window) string {
-	v, _ := decode(fields)
-	return searchQuery(v, repo, w)
-}
-
 func searchQuery(v query, repo string, w data.Window) string {
 	is := "is:issue"
 	if v.Kind == "prs" {
@@ -371,9 +366,6 @@ var defaultColumns = map[string][]string{
 	"prs":    {"number", "title", "author", "labels", "updatedAt"},
 	"runs":   {"workflow", "title", "branch", "conclusion", "createdAt", "duration"},
 }
-
-// DefaultColumns are a kind's columns when a query names none.
-func DefaultColumns(kind string) []string { return slices.Clone(defaultColumns[kind]) }
 
 // Columns are every table column a kind has, in order.
 func Columns(kind string) []string {

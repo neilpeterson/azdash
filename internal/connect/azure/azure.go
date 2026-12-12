@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/neilpeterson/termetry/internal/config"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -20,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/neilpeterson/termetry/internal/config"
 
 	az "github.com/neilpeterson/termetry/internal/azure"
 	"github.com/neilpeterson/termetry/internal/connect"
@@ -66,7 +67,6 @@ func Timespan(g time.Duration) string {
 // datetime(…); let _grain = <g>;`; a user's own let of the same name comes
 // after, so theirs wins), then the query, then a row cap: capDefault, or
 // GrainRowCap when the query uses _grain. It returns the KQL and the cap.
-// Panes and test_query both build their KQL here.
 func LogsKQL(kql string, w data.Window, capDefault int) (string, int) {
 	kql = strings.TrimRight(strings.TrimSpace(kql), ";")
 	limit := capDefault
@@ -90,17 +90,6 @@ type Connector struct {
 	once    sync.Once
 	err     error    // why the clients couldn't be built
 	regions *regions // resources' regions, for batching (#80)
-}
-
-// New is the azure connector over the guarded clients c (tests pass fakes).
-func New(c *az.Clients) *Connector { return &Connector{Clients: c} }
-
-// OpenDefault opens a connection over clients built from the az login
-// credential.
-func OpenDefault() (*Connection, error) {
-	c := &Connector{}
-	conn, _ := c.Open(Type, nil, connect.Env{})
-	return conn.(*Connection), c.err
 }
 
 // Offline is a connection with no clients: every query and choice fails
@@ -429,21 +418,9 @@ func (c *Connection) Describe(q connect.Query) connect.Description {
 	name := resourceName(v.Resource)
 	switch v.Kind {
 	case "metrics":
-		agg := v.Aggregation
-		if agg == "" {
-			agg = "sum"
-		}
-		caption := v.Metric + " (" + agg + ")"
-		if v.Split != "" {
-			caption += " by " + v.Split
-		}
-		return connect.Description{Name: name, Caption: caption, From: "Azure Monitor"}
+		return connect.Description{Name: name, Caption: MetricsCaption(v.Metric, v.Aggregation, v.Split), From: "Azure Monitor"}
 	case "logs":
-		table := "logs"
-		if f := strings.Fields(v.KQL); len(f) > 0 {
-			table = f[0]
-		}
-		d := connect.Description{Caption: "logs · " + table, From: "Log Analytics"}
+		d := connect.Description{Caption: LogsCaption(v.KQL), From: "Log Analytics"}
 		id, ws, err := c.target(v)
 		switch {
 		case err != nil:
@@ -457,6 +434,27 @@ func (c *Connection) Describe(q connect.Query) connect.Description {
 		return d
 	}
 	return connect.Description{Name: name, Caption: v.Kind, From: "Azure"}
+}
+
+// MetricsCaption is a metrics query's caption: Requests (sum) by code.
+func MetricsCaption(metric, agg, split string) string {
+	if agg == "" {
+		agg = "sum"
+	}
+	caption := metric + " (" + agg + ")"
+	if split != "" {
+		caption += " by " + split
+	}
+	return caption
+}
+
+// LogsCaption is a logs query's caption: logs · <its first table>.
+func LogsCaption(kql string) string {
+	table := "logs"
+	if f := strings.Fields(kql); len(f) > 0 {
+		table = f[0]
+	}
+	return "logs · " + table
 }
 
 // workspaceName is a workspace's name: the last segment of its ARM ID, or

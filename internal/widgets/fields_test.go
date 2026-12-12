@@ -86,23 +86,21 @@ func TestLevel(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := LevelOf(c.c, c.v); got != c.want {
-			t.Errorf("%s: LevelOf(%v) = %s, want %s", c.name, c.v, got, c.want)
+			t.Errorf("%s: LevelOf(%v) = %d, want %d", c.name, c.v, got, c.want)
 		}
 	}
 }
 
 func TestLevelColor(t *testing.T) {
-	for _, th := range theme.Named {
-		if c, ok := LevelColor(Warn, th); !ok || c != render.StatusWarn {
-			t.Errorf("%s warn: %v %v", th.Name, c, ok)
-		}
-		if c, ok := LevelColor(Critical, th); !ok || c != render.StatusError {
-			t.Errorf("%s critical: %v %v", th.Name, c, ok)
-		}
-		for _, l := range []Level{NoLevel, OK} {
-			if _, ok := LevelColor(l, th); ok {
-				t.Errorf("%s %s: should keep the widget's color", th.Name, l)
-			}
+	if c, ok := LevelColor(Warn); !ok || c != render.StatusWarn {
+		t.Errorf("warn: %v %v", c, ok)
+	}
+	if c, ok := LevelColor(Critical); !ok || c != render.StatusError {
+		t.Errorf("critical: %v %v", c, ok)
+	}
+	for _, l := range []Level{NoLevel, OK} {
+		if _, ok := LevelColor(l); ok {
+			t.Errorf("level %d: should keep the widget's color", l)
 		}
 	}
 }
