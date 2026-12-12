@@ -37,7 +37,7 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 	p := url.Values{"query": {expand(v.PromQL, step, c.scrape, w.End.Sub(w.Start))}}
 	if v.Kind == "range" {
 		// every evaluation time is a multiple of the step, in the window
-		start, end = w.Start.Truncate(step), w.End.Add(-time.Nanosecond).Truncate(step)
+		start, end = epochFloor(w.Start, step), epochFloor(w.End.Add(-time.Nanosecond), step)
 		if end.Before(start) {
 			end = start
 		}
@@ -397,4 +397,15 @@ func cause(err error) string {
 		return firstLine(ue.Err)
 	}
 	return firstLine(err)
+}
+
+// epochFloor is t rounded down to a multiple of step since the Unix epoch,
+// as Prometheus and Grafana align steps. time.Truncate counts from year 1,
+// which differs for a step that doesn't divide the gap, such as 7s (#266).
+func epochFloor(t time.Time, step time.Duration) time.Time {
+	r := t.UnixNano() % int64(step)
+	if r < 0 {
+		r += int64(step)
+	}
+	return t.Add(-time.Duration(r))
 }

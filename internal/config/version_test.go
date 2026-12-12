@@ -98,3 +98,16 @@ func TestVersionRules(t *testing.T) {
 		t.Errorf("Marshal writes the version first:\n%s", out)
 	}
 }
+
+// TestMigrateEmptyConnections (#266): a version 3 file with an empty
+// connections: key migrates to one connections mapping, not two keys.
+func TestMigrateEmptyConnections(t *testing.T) {
+	src := "version: 3\nname: x\nconnections:\npanes:\n  - title: a\n    type: line\n    query: {kind: metrics, resource: /subscriptions/s/resourceGroups/r/providers/Microsoft.Web/sites/w, metric: Requests}\n"
+	d, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.Connections["azure"]; !ok {
+		t.Errorf("connections: %v", d.Connections)
+	}
+}

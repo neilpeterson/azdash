@@ -295,6 +295,7 @@ func (m *Model) connection(d *config.Dashboard, name string) connect.Connection 
 		} else {
 			c = failing{name, err}
 		}
+		break // one connector per type: the first (#266)
 	}
 	m.conns[key] = c
 	return c

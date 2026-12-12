@@ -10,6 +10,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -516,9 +517,9 @@ func num(v any) (float64, bool) {
 	case int64:
 		return float64(x), true
 	case string:
-		var f float64
-		_, err := fmt.Sscan(x, &f)
-		return f, err == nil
+		// the whole text, and finite: "404abc", "NaN" and "Inf" are text (#266)
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
 	return 0, false
 }

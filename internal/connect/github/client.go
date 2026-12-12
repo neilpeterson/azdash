@@ -74,19 +74,39 @@ type tokens struct {
 	get    func(ctx context.Context, host string) (string, error)
 	mu     sync.Mutex
 	byHost map[string]string
+	asking map[string]*sync.Mutex // one per host: gh is asked once per host at a time, and a slow host never blocks another (#266)
 }
 
 func (t *tokens) token(ctx context.Context, host string) (string, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if tok := t.byHost[host]; tok != "" {
+		t.mu.Unlock()
+		return tok, nil
+	}
+	if t.asking == nil {
+		t.asking = map[string]*sync.Mutex{}
+	}
+	hl := t.asking[host]
+	if hl == nil {
+		hl = &sync.Mutex{}
+		t.asking[host] = hl
+	}
+	t.mu.Unlock()
+	hl.Lock()
+	defer hl.Unlock()
+	t.mu.Lock()
+	tok := t.byHost[host] // another query may have asked meanwhile
+	t.mu.Unlock()
+	if tok != "" {
 		return tok, nil
 	}
 	tok, err := t.get(ctx, host)
 	if err != nil {
 		return "", err
 	}
+	t.mu.Lock()
 	t.byHost[host] = tok
+	t.mu.Unlock()
 	return tok, nil
 }
 
