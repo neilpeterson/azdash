@@ -15,6 +15,7 @@ import (
 	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
+	"github.com/neilpeterson/termetry/internal/render"
 )
 
 // checkConns opens the connections `termetry check` reads through; tests
@@ -114,8 +115,10 @@ func parseAnywhere(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 // printReport writes the report for people: a line per pane, its problems
-// indented under it, then the totals.
-func printReport(out io.Writer, r check.Report) {
+// indented under it, then the totals. Control characters in titles and
+// server messages are replaced, as on screen (#259).
+func printReport(w io.Writer, r check.Report) {
+	out := safeWriter{w}
 	fmt.Fprintf(out, "%s · %s (%s to %s, %s grain) · %s\n", r.File, r.Range,
 		r.Start.Local().Format("Jan 2 15:04"), r.End.Local().Format("Jan 2 15:04"), short(r.Grain), plural(len(r.Panes), "pane", "panes"))
 	for _, p := range r.Panes {
@@ -182,4 +185,15 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// safeWriter writes text with its control characters replaced (render.Safe),
+// so a server's error message can't write an escape sequence (#259).
+type safeWriter struct{ w io.Writer }
+
+func (s safeWriter) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(s.w, render.Safe(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
