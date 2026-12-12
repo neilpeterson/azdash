@@ -29,7 +29,7 @@ Pick the kind from what the query asked for, not from what came back: a query th
 
 Other `Meta` fields: `Fetched` (when the data was read; required), `Grain` (a series' bucket size, the one the source actually used: at least the window's) and `Capped` (the row cap the query hit, 0 for none).
 
-A field's `Config.Aggregation` (`sum`, `avg`, `min`, `max`, `count`) is how each value was made, separate from the kind: widgets total sums and counts over a range and show the last value of the others. `Config.Unit` is the unit as the source reports it, from termetry's list (`count`, `ms`, `seconds`, `percent`, `bytes`, `bytes/s`, `count/s`, `ratio`).
+A field's `Config.Aggregation` (`sum`, `avg`, `min`, `max`, `count`) is how each value was made, separate from the kind: widgets total sums and counts over a range and show the last value of the others, a field with no aggregation included. Every widget applies this one rule (`widgets.Totals`, #265). `Config.Unit` is the unit as the source reports it, from termetry's list (`count`, `ms`, `seconds`, `percent`, `bytes`, `bytes/s`, `count/s`, `ratio`).
 
 ## The time window
 

@@ -165,8 +165,9 @@ func noneIfEmpty(s string) string {
 	return s
 }
 
-// reduce totals a series for sum and count aggregations (or none given),
-// else takes its last value; false when it has no values at all.
+// reduce totals a series for sum and count aggregations, else takes its
+// last value, as stat and the line legend do (Totals); false when it has no
+// values at all.
 func reduce(fl frame.Field) (float64, bool) {
 	total, last, any := 0.0, 0.0, false
 	for i := range fl.Values {
@@ -176,12 +177,17 @@ func reduce(fl frame.Field) (float64, bool) {
 		}
 		total, last, any = total+v, v, true
 	}
-	switch fl.Config.Aggregation {
-	case "", "sum", "count":
+	if Totals(fl.Config.Aggregation) {
 		return total, any
 	}
 	return last, any
 }
+
+// Totals reports whether a series made with aggregation agg is reduced to
+// its total over a range (sum and count) rather than its last value (every
+// other aggregation, or none): the connector contract's rule, shared by the
+// line legend, stat, bar and pie (#265).
+func Totals(agg string) bool { return agg == "sum" || agg == "count" }
 
 // SortCategories orders categories in place: "value" largest first,
 // "name" by label, "query" (or anything else) as read. Ties keep their

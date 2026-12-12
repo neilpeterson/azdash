@@ -155,3 +155,17 @@ func TestLoopback(t *testing.T) {
 		}
 	}
 }
+
+// TestIsLoopback (#261): only localhost and literal loopback addresses are
+// this machine, never a DNS name that looks like one.
+func TestIsLoopback(t *testing.T) {
+	for host, want := range map[string]bool{
+		"localhost": true, "LOCALHOST": true, "127.0.0.1": true, "127.1.2.3": true, "::1": true, "[::1]": true,
+		"127.evil.example.com": false, "127.0.0.1.nip.io": false, "localhost.example.com": false,
+		"127.0.0.1.": false, "128.0.0.1": false, "::2": false, "": false, "0.0.0.0": false,
+	} {
+		if got := IsLoopback(host); got != want {
+			t.Errorf("IsLoopback(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
