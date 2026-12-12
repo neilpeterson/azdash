@@ -22,7 +22,7 @@ panes:
     query:
       connection: cluster
       kind: range
-      promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))
+      promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[$__rate_interval]))
       legend: "{{namespace}}"
   - title: memory by pod
     type: table
@@ -65,7 +65,29 @@ Other clouds and on-premises sign-ins are on the way: Kubernetes, AWS, Google, p
 | `promql` | The PromQL expression. |
 | `legend` | Names each series from its labels, as in Grafana: `"{{namespace}}/{{pod}}"`. Quote it, since YAML reads `{` as the start of a list. |
 
-**Range queries** are evaluated once per point of the chart: every minute over 1h, every 5 minutes over 4h, and so on. Write the window of a `rate()` or `increase()` yourself, at least four times the scrape interval, such as `[5m]`. With no `legend`, a series is named by its labels.
+**Range queries** are evaluated once per point of the chart: every minute over 1h, every 5 minutes over 4h, and so on, and never more often than the scrape interval. With no `legend`, a series is named by its labels.
+
+**Grafana's variables** work as they do in Grafana, so a query copied from a Grafana panel runs unchanged:
+
+| Variable | Value |
+|---|---|
+| `$__rate_interval` | The window for `rate()` and `increase()`: the step plus one scrape, and at least four scrapes. Use it in place of a fixed `[5m]`. |
+| `$__interval`, `$__interval_ms` | The step between points (`1m`), or in milliseconds. |
+| `$__range`, `$__range_s`, `$__range_ms` | The dashboard's range (`3600s`), in seconds, or in milliseconds. |
+
+```yaml
+promql: sum by (namespace) (rate(container_cpu_usage_seconds_total[$__rate_interval]))
+```
+
+They are computed from the connection's scrape interval, `15s` unless you set `scrapeInterval`, as Grafana's data source setting:
+
+```yaml
+connections:
+  cluster:
+    type: prometheus
+    url: https://prometheus.example.com
+    scrapeInterval: 30s
+```
 
 **Instant queries** become a table: a column for each label, then `value`. With a `legend`, the labels are replaced by one `series` column.
 

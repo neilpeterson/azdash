@@ -112,6 +112,10 @@
                 "description": "false: keep this connection's results in memory only, never in the disk cache (default true)",
                 "type": "boolean"
               },
+              "scrapeInterval": {
+                "description": "how often the server scrapes its targets, as Grafana's data source setting: 15s (the default), 30s, 1m. The step is never shorter, and $__rate_interval is computed from it",
+                "type": "string"
+              },
               "type": {
                 "const": "prometheus"
               },
