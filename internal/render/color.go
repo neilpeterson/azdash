@@ -98,6 +98,15 @@ var (
 // keeps each one's offset from the background.
 var base = struct{ bg, tip, border, grid, cross RGB }{Bg, TipBg, Border, Grid, Cross}
 
+// UI is the palette's background-relative colors at one moment: what a
+// background rasterizer reads, taken when the image is asked for, so
+// SetBackground (each frame, on the app's goroutine) never races with it
+// (#266).
+type UI struct{ Bg, TipBg, Border, Grid, Cross, Title RGB }
+
+// CurrentUI is the palette now.
+func CurrentUI() UI { return UI{Bg, TipBg, Border, Grid, Cross, Title} }
+
 // SetBackground sets the screen's background (#111: each theme has its own)
 // and the UI colors drawn near it: the panel, border, grid and crosshair
 // keep their offsets from it, so they read the same on every background.

@@ -185,9 +185,6 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 			split = true
 		}
 	}
-	if s.Agg == "" {
-		s.Agg = "sum"
-	}
 	// several value columns (KQL): one series per column, keyed and labeled
 	// by its name, or "<column> · <value>" with a split
 	multi := len(names) > 1
@@ -242,8 +239,12 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 				s.Aggs[key] = a
 			}
 		}
+		// a missing value (nil: a gap in a source's wide frame) is filled by
+		// the field's aggregation, never left at 0 for an average (#264)
+		filled := append([]any(nil), fl.Values...)
+		frame.Fill(filled, fl.Config.Aggregation) // none carries forward, as last
 		for i := range vals {
-			if v, ok := fl.Float(i); ok {
+			if v, ok := filled[i].(float64); ok {
 				vals[i] += v
 			}
 		}
@@ -342,7 +343,7 @@ func pad(v []float64, from, start time.Time, grain time.Duration, n int, agg str
 		return out
 	}
 	off := int(math.Round(float64(from.Sub(start)) / float64(grain)))
-	zero := agg == "sum" || agg == "count"
+	zero := widgets.Totals(agg)
 	for j := range out {
 		switch i := j - off; {
 		case i >= 0 && i < len(v):

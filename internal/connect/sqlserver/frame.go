@@ -81,6 +81,9 @@ func cell(db string, t frame.FieldType, v any) any {
 				return u.String()
 			}
 		}
+		if t == frame.String {
+			return capCell(string(x))
+		}
 		return frame.Value(t, string(x))
 	case time.Time:
 		if db == "TIME" {
@@ -92,7 +95,25 @@ func cell(db string, t frame.FieldType, v any) any {
 		return frame.Value(t, x.UTC().Format(time.RFC3339Nano))
 	}
 	if t == frame.String {
-		return fmt.Sprint(v)
+		return capCell(fmt.Sprint(v))
 	}
 	return frame.Value(t, v)
+}
+
+// MaxCell is the most characters a text cell keeps; past it the cell is cut
+// and ends with …, so one huge value can't exhaust memory (#262).
+const MaxCell = 4096
+
+func capCell(s string) string {
+	if len(s) <= MaxCell {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == MaxCell {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
 }

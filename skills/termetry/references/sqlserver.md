@@ -1,6 +1,6 @@
 # The sqlserver connection
 
-A `sqlserver` connection runs `SELECT` queries on an Azure SQL Database, a SQL Managed Instance, or a SQL Server with Entra sign-in. It signs in with the user's `az login` (an Entra token for Azure SQL) and never takes a user, password or connection string. For a database's CPU, DTU or connection metrics, use an azure `metrics` query instead.
+A `sqlserver` connection runs `SELECT` queries on an Azure SQL Database, a SQL Managed Instance, Synapse or Fabric SQL endpoint. `server` must end in `.database.windows.net`, `.sql.azuresynapse.net` or `.datawarehouse.fabric.microsoft.com`: the user's token goes nowhere else. It signs in with the user's `az login` (an Entra token for Azure SQL) and never takes a user, password or connection string. For a database's CPU, DTU or connection metrics, use an azure `metrics` query instead.
 
 There is no default sqlserver connection: declare one and name it in every query.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -27,6 +28,9 @@ import (
 func init() { guard.SetAuditPath("") }
 
 const base = "https://prom.example.com"
+
+// azBase is an Azure Monitor workspace, where auth: azure may sign in.
+const azBase = "https://ws.eastus.prometheus.monitor.azure.com"
 
 // fake is the network: it answers each request with Fn and keeps the last
 // request.
@@ -221,7 +225,7 @@ func TestErrors(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := `{"url":"` + base + `"}`
 			if c.auth != "" {
-				cfg = `{"url":"` + base + `","auth":{"type":"` + c.auth + `"}}`
+				cfg = `{"url":"` + azBase + `","auth":{"type":"` + c.auth + `"}}`
 				auth.NewCredential = func() (azcore.TokenCredential, error) { return tokenCred{}, nil }
 				defer func() { auth.NewCredential = nil }()
 			}
@@ -267,7 +271,7 @@ func TestAzureAuth(t *testing.T) {
 	var scopes []string
 	auth.NewCredential = func() (azcore.TokenCredential, error) { return scopeCred{&scopes}, nil }
 	defer func() { auth.NewCredential = nil }()
-	c, f := open(t, `{"url":"`+base+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, ok(`{"resultType":"vector","result":[]}`) })
+	c, f := open(t, `{"url":"`+azBase+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, ok(`{"resultType":"vector","result":[]}`) })
 	if _, err := c.Query(context.Background(), q(`{"kind":"instant","promql":"x"}`), window); err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +282,7 @@ func TestAzureAuth(t *testing.T) {
 		t.Errorf("header %q, scopes %v", h, scopes)
 	}
 	auth.NewCredential = func() (azcore.TokenCredential, error) { return failCred{}, nil }
-	c, f = open(t, `{"url":"`+base+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, "" })
+	c, f = open(t, `{"url":"`+azBase+`","auth":{"type":"azure"}}`, func(*http.Request) (int, string) { return 200, "" })
 	_, err := c.Query(context.Background(), q(`{"kind":"instant","promql":"x"}`), window)
 	if err == nil || err.Error() != "not signed in to Azure: run az login" || f.last != nil {
 		t.Errorf("no sign-in: %v (sent: %v)", err, f.last != nil)
@@ -297,17 +301,21 @@ func (s scopeCred) GetToken(_ context.Context, o policy.TokenRequestOptions) (az
 func TestChecks(t *testing.T) {
 	k := New()
 	for cfg, want := range map[string]string{
-		`{}`:                                                       "url is required",
-		`{"url":"prom.example.com"}`:                               "use https://",
-		`{"url":"http://prom.example.com"}`:                        "plain http is only for this machine",
-		`{"url":"https://p.example.com/api/v1"}`:                   "leave out /api/v1",
-		`{"url":"https://p.example.com?x=1"}`:                      "without a query",
-		`{"url":"https://p","token":"x"}`:                          `unknown setting "token"`,
-		`{"url":"https://p","auth":{}}`:                            "auth: type is required: use none, azure",
-		`{"url":"https://p","auth":{"type":"aws"}}`:                `auth type "aws": use none, azure`,
-		`{"url":"https://p","auth":{"type":"azure","x":1}}`:        `unknown setting "x" for type azure`,
-		`{"url":"http://localhost:9090"}`:                          "",
-		`{"url":"https://p.example.com/","auth":{"type":"azure"}}`: "",
+		`{}`:                                                "url is required",
+		`{"url":"prom.example.com"}`:                        "use https://",
+		`{"url":"http://prom.example.com"}`:                 "plain http is only for this machine",
+		`{"url":"https://p.example.com/api/v1"}`:            "leave out /api/v1",
+		`{"url":"https://p.example.com?x=1"}`:               "without a query",
+		`{"url":"https://p","token":"x"}`:                   `unknown setting "token"`,
+		`{"url":"https://p","auth":{}}`:                     "auth: type is required: use none, azure",
+		`{"url":"https://p","auth":{"type":"aws"}}`:         `auth type "aws": use none, azure`,
+		`{"url":"https://p","auth":{"type":"azure","x":1}}`: `unknown setting "x" for type azure`,
+		`{"url":"http://localhost:9090"}`:                   "",
+		`{"url":"https://p.eastus.prometheus.monitor.azure.com/","auth":{"type":"azure"}}`:            "",
+		`{"url":"https://<workspace>.<region>.prometheus.monitor.azure.com","auth":{"type":"azure"}}`: "",
+		`{"url":"https://p.example.com/","auth":{"type":"azure"}}`:                                    "auth: azure signs in only to an Azure Monitor workspace",
+		`{"url":"https://prometheus.monitor.azure.com.example.com","auth":{"type":"azure"}}`:          "auth: azure signs in only",
+		`{"url":"https://p.example.com/"}`:                                                            "",
 	} {
 		err := k.CheckConfig(json.RawMessage(cfg))
 		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
@@ -402,5 +410,32 @@ func TestDemo(t *testing.T) {
 	i, err := DemoFrames(json.RawMessage(`{"kind":"instant","promql":"sum(up)"}`), window, now)
 	if err != nil || i[0].Meta.Type != frame.Table || i[0].Len() != 1 {
 		t.Errorf("%+v %v", i, err)
+	}
+}
+
+// TestLimits (#262): more than MaxSeries series are cut and marked capped;
+// an answer over the body limit is an error that says so.
+func TestLimits(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i <= MaxSeries; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"metric":{"pod":"p%04d"},"values":[]}`, i)
+	}
+	body := ok(`{"resultType":"matrix","result":[` + b.String() + `]}`)
+	c, _ := open(t, `{"url":"`+base+`"}`, func(*http.Request) (int, string) { return 200, body })
+	fs, err := c.Query(context.Background(), q(`{"kind":"range","promql":"up"}`), window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(fs[0].Fields) - 1; n != MaxSeries || fs[0].Meta.Capped != MaxSeries {
+		t.Errorf("%d series, capped %d", n, fs[0].Meta.Capped)
+	}
+	old := maxBody
+	maxBody = 100
+	defer func() { maxBody = old }()
+	if _, err := c.Query(context.Background(), q(`{"kind":"range","promql":"up"}`), window); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("over the body limit: %v", err)
 	}
 }

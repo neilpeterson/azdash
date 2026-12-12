@@ -46,6 +46,17 @@ type editorState struct {
 	status  check.Pane
 	ran     bool  // status holds a finished run
 	err     error // the file text's error (YAML, validation, parameters, save)
+	// cancel stops the running preview's queries: a new run or closing the
+	// editor ends the old one instead of letting it run to its timeout (#266)
+	cancel context.CancelFunc
+}
+
+// closeEditor cancels a running preview and closes the editor.
+func (m *Model) closeEditor() {
+	if m.ed.cancel != nil {
+		m.ed.cancel()
+	}
+	m.ed = editorState{}
 }
 
 // editorRunMsg is a preview run's results, by query.
@@ -159,6 +170,11 @@ func (m *Model) runEditor() tea.Cmd {
 	}
 	gen, w, srcs := ed.gen, ed.win, p.srcs
 	ed.started = m.o.Now()
+	if ed.cancel != nil {
+		ed.cancel()
+	}
+	parent, cancel := context.WithCancel(context.Background())
+	ed.cancel = cancel
 	run := func() tea.Msg {
 		outs := make([]editorOut, len(srcs))
 		var wg sync.WaitGroup
@@ -166,7 +182,7 @@ func (m *Model) runEditor() tea.Cmd {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				ctx, cancel := context.WithTimeout(context.Background(), check.Timeout)
+				ctx, cancel := context.WithTimeout(parent, check.Timeout)
 				defer cancel()
 				start := time.Now()
 				fs, err := src.Conn.Query(ctx, src.Q, w)
@@ -218,7 +234,7 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 	if ed.confirm {
 		switch k {
 		case "y":
-			m.ed = editorState{}
+			m.closeEditor()
 		case "n", "esc":
 			ed.confirm = false
 		}
@@ -237,7 +253,7 @@ func (m *Model) editorKey(msg tea.KeyMsg) tea.Cmd {
 			ed.confirm = true
 			return nil
 		}
-		m.ed = editorState{}
+		m.closeEditor()
 		return nil
 	case "ctrl+r":
 		return m.runEditor()
@@ -283,11 +299,14 @@ func (m *Model) saveEditor() tea.Cmd {
 	if ed.idx < len(d.Panes) {
 		title = d.Panes[ed.idx].Title
 	}
+	note := "saved " + title + " (u undoes)"
 	if m.o.History != nil {
-		m.o.History.SaveBytes(m.o.Path, out, history.ByEditor, "edited "+title)
+		if _, _, err := m.o.History.SaveBytes(m.o.Path, out, history.ByEditor, "edited "+title); err != nil {
+			note = "saved " + title + ", but its history failed: " + err.Error() // (#266)
+		}
 	}
 	ed.base, ed.dirty, ed.title, ed.err = ed.te.Value(), false, title, nil
-	m.setNote("saved " + title + " (u undoes)")
+	m.setNote(note)
 	return tea.Batch(m.apply(d), m.runEditor())
 }
 

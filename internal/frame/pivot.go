@@ -169,19 +169,13 @@ func Pivot(f Frame, start time.Time) (Frame, error) {
 		if cfg.Aggregation == "" {
 			cfg.Aggregation = "last"
 		}
-		carry := cfg.Aggregation != "sum" && cfg.Aggregation != "count"
 		vs := make([]any, n)
-		prev := 0.0
 		for i := range vs {
 			if v, ok := s.sum[i]; ok {
-				prev = v
 				vs[i] = v
-			} else if carry {
-				vs[i] = prev
-			} else {
-				vs[i] = 0.0
 			}
 		}
+		Fill(vs, cfg.Aggregation)
 		fl := Field{Name: src.Name, Type: Number, Values: vs, Config: cfg}
 		if len(splits) > 0 {
 			fl.Labels = map[string]string{}
@@ -192,4 +186,24 @@ func Pivot(f Frame, start time.Time) (Frame, error) {
 		out.Fields = append(out.Fields, fl)
 	}
 	return out, nil
+}
+
+// Fill fills a series' missing buckets (nil) in place, by its aggregation:
+// 0 for count and sum; for others the last value carries forward, so an
+// average doesn't dive to 0 (0 before the first value). This is the rule
+// every source's series follows (spec, the connector contract) (#264).
+func Fill(vs []any, agg string) {
+	carry := agg != "sum" && agg != "count"
+	prev := 0.0
+	for i, v := range vs {
+		if f, ok := v.(float64); ok {
+			prev = f
+			continue
+		}
+		if carry {
+			vs[i] = prev
+		} else {
+			vs[i] = 0.0
+		}
+	}
 }
