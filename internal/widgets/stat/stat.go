@@ -543,7 +543,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		t := tiles[i]
 		t.H -= top - t.Y
 		t.Y = top
-		label := tileLabel(v, single, p.opt.Reduce)
+		label := tileLabel(v, single)
 		var d delta
 		if compare {
 			d = deltaOf(v, prev, span, ctx.Theme)
@@ -625,6 +625,12 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 	if d.text != "" {
 		rows++
 	}
+	// a blank row between the big digits and what's under them, when the
+	// tile has one to spare
+	gap := full && (spark || d.text != "") && t.H-rows >= 1
+	if gap {
+		rows++
+	}
 	y := t.Y + max(0, (t.H-rows+1)/2)
 	if t.H-rows < 1 {
 		y = t.Y
@@ -663,6 +669,9 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 			c.Text(x+w+1, y+2, unit, unitCol, false)
 		}
 		y += 3
+		if gap {
+			y++
+		}
 	} else {
 		// compact: label, then the value bold, the unit dim
 		val := num
@@ -721,27 +730,17 @@ func valueColor(ctx widgets.DrawContext, l widgets.Level) render.RGB {
 }
 
 // tileLabel is a tile's top line: the field's displayName when set ("" =
-// none, ${value} = the split value, #209), else how a lone series was
-// reduced, else the field or split name.
-func tileLabel(v Value, single bool, r Reduce) string {
+// none, ${value} = the split value, #209); else none for a pane's only
+// tile, as Grafana's stat shows a lone value without a name; else the
+// field or split name.
+func tileLabel(v Value, single bool) string {
 	if n := v.Config.DisplayName; n != nil {
 		return strings.ReplaceAll(*n, "${value}", v.Split)
 	}
-	if single && v.Series {
-		return reductionName(r, v.Agg)
+	if single {
+		return ""
 	}
 	return v.Label
-}
-
-// reductionName labels a single series' value by how it was reduced.
-func reductionName(r Reduce, agg string) string {
-	if r == "" || r == "auto" {
-		r = "last"
-		if agg == "sum" || agg == "count" {
-			r = "total"
-		}
-	}
-	return string(r)
 }
 
 // spanLabel names a window's length: the preset label, else its span

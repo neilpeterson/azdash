@@ -227,7 +227,7 @@ func TestDelta(t *testing.T) {
 	spec := config.Pane{Title: "req", Type: "stat", Fields: &config.Fields{Defaults: config.FieldConfig{Thresholds: &config.Thresholds{Warn: fptr(1e9)}}}}
 	p := mustNew(t, spec)
 	p.SetData(w, series(w, "sum", map[string][]float64{"": flat(48, 10)}), nil)
-	if out := draw(t, p, w, 40, 11).Plain(); strings.Contains(out, "vs prev") || !strings.Contains(out, "total") {
+	if out := draw(t, p, w, 40, 11).Plain(); strings.Contains(out, "vs prev") || strings.Contains(out, "total") {
 		t.Errorf("delta before the previous window:\n%s", out)
 	}
 	p.SetPrevious(w.Key, series(data.Previous(w), "sum", map[string][]float64{"": flat(48, 8)}), nil)
@@ -243,7 +243,7 @@ func TestDelta(t *testing.T) {
 		t.Errorf("a previous 0 is new:\n%s", out)
 	}
 	p.SetPrevious(w.Key, nil, errors.New("boom"))
-	if out := draw(t, p, w, 40, 11).Plain(); strings.Contains(out, "vs prev") || strings.Contains(out, "boom") || !strings.Contains(out, "total") {
+	if out := draw(t, p, w, 40, 11).Plain(); strings.Contains(out, "vs prev") || strings.Contains(out, "boom") || strings.Contains(out, "total") {
 		t.Errorf("a failed previous fetch hides only the delta:\n%s", out)
 	}
 	p = mustNew(t, config.Pane{Options: map[string]any{"delta": "none"}})
@@ -290,7 +290,7 @@ func TestCompact(t *testing.T) {
 	p.SetData(w, oneRow("errors", 1234), nil)
 	c := draw(t, p, w, 40, 7)
 	out := c.Plain()
-	if !strings.Contains(out, "errors  1.2k") || strings.ContainsAny(out, "▀▄") {
+	if !strings.Contains(out, "1.2k") || strings.Contains(out, "errors") || strings.ContainsAny(out, "▀▄") {
 		t.Fatalf("compact:\n%s", out)
 	}
 	bold := false
@@ -503,7 +503,33 @@ func TestDisplayName(t *testing.T) {
 		q.SetData(w, oneRow("n", 42), nil)
 		return top(draw(t, q, w, 40, 11), 0, 40)
 	}
-	if shown, hidden := one(nil), one(sptr("")); hidden != shown-1 || hidden < 0 {
+	if shown, hidden := one(sptr("answers")), one(sptr("")); hidden != shown-1 || hidden < 0 {
 		t.Errorf("digits at row %d with a label, %d without", shown, hidden)
+	}
+	// a lone tile has no label, as in Grafana: the value takes its row
+	if lone := one(nil); lone != one(sptr("")) {
+		t.Errorf("a lone tile's digits at row %d, want %d", lone, one(sptr("")))
+	}
+}
+
+// TestGap: a blank row separates the big digits from the sparkline and
+// delta under them, when the tile has a row to spare.
+func TestGap(t *testing.T) {
+	w := data.PresetWindow("4h", now)
+	p := mustNew(t, config.Pane{Title: "n", Type: "stat"})
+	p.SetData(w, series(w, "sum", map[string][]float64{"": flat(48, 10)}), nil)
+	p.SetPrevious(w.Key, series(data.Previous(w), "sum", map[string][]float64{"": flat(48, 8)}), nil)
+	lines := strings.Split(draw(t, p, w, 40, 11).Plain(), "\n")
+	last, spark := -1, -1
+	for i, l := range lines {
+		if strings.ContainsAny(l, "▀▄") {
+			last = i
+		}
+		if spark < 0 && strings.ContainsAny(l, "▁▂▃▅▆▇█") && !strings.ContainsAny(l, "▀▄") {
+			spark = i
+		}
+	}
+	if last < 0 || spark != last+2 || strings.TrimSpace(strings.Trim(lines[last+1], "│ ")) != "" {
+		t.Errorf("digits end at row %d, sparkline at %d; want a blank row between:\n%s", last, spark, strings.Join(lines, "\n"))
 	}
 }

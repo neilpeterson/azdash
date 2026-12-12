@@ -47,7 +47,7 @@ Set `height: 11` for big digits. With [thresholds](../fields.md#thresholds), the
 
 ## Labels
 
-Set `displayName` to change the label above the number, or `""` to hide it:
+Each tile is labeled with its field name or split value. A pane with only one tile shows just the number, since the title already names it, as in Grafana. Set `displayName` to label it anyway, to change a label, or `""` to hide labels:
 
 ```yaml
 name: labels
@@ -71,7 +71,7 @@ panes:
     height: 11
     fields:
       defaults:
-        displayName: ""   # just the number
+        displayName: "5xx (total)"   # a label on the only tile
     query:
       connection: azure
       kind: metrics
