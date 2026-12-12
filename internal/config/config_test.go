@@ -61,7 +61,11 @@ func TestErrors(t *testing.T) {
 		"old bad agg":       {"name: x\npanes:\n- {title: a, type: line, metric: {resource: " + res + ", name: M, aggregation: total}}\n", "aggregation"},
 		"short height":      {"name: x\npanes:\n- {title: a, type: table, height: 5, query: {kind: logs, resource: " + res + ", kql: T}}\n", "height"},
 		"bad resource":      {"name: x\npanes:\n- {title: a, type: table, query: {kind: logs, resource: nope, kql: T}}\n", "resource"},
-		"no kind":           {"name: x\npanes:\n- {title: a, type: table, query: {resource: " + res + "}}\n", "kind is required"},
+		"no kind":           {"name: x\nconnections: {azure: {type: azure}}\npanes:\n- {title: a, type: table, query: {connection: azure, resource: " + res + "}}\n", "kind is required"},
+		"unnamed":           {"version: 4\nname: x\nconnections: {lab: {type: azure}}\npanes:\n- {title: a, type: table, query: {kind: logs, resource: " + res + ", kql: T}}\n", "query: connection is required: use lab"},
+		"none declared":     {"version: 4\nname: x\npanes:\n- {title: a, type: table, query: {kind: logs, resource: " + res + ", kql: T}}\n", "connection is required: declare one under connections"},
+		"other kinds":       {"name: x\npanes:\n- {title: a, type: table, query: {kind: issues}}\n", "connection is required"},
+		"param connection":  {"version: 4\nname: x\nparameters: [{name: s, type: subscription, default: s}]\nconnections: {azure: {type: azure}}\npanes:\n- {title: a, type: table, query: {connection: azure, kind: logs, resource: " + res + ", kql: T}}\n", "connection is required for type subscription"},
 		"unknown query key": {"name: x\npanes:\n- {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M, colour: red}}\n", "colour"},
 		"metric and query":  {"name: x\npanes:\n- {title: a, type: table, metric: {resource: " + res + ", name: M}, query: {kind: logs, resource: " + res + ", kql: T}}\n", "metric"},
 		"both forms":        {"name: x\npanes:\n- {title: a, type: line, query: {kind: metrics, resource: " + res + ", metric: M}, queries: [{kind: metrics, resource: " + res + ", metric: N}]}\n", "not both"},
@@ -146,20 +150,21 @@ panes:
 // TestQueryOrder: a query's keys are written in the order they were read,
 // in YAML and JSON.
 func TestQueryOrder(t *testing.T) {
-	d, err := config.Parse([]byte("name: x\npanes:\n- {title: a, type: line, query: {metric: M, kind: metrics, split: S, resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z}}\n"))
+	d, err := config.Parse([]byte("version: 4\nname: x\nconnections: {azure: {type: azure}}\npanes:\n- {title: a, type: line, query: {connection: azure, metric: M, kind: metrics, split: S, resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z}}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	q := *d.Panes[0].Query
 	j, _ := json.Marshal(q)
-	if string(j) != `{"kind":"metrics","metric":"M","split":"S","resource":"/subscriptions/s/resourceGroups/g/providers/P.X/y/z"}` {
+	const fields = `"kind":"metrics","metric":"M","split":"S","resource":"/subscriptions/s/resourceGroups/g/providers/P.X/y/z"}`
+	if string(j) != `{"connection":"azure",`+fields {
 		t.Errorf("json %s", j)
 	}
 	var back config.Query
 	if err := json.Unmarshal(j, &back); err != nil || !reflect.DeepEqual(back, q) {
 		t.Errorf("json round trip: %+v %v", back, err)
 	}
-	if string(q.Fields()) != string(j) {
+	if string(q.Fields()) != "{"+fields {
 		t.Errorf("fields %s", q.Fields())
 	}
 }
@@ -253,7 +258,8 @@ func TestIsOld(t *testing.T) {
 	}{
 		{"name: x\npanes:\n  - title: a\n    type: line\n    metric: { resource: r, name: n }\n", true},
 		{"name: x\npanes:\n  - title: a\n    type: table\n    query: { resource: r, kql: T }\n", true},
-		{"name: x\npanes:\n  - title: a\n    type: table\n    query: { kind: logs, resource: r, kql: T }\n", false},
+		{"name: x\npanes:\n  - title: a\n    type: table\n    query: { kind: logs, resource: r, kql: T }\n", true}, // the built-in azure connection (#240)
+		{"name: x\nconnections: {azure: {type: azure}}\npanes:\n  - title: a\n    type: table\n    query: { connection: azure, kind: logs, resource: r, kql: T }\n", false},
 		{"name: x\npanes: [", false},
 	} {
 		if got := config.IsOld([]byte(c.src)); got != c.old {

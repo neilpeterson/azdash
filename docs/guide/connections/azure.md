@@ -29,8 +29,6 @@ panes:
         | sort by TimeTaken desc
 ```
 
-Azure is also the default: a query with no `connection` uses it, so you can leave the connection out.
-
 ## Metrics
 
 `kind: metrics` reads an Azure Monitor metric.
@@ -62,10 +60,14 @@ To chart a logs query, bin time by `_grain`:
 
 ```yaml
 name: kql line
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests by result
     type: line
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -83,11 +85,15 @@ Use the Application Insights resource ID. The tables are `AppRequests`, `AppDepe
 
 ```yaml
 name: app insights
+connections:
+  azure:
+    type: azure
 panes:
   - title: failed requests
     type: table
     width: full
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -105,11 +111,15 @@ Use `workspace` to query across resources. KQL that names other workspaces, such
 
 ```yaml
 name: workspace
+connections:
+  azure:
+    type: azure
 panes:
   - title: errors by resource
     type: table
     width: full
     query:
+      connection: azure
       kind: logs
       workspace: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.OperationalInsights/workspaces/<workspace>
       kql: |

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/neilpeterson/termetry/internal/check"
-	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
@@ -50,7 +49,7 @@ func TestCheck(t *testing.T) {
 		checkConns, checkNow = f, n
 	}(checkConns, checkNow)
 	checkConns = func([]connect.Connector) map[string]connect.Connection {
-		return map[string]connect.Connection{config.DefaultConnection: fake}
+		return map[string]connect.Connection{"azure": fake}
 	}
 	checkNow = func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) }
 

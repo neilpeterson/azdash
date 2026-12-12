@@ -31,10 +31,6 @@ type Dashboard struct {
 	Panes       []Pane                `yaml:"panes" json:"panes"`
 }
 
-// DefaultConnection is the connection a query uses when it names none. It
-// exists even when the file doesn't declare it.
-const DefaultConnection = "azure"
-
 // Connection is a named data source: a connector type and its settings.
 type Connection struct {
 	Type string `yaml:"type" json:"type"`
@@ -66,21 +62,18 @@ func (c *Connection) UnmarshalYAML(n *yaml.Node) error {
 	return n.Decode((*plain)(c))
 }
 
-// Connection returns the connection called name ("" = the default): the
-// file's, else one shared in settings.yaml (see SetShared), else the
-// implicit azure connection. The file wins on a name clash.
+// Connection returns the connection called name: the file's, else one
+// shared in settings.yaml (see SetShared). The file wins on a name clash.
+// Every connection is declared; none is built in (#240).
 func (d *Dashboard) Connection(name string) (Connection, bool) {
 	if name == "" {
-		name = DefaultConnection
+		return Connection{}, false
 	}
 	if c, ok := d.Connections[name]; ok {
 		return c, true
 	}
 	if c, ok := shared[name]; ok {
 		return c, true
-	}
-	if name == DefaultConnection {
-		return Connection{Type: "azure"}, true
 	}
 	return Connection{}, false
 }
@@ -509,6 +502,31 @@ func validate(d *Dashboard) []error {
 	return errs
 }
 
+// ConnectionNames are the connections d can use, its own and settings.yaml's,
+// sorted.
+func (d *Dashboard) ConnectionNames() []string {
+	var out []string
+	for n := range d.Connections {
+		out = append(out, n)
+	}
+	for n := range shared {
+		if _, ok := d.Connections[n]; !ok {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// connectionHint says which connections a query or parameter may name.
+func (d *Dashboard) connectionHint() string {
+	ns := d.ConnectionNames()
+	if len(ns) == 0 {
+		return "declare one under connections, and name it here"
+	}
+	return "use " + strings.Join(ns, ", ")
+}
+
 // report adds a validation error, prefixed with where it is.
 type report func(f string, a ...any)
 
@@ -565,6 +583,8 @@ func validatePane(d *Dashboard, p Pane, pe report) {
 		qe := func(f string, a ...any) { pe(label+": "+f, a...) }
 		c, ok := d.Connection(q.Connection)
 		switch {
+		case q.Connection == "":
+			qe("connection is required: %s", d.connectionHint())
 		case !ok:
 			qe("no connection named %q (declare it under connections)", q.Connection)
 		case q.Kind == "":

@@ -4,6 +4,9 @@ A `table` pane shows a query's rows.
 
 ```yaml
 name: table-example
+connections:
+  azure:
+    type: azure
 panes:
   - title: slowest operations
     type: table
@@ -16,6 +19,7 @@ panes:
             warn: 500
             critical: 1000
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |

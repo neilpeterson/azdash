@@ -1,11 +1,15 @@
-version: 3
+version: 4
 name: styled
 theme: tide
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests
     type: line
     width: full
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
       metric: RequestCount
@@ -13,6 +17,7 @@ panes:
   - title: latency
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Cdn/profiles/<profile>
       metric: TotalLatency

@@ -12,10 +12,14 @@ import (
 
 const src = `name: h # a comment undo keeps
 range: 4h
+connections:
+  azure:
+    type: azure
 panes:
   - title: a
     type: table
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/s/resourceGroups/g/providers/P.X/y/z
       kql: T
@@ -207,7 +211,7 @@ func TestKeyedOutsideRepo(t *testing.T) {
 func TestSummarizeConnections(t *testing.T) {
 	a, _ := config.Parse([]byte(src))
 	b := a.Clone()
-	b.Connections = map[string]config.Connection{"prod": {Type: "azure"}}
+	b.Connections = map[string]config.Connection{"azure": {Type: "azure"}, "prod": {Type: "azure"}}
 	if s := Summarize(a, b); s != "added connection prod" {
 		t.Errorf("summary %q", s)
 	}

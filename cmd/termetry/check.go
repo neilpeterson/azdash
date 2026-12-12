@@ -19,7 +19,7 @@ import (
 
 // checkConns opens the connections `termetry check` reads through; tests
 // replace it.
-var checkConns = func(cs []connect.Connector) map[string]connect.Connection { return openDefault(cs) }
+var checkConns = func([]connect.Connector) map[string]connect.Connection { return nil }
 
 // checkNow is the clock the window ends at; tests replace it.
 var checkNow = time.Now

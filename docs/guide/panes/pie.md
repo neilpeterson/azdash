@@ -4,6 +4,9 @@ A `pie` pane shows shares of a whole, as a donut with the total in the middle.
 
 ```yaml
 name: pie-example
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests by status
     type: pie
@@ -11,6 +14,7 @@ panes:
       shape: donut
       limit: 4
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |

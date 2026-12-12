@@ -107,10 +107,14 @@ Each pane on a dashboard combines a **widget**, which draws the data, with **que
 ```yaml
 name: edge
 range: 4h
+connections:
+  azure:
+    type: azure
 panes:
   - title: apim
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Requests
@@ -120,6 +124,7 @@ panes:
     type: table
     width: full
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |

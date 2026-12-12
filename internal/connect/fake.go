@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
@@ -12,7 +11,7 @@ import (
 // Fake is a Connection for tests: Fn answers each query, and calls are
 // counted.
 type Fake struct {
-	N  string // name; "" = config.DefaultConnection
+	N  string // name; "" = azure
 	Fn func(q Query, w data.Window) ([]frame.Frame, error)
 	// Desc describes queries; nil = by kind, as for any connection.
 	Desc func(q Query) Description
@@ -26,7 +25,7 @@ type Fake struct {
 
 func (f *Fake) Name() string {
 	if f.N == "" {
-		return config.DefaultConnection
+		return "azure"
 	}
 	return f.N
 }

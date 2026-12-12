@@ -45,12 +45,7 @@ func (p Parameter) Discovered() bool {
 
 // ConnectionName is the connection that lists a discovered parameter's
 // choices.
-func (p Parameter) ConnectionName() string {
-	if p.Connection == "" {
-		return DefaultConnection
-	}
-	return p.Connection
-}
+func (p Parameter) ConnectionName() string { return p.Connection }
 
 // Title is what the header and the p panel call the parameter: its label,
 // else its name.
@@ -279,6 +274,9 @@ func checkParameters(ps []Parameter) []error {
 		}
 		if !p.Discovered() && p.Connection != "" {
 			pe("connection is only for types subscription and resource-group")
+		}
+		if p.Discovered() && p.Connection == "" {
+			pe("connection is required for type %s: the azure connection that lists its choices", p.Type)
 		}
 		val := ""
 		switch p.Type {

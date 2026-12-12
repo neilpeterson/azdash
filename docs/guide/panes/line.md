@@ -4,10 +4,14 @@ A `line` pane draws values over time on a smooth chart.
 
 ```yaml
 name: line-example
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests by status
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       metric: Requests

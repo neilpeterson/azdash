@@ -12,11 +12,11 @@ const fres = "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"
 
 // pane is a one-pane file whose pane has the given extra keys.
 func pane(typ, extra string) string {
-	q := "{kind: metrics, resource: " + fres + ", metric: M}"
+	q := "{connection: azure, kind: metrics, resource: " + fres + ", metric: M}"
 	if typ == "table" {
-		q = "{kind: logs, resource: " + fres + ", kql: T}"
+		q = "{connection: azure, kind: logs, resource: " + fres + ", kql: T}"
 	}
-	return "name: x\npanes:\n- {title: a, type: " + typ + ", " + extra + "query: " + q + "}\n"
+	return "name: x\nconnections: {azure: {type: azure}}\npanes:\n- {title: a, type: " + typ + ", " + extra + "query: " + q + "}\n"
 }
 
 // TestFieldKeyErrors: the #65 field keys are checked, and each error names
@@ -38,8 +38,8 @@ func TestFieldKeyErrors(t *testing.T) {
 		"unknown key":      {pane("line", "fields: {defaults: {thresholds: {warn: 1, colour: red}}}, "), "colour"},
 		"short line":       {pane("line", "height: 10, "), "pane 1 (a): height 10: a line pane needs at least 16 rows; use 16 or more, or leave it out"},
 		"short table":      {pane("table", "height: 15, "), "a table pane needs at least 16 rows"},
-		"string decimals":  {pane("line", "fields: {defaults: {decimals: two}}, "), "line 3"},
-		"string threshold": {pane("line", "fields: {defaults: {thresholds: {warn: high}}}, "), "line 3"},
+		"string decimals":  {pane("line", "fields: {defaults: {decimals: two}}, "), "line 4"},
+		"string threshold": {pane("line", "fields: {defaults: {thresholds: {warn: high}}}, "), "line 4"},
 	}
 	for name, c := range cases {
 		_, err := config.Parse([]byte(c[0]))

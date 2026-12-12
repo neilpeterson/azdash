@@ -3,6 +3,9 @@
 name: functions-servicebus
 range: 4h
 theme: ember
+connections:
+  azure:
+    type: azure
 panes:
   # Headline numbers in one row.
   - title: executions
@@ -10,6 +13,7 @@ panes:
     width: 1/4
     height: 11
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<function-app>
       metric: FunctionExecutionCount
@@ -25,6 +29,7 @@ panes:
           warn: 10
           critical: 50
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -37,6 +42,7 @@ panes:
     height: 11
     theme: lagoon
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
       metric: ActiveMessages
@@ -52,6 +58,7 @@ panes:
           warn: 1
           critical: 100
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
       metric: DeadletteredMessages
@@ -62,6 +69,7 @@ panes:
     type: line
     width: 1/2
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -74,12 +82,14 @@ panes:
     width: 1/2
     theme: lagoon
     queries:
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: active
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
         metric: ActiveMessages
         aggregation: avg
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: dead-lettered
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
         metric: DeadletteredMessages
@@ -89,12 +99,14 @@ panes:
     type: line
     width: 2/3
     queries:
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: incoming
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
         metric: IncomingMessages
         aggregation: sum
-      - kind: metrics
+      - connection: azure
+        kind: metrics
         label: completed
         resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ServiceBus/namespaces/<service-bus-namespace>
         metric: CompleteMessage
@@ -107,6 +119,7 @@ panes:
       defaults:
         unit: ms
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |
@@ -118,6 +131,7 @@ panes:
     type: table
     width: full
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |

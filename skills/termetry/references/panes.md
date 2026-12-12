@@ -44,6 +44,9 @@ One big value with a sparkline and the change from the previous window (`▲ 12.
 
 ```yaml
 name: availability
+connections:
+  azure:
+    type: azure
 panes:
   - title: availability
     type: stat
@@ -59,6 +62,7 @@ panes:
           warn: 0.999
           critical: 0.99
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/<apim-service>
       kql: |

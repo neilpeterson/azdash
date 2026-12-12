@@ -1,0 +1,36 @@
+version: 4
+name: implicit azure
+parameters:
+  - name: sub
+    type: subscription
+    default: <subscription-id>
+    connection: azure
+  - name: rg
+    type: resource-group
+    label: resource group
+    default: <resource-group>
+    subscription: ${sub}
+    connection: azure
+connections:
+  azure:
+    type: azure
+  gh:
+    type: github
+    repo: cli/cli
+panes:
+  - title: requests
+    type: line
+    query:
+      connection: azure
+      kind: metrics
+      resource: /subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Web/sites/<site>
+      metric: Requests
+  - title: errors
+    type: table
+    queries:
+      - connection: azure
+        kind: logs
+        workspace: <workspace-id>
+        kql: AppRequests | where Success == false
+      - connection: gh
+        kind: issues

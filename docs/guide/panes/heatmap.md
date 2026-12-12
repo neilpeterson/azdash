@@ -4,6 +4,9 @@ A `heatmap` pane shows how values spread out over time, such as how many request
 
 ```yaml
 name: heatmap-example
+connections:
+  azure:
+    type: azure
 panes:
   - title: latency distribution
     type: heatmap
@@ -16,6 +19,7 @@ panes:
         - match: bucket
           unit: ms
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Insights/components/<app-insights>
       kql: |

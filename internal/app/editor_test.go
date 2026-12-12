@@ -19,13 +19,18 @@ import (
 const edRes = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Web/sites/app"
 
 const edFile = `# ops dashboard
+version: 4
 name: ed
 range: 1h
+connections:
+  azure:
+    type: azure
 panes:
   # the main chart
   - title: requests
     type: line
     query:
+      connection: azure
       kind: metrics
       resource: ` + edRes + `
       metric: Requests
@@ -33,7 +38,7 @@ panes:
   # keep this comment
   - title: log
     type: table
-    query: {kind: logs, resource: ` + edRes + `, kql: AppRequests}
+    query: {connection: azure, kind: logs, resource: ` + edRes + `, kql: AppRequests}
 `
 
 func edModel(t *testing.T) (*Model, string, *history.Store) {

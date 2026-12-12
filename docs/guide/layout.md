@@ -4,11 +4,15 @@ Panes fill rows from left to right, in the order they appear in the file. `width
 
 ```yaml
 name: layout
+connections:
+  azure:
+    type: azure
 panes:
   - title: requests          # three in a row: three 1/3 panes
     type: line
     width: 1/3
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       metric: Requests
@@ -16,6 +20,7 @@ panes:
     type: line
     width: 1/3
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       metric: Http5xx
@@ -23,6 +28,7 @@ panes:
     type: line
     width: 1/3
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       metric: HttpResponseTime
@@ -31,6 +37,7 @@ panes:
     type: line
     width: 2/3
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>
       metric: CpuPercentage
@@ -39,6 +46,7 @@ panes:
     type: line
     width: 1/3
     query:
+      connection: azure
       kind: metrics
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/serverfarms/<plan>
       metric: MemoryPercentage
@@ -47,6 +55,7 @@ panes:
     type: table
     width: full
     query:
+      connection: azure
       kind: logs
       resource: /subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Web/sites/<app>
       kql: AppServiceHTTPLogs | project TimeGenerated, CsUriStem, ScStatus, TimeTaken | sort by TimeGenerated desc

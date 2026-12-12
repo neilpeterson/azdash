@@ -27,7 +27,7 @@ panes:
 
 To switch between connections while the dashboard is open, let [a parameter pick](../parameters.md#switch-connections).
 
-A query with no `connection` uses Azure. Many examples in these guides leave it out to stay short.
+Every query names its connection, and every connection is declared, in the dashboard or your settings file. None is built in, not even Azure.
 
 What else goes in the query depends on the connection's type:
 
