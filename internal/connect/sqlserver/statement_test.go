@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 func TestCheck(t *testing.T) {
@@ -72,5 +74,43 @@ func TestUsesGrain(t *testing.T) {
 		if got := UsesGrain(s); got != want {
 			t.Errorf("UsesGrain(%q) = %v, want %v", s, got, want)
 		}
+	}
+}
+
+// TestCheckUnicode (#262): a non-ASCII space separates words, so a refused
+// word behind one is still found; non-ASCII letters are names; NEXT VALUE
+// FOR (a sequence write) is refused.
+func TestCheckUnicode(t *testing.T) {
+	for sql, ok := range map[string]bool{
+		"SELECT 1 DROP TABLE t":                  false,
+		"SELECT 1 UPDATE t SET a = 1":            false,
+		"SELECT name FROM t":                     true,
+		"SELECT café, naïve FROM t":              true,
+		"SELECT NEXT VALUE FOR dbo.s":            false,
+		"SELECT [next], value FROM t":            true,
+		"SELECT 1 /* NEXT VALUE FOR x */ FROM t": true,
+	} {
+		if err := Check(sql); (err == nil) != ok {
+			t.Errorf("%q: %v, want ok %v", sql, err, ok)
+		}
+	}
+}
+
+// TestHarden (#262): settings refuse control characters and a server that
+// only contains a placeholder; long text cells are cut.
+func TestHarden(t *testing.T) {
+	for cfg, ok := range map[string]bool{
+		`{"server":"<server>","database":"d"}`:                      true,
+		`{"server":"evil.example/<server>","database":"d"}`:         false,
+		`{"server":"a.database.windows.net","database":"d\n"}`:      true, // trimmed
+		`{"server":"a.database.windows.net","database":"d\u0000x"}`: false,
+	} {
+		if _, err := readSettings([]byte(cfg)); (err == nil) != ok {
+			t.Errorf("%s: %v, want ok %v", cfg, err, ok)
+		}
+	}
+	long := strings.Repeat("é", MaxCell+10)
+	if got := cell("NVARCHAR", frame.String, long); got != strings.Repeat("é", MaxCell)+"…" {
+		t.Errorf("cell not capped: %d bytes", len(got.(string)))
 	}
 }

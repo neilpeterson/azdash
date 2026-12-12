@@ -101,9 +101,12 @@ func (c *Connection) get(ctx context.Context, path string, p url.Values) (result
 		return result{}, &Error{Msg: "can't reach " + c.base.Host + ": " + cause(err), Err: err}
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBody)+1))
 	if err != nil {
 		return result{}, &Error{Msg: "can't read " + c.base.Host + "'s answer: " + firstLine(err), Err: err}
+	}
+	if len(body) > maxBody { // said, never cut silently (#262)
+		return result{}, &Error{Msg: "the answer is larger than 64 MB: narrow the query (fewer labels in by (...), or topk)"}
 	}
 	var a answer
 	jerr := json.Unmarshal(body, &a)
@@ -271,6 +274,13 @@ func seriesLabels(legend string, m map[string]string) map[string]string {
 	return out
 }
 
+// maxBody bounds an answer's size; MaxSeries the series (range) or rows
+// (instant) kept from it, as Azure caps rows: a high-cardinality or hostile
+// answer can't exhaust memory, and the pane says (truncated) (#262).
+const MaxSeries = 1000
+
+var maxBody = 64 << 20 // a var so a test can lower it
+
 // rangeFrames turns a range query's matrix into one series frame: a time
 // field of every evaluation time from start to end, and a number field per
 // series; a time with no sample is nil.
@@ -296,6 +306,10 @@ func rangeFrames(r result, legend string, start, end time.Time, step time.Durati
 		return []frame.Frame{{Fields: fs, Meta: frame.Meta{Type: frame.Series, Fetched: fetched, Grain: step}}}, nil
 	}
 	sortSeries(ss)
+	capped := 0
+	if len(ss) > MaxSeries {
+		ss, capped = ss[:MaxSeries], MaxSeries
+	}
 	seen := map[string]int{}
 	for _, s := range ss {
 		labels := seriesLabels(legend, s.Metric)
@@ -314,7 +328,7 @@ func rangeFrames(r result, legend string, start, end time.Time, step time.Durati
 		}
 		fs = append(fs, frame.Field{Name: fieldName(s.Metric), Type: frame.Number, Values: vals, Labels: labels, Config: valueConfig})
 	}
-	return []frame.Frame{{Fields: fs, Meta: frame.Meta{Type: frame.Series, Fetched: fetched, Grain: step}}}, nil
+	return []frame.Frame{{Fields: fs, Meta: frame.Meta{Type: frame.Series, Fetched: fetched, Grain: step, Capped: capped}}}, nil
 }
 
 // instantFrames turns an instant query's vector (or scalar) into a table:
@@ -340,6 +354,9 @@ func instantFrames(r result, legend string, fetched time.Time) ([]frame.Frame, e
 		return nil, badShape(err)
 	}
 	sortSeries(ss)
+	if len(ss) > MaxSeries {
+		ss, meta.Capped = ss[:MaxSeries], MaxSeries
+	}
 	var cols []string
 	if legend != "" {
 		cols = []string{"series"}
