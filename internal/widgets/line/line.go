@@ -508,7 +508,17 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			mn, mx = math.Min(mn, v), math.Max(mx, v)
 		}
 	}
-	peak := "peak " + render.Value(mx, unit)
+	// values are written in each series' decimals (a field setting, else
+	// automatic); the axis and peak use the first drawn series'
+	dec := func(key string) int {
+		if c, ok := s.Conf[key]; ok {
+			return widgets.Decimals(c)
+		}
+		return -1
+	}
+	val := func(key string, v float64) string { return render.ValueDecimals(v, unit, dec(key)) }
+	axisDec := dec(lines[0].Key)
+	peak := "peak " + render.ValueDecimals(mx, unit, axisDec)
 	if unit == render.UnitCount && s.Agg == "sum" {
 		peak += "/" + render.Grain(s.Grain)
 	}
@@ -530,9 +540,9 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 	var entries []chart.LegendEntry
 	for _, l := range legend {
-		v := render.Value(chart.Sum(l.Vals), unit)
+		v := val(l.Key, chart.Sum(l.Vals))
 		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
-			v = render.Value(last(l.Vals), unit)
+			v = val(l.Key, last(l.Vals))
 		}
 		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key], Error: l.Error}
 		if col, ok := levelColor(s, l, ctx.Theme); ok {
@@ -548,7 +558,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	c.RightText(in.X+in.W-side, legendY, peak, render.Dim, false)
 
 	sc := scale(s.Agg, unit, mn, mx)
-	chart.Axis(c, gr, gr.X-2, sc, unit)
+	chart.Axis(c, gr, gr.X-2, sc, unit, axisDec)
 
 	var tops [][]int
 	drawn := false
@@ -565,7 +575,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		}
 		tops = chart.Draw(c, gr, grown, sc)
 	}
-	rules := thresholdRules(s, lines, unit, ctx.Theme)
+	rules := thresholdRules(s, lines, unit, axisDec, ctx.Theme)
 	chart.Rules(c, gr, sc, rules, tops)
 	chart.TimeAxis(c, gr, axisY, in.X+in.W-1, p.tm)
 
@@ -584,7 +594,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		if leveled {
 			col = lc
 		}
-		tag := render.Value(last(l.Vals), unit)
+		tag := val(l.Key, last(l.Vals))
 		if l.Error {
 			tag = "!" + tag // not by color alone (#111)
 		}
@@ -594,7 +604,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	if ctx.Drag != nil {
 		chart.Selection(c, gr, ctx.Drag[0], ctx.Drag[1], p.tm, ctx.Theme.G[0])
 	} else if ctx.Hover >= 0 && ctx.Inspect {
-		box := chart.Overlay(c, gr, ctx.Hover, p.tm, lines, tops, unit)
+		box := chart.Overlay(c, gr, ctx.Hover, p.tm, lines, tops, func(l chart.Line, v float64) string { return val(l.Key, v) })
 		if pixels && ctx.Occlude != nil && !box.Empty() {
 			ctx.Occlude(box)
 		}
@@ -614,7 +624,7 @@ func levelColor(s Series, l chart.Line, t theme.Theme) (render.RGB, bool) {
 // thresholdRules are the warn and critical values of the drawn series'
 // thresholds, deduplicated by value (critical wins), as dotted rules in the
 // theme's Warn and Crit colors dimmed about half.
-func thresholdRules(s Series, lines []chart.Line, unit string, t theme.Theme) []chart.Rule {
+func thresholdRules(s Series, lines []chart.Line, unit string, decimals int, t theme.Theme) []chart.Rule {
 	lvl := map[float64]widgets.Level{}
 	var vals []float64
 	add := func(v *float64, l widgets.Level) {
@@ -638,7 +648,7 @@ func thresholdRules(s Series, lines []chart.Line, unit string, t theme.Theme) []
 	out := make([]chart.Rule, 0, len(vals))
 	for _, v := range vals {
 		col, _ := widgets.LevelColor(lvl[v], t)
-		out = append(out, chart.Rule{Value: v, Label: render.Value(v, unit), Color: render.Lerp(render.Bg, col, 0.5)})
+		out = append(out, chart.Rule{Value: v, Label: render.ValueDecimals(v, unit, decimals), Color: render.Lerp(render.Bg, col, 0.5)})
 	}
 	return out
 }
@@ -668,11 +678,19 @@ func (p *Pane) caption(ctx widgets.DrawContext) string {
 func scale(agg, unit string, mn, mx float64) chart.Scale {
 	fit := agg == "last" || (agg == "avg" || agg == "min" || agg == "max") &&
 		(unit == render.UnitMs || unit == render.UnitSeconds || unit == render.UnitPercent)
+	nice := func(mn, mx float64, f func(mn, mx float64) (a, b float64)) (float64, float64) {
+		if unit == render.UnitBytes || unit == render.UnitBytesPerSec {
+			return render.BinaryNice(mn, mx, f) // 1 MB steps, not 0.95 MB (#251)
+		}
+		return f(mn, mx)
+	}
 	if fit {
-		lo, step := render.NiceRange(mn, mx, unit == render.UnitPercent)
+		lo, step := nice(mn, mx, func(mn, mx float64) (float64, float64) {
+			return render.NiceRange(mn, mx, unit == render.UnitPercent)
+		})
 		return chart.Scale{Lo: lo, Top: lo + 4*step}
 	}
-	top, _ := render.NiceZero(mx)
+	top, _ := nice(0, mx, func(_, mx float64) (float64, float64) { return render.NiceZero(mx) })
 	return chart.Scale{Lo: 0, Top: top}
 }
 

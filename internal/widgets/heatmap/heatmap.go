@@ -379,6 +379,14 @@ type ylabel struct {
 // their lower end (every other row at most), text buckets with their name.
 func yLabels(bs []Bucket, g Grid, half, rows int) []ylabel {
 	var out []ylabel
+	var nums []string
+	if g.Numeric { // one scale and decimals for every label, as a line's axis (#251)
+		los := make([]float64, len(bs))
+		for i, b := range bs {
+			los[i] = b.Lo
+		}
+		nums = render.AxisLabels(los, g.Unit, -1)
+	}
 	lastRow := -2
 	for i, b := range bs {
 		h := i * half
@@ -394,7 +402,7 @@ func yLabels(bs []Bucket, g Grid, half, rows int) []ylabel {
 		}
 		text := b.Label
 		if g.Numeric {
-			text = render.AxisValue(b.Lo, g.Unit)
+			text = nums[i]
 		}
 		out = append(out, ylabel{row, text})
 		lastRow = row
