@@ -134,7 +134,8 @@ func (*Connector) QuerySchema() json.RawMessage {
 // Aggregations are a metrics query's aggregations; sum is the default.
 var Aggregations = []string{"sum", "avg", "min", "max", "count"}
 
-var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/[^/]+/[^/]+/[^/]+(/[^/]+/[^/]+)*$`)
+// No ? or #: either would change the request the ID goes into (#262).
+var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/[^/?#]+/[^/?#]+/[^/?#]+(/[^/?#]+/[^/?#]+)*$`)
 
 // settings are an azure connection's settings.
 type settings struct {

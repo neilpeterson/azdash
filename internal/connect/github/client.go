@@ -282,7 +282,12 @@ func (c *Connection) get(ctx context.Context, path string, params url.Values, wh
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return &Error{Msg: "can't reach GitHub: " + firstLine(err), Err: err}
+		cause := err
+		var ue *url.Error
+		if errors.As(err, &ue) { // the cause, without the request URL (#262)
+			cause = ue.Err
+		}
+		return &Error{Msg: "can't reach GitHub: " + firstLine(cause), Err: err}
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
