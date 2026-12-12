@@ -70,21 +70,21 @@ func PresetWindow(label string, now time.Time) Window {
 	return Window{Start: end.Add(-p.Span).Truncate(p.Grain), End: end, Grain: p.Grain, Key: p.Label, Live: true}
 }
 
-// ZoomGrains are the grains a zoomed window can use, finest first.
-var ZoomGrains = []time.Duration{
+// zoomGrains are the grains a zoomed window can use, finest first.
+var zoomGrains = []time.Duration{
 	time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute,
 	time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
 }
 
-// MaxPoints bounds a zoomed window's points.
-const MaxPoints = 240
+// maxPoints bounds a zoomed window's points.
+const maxPoints = 240
 
-// ZoomWindow uses the finest grain with at most MaxPoints points and starts
+// ZoomWindow uses the finest grain with at most maxPoints points and starts
 // at a grain boundary.
 func ZoomWindow(start, end time.Time) Window {
-	g := ZoomGrains[len(ZoomGrains)-1]
-	for _, c := range ZoomGrains {
-		if end.Sub(start)/c <= MaxPoints {
+	g := zoomGrains[len(zoomGrains)-1]
+	for _, c := range zoomGrains {
+		if end.Sub(start)/c <= maxPoints {
 			g = c
 			break
 		}

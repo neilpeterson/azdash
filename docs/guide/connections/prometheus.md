@@ -48,7 +48,7 @@ panes:
 | `type` | For | You need |
 |---|---|---|
 | `none` (the default) | A server on your own network, or a port-forward | Nothing |
-| `azure` | Azure Monitor managed Prometheus | `az login`, and the Monitoring Data Reader role on the Azure Monitor workspace |
+| `azure` | Azure Monitor managed Prometheus, at `*.prometheus.monitor.azure.com` only | `az login`, and the Monitoring Data Reader role on the Azure Monitor workspace |
 
 Find a workspace's address in the Azure portal, on the Azure Monitor workspace's Overview page (Query endpoint), or with:
 

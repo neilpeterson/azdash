@@ -11,7 +11,6 @@ import (
 	"image"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -220,7 +219,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), "")
 	widgets.Border(c, r, ctx)
 	caption := ctx.Caption()
-	defer func() { footer(c, r, caption) }()
+	defer func() { widgets.Footer(c, r, caption) }()
 	if widgets.Waiting(c, in, ctx, have, e.Err) {
 		return
 	}
@@ -234,7 +233,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		top++ // a blank row under the title
 	}
 	if e.Err != nil {
-		c.Text(in.X+side, in.Y, render.Clip(staleText(e.Err), in.W-2*side), render.Accent, false)
+		c.Text(in.X+side, in.Y, render.Clip(widgets.StaleText(e.Err), in.W-2*side), render.Accent, false)
 		top = max(top, in.Y+1)
 	}
 	area := render.Rect{X: in.X + side, Y: top, W: in.W - 2*side, H: in.Y + in.H - top}
@@ -332,17 +331,6 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	}
 }
 
-// footer writes the caption into the box's bottom border.
-func footer(c *render.Canvas, r render.Rect, caption string) {
-	if caption == "" || r.W < 8 {
-		return
-	}
-	y := r.Y + r.H - 1
-	c.Set(r.X+2, y, ' ', render.Border, false)
-	x := c.Text(r.X+3, y, render.Clip(caption, r.W-6), render.Dim, false)
-	c.Set(x, y, ' ', render.Border, false)
-}
-
 // scale is the bars' range: from 0 (or a nice round negative low) to a
 // nice round top; the field settings' min and max fix it.
 func scale(bars []widgets.Category, set config.FieldConfig) (lo, hi float64) {
@@ -376,7 +364,7 @@ func color(b widgets.Category, status bool, t theme.Theme) render.Gradient {
 	if b.Other {
 		return render.Flat(widgets.Other(t))
 	}
-	if col, ok := widgets.LevelColor(widgets.LevelOf(b.Settings, b.Value), t); ok {
+	if col, ok := widgets.LevelColor(widgets.LevelOf(b.Settings, b.Value)); ok {
 		return render.Flat(col)
 	}
 	if status {
@@ -484,8 +472,9 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		bars[i] = bar{row: i * step, frac: [2]float64{math.Min(z, f), math.Max(z, f)}, g: looks[i]}
 	}
 	rows, neg := track.H, lo < 0
+	ui := render.CurrentUI() // taken now: the closure runs in the background (#266)
 	return func(W, H int, s float64) image.Image {
-		buf := pixels.NewBuffer(W, H, render.Bg)
+		buf := pixels.NewBuffer(W, H, ui.Bg)
 		cellH := float64(H) / float64(rows)
 		thick := math.Max(3, float64(0.58*cellH))
 		pad := math.Max(1, thick/2)
@@ -493,7 +482,7 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		for _, b := range bars {
 			cy := (float64(b.row) + 0.5) * cellH
 			buf.Fill(pixels.RoundRect{X0: x0, Y0: cy - 1.5*s, X1: x1, Y1: cy + 1.5*s, R: 1.5 * s},
-				func(int) render.RGB { return render.Grid }, 0, 0)
+				func(int) render.RGB { return ui.Grid }, 0, 0)
 			a, e := x0+b.frac[0]*(x1-x0), x0+b.frac[1]*(x1-x0)
 			if e-a < 0.5 {
 				continue
@@ -518,7 +507,7 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		if neg {
 			zx := int(x0 + z*(x1-x0))
 			for y := 0; y < H; y++ {
-				buf.Blend(zx, y, render.Border, 1)
+				buf.Blend(zx, y, ui.Border, 1)
 			}
 		}
 		return buf.Image()
@@ -535,7 +524,7 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect) render.Rect {
 		if rw.y != p.mouse.y {
 			continue
 		}
-		val := Exact(rw.c.Settings, rw.c.Value)
+		val := widgets.Exact(rw.c.Settings, rw.c.Value)
 		share := ""
 		if rw.total > 0 {
 			share = strconv.FormatFloat(math.Abs(rw.c.Value)/rw.total*100, 'f', 1, 64) + "% of total"
@@ -565,44 +554,6 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect) render.Rect {
 		return box
 	}
 	return render.Rect{}
-}
-
-// Exact is a value in full for the tooltip: a whole count with thousands
-// separators, anything else by its unit with two decimals (or the field's
-// own decimals).
-func Exact(set config.FieldConfig, v float64) string {
-	unit := render.NormalizeUnit(set.Unit)
-	if (unit == "" || unit == render.UnitCount) && set.Decimals == nil && v == math.Trunc(v) && math.Abs(v) < 1e15 {
-		s := group(strconv.FormatInt(int64(math.Abs(v)), 10))
-		if v < 0 {
-			s = "-" + s
-		}
-		return s
-	}
-	d := 2
-	if set.Decimals != nil {
-		d = *set.Decimals
-	}
-	return render.ValueDecimals(v, unit, d)
-}
-
-// group inserts thousands separators into a run of digits.
-func group(s string) string {
-	var b strings.Builder
-	for i, ch := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(ch)
-	}
-	return b.String()
-}
-
-func staleText(err error) string {
-	if data.DelayOf(err) > 0 {
-		return "refresh delayed"
-	}
-	return "refresh failed: " + err.Error()
 }
 
 // Check rejects a sort or limit out of range (config validation).

@@ -109,8 +109,8 @@ func (m *Model) listChoices() tea.Cmd {
 		if !p.Discovered() {
 			continue
 		}
-		q := connect.ChoiceQuery{Type: p.Type, Subscription: p.Subscription}
-		key := q.Type + "\x00" + q.Subscription
+		q := connect.ChoiceQuery{Type: p.Type, Within: p.Subscription}
+		key := q.Type + "\x00" + q.Within
 		if c, ok := m.choices[p.Name]; ok && c.key == key {
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode"
 )
 
 // Rect is a cell rectangle.
@@ -82,18 +83,44 @@ func (c *Canvas) At(x, y int) *Cell {
 	return &c.Cells[y*c.W+x]
 }
 
-// Set changes the glyph and foreground, keeping the background.
+// Set changes the glyph and foreground, keeping the background. A control
+// character is drawn as Safe draws it, so text from data or a file can never
+// write an escape sequence to the terminal (#259).
 func (c *Canvas) Set(x, y int, ch rune, fg RGB, bold bool) {
 	if p := c.At(x, y); p != nil {
-		p.Ch, p.FG, p.Bold, p.Link = ch, fg, bold, ""
+		p.Ch, p.FG, p.Bold, p.Link = SafeRune(ch), fg, bold, ""
 	}
+}
+
+// SafeRune is r, or for a control character (C0, DEL, C1: ESC included) a
+// space for whitespace and � for the rest (#259).
+func SafeRune(r rune) rune {
+	switch {
+	case !unicode.IsControl(r):
+		return r
+	case r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f':
+		return ' '
+	}
+	return '\uFFFD'
+}
+
+// Safe is s with every control character but newlines replaced as SafeRune
+// replaces it: for text written to a terminal outside the canvas, such as
+// termetry check's report (#259).
+func Safe(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		return SafeRune(r)
+	}, s)
 }
 
 // Link makes the w cells from (x, y) an OSC 8 hyperlink to url, after their
 // text is drawn. The caller vets url (internal/widgets/text allows only
 // https); escapes and control characters are refused here too.
 func (c *Canvas) Link(x, y, w int, url string) {
-	if !SafeLink(url) {
+	if !safeLink(url) {
 		return
 	}
 	for i := 0; i < w; i++ {
@@ -103,9 +130,9 @@ func (c *Canvas) Link(x, y, w int, url string) {
 	}
 }
 
-// SafeLink reports whether url can go in an OSC 8 escape: an https URL of
+// safeLink reports whether url can go in an OSC 8 escape: an https URL of
 // printable ASCII with no spaces, so it can't end the escape early.
-func SafeLink(url string) bool {
+func safeLink(url string) bool {
 	if !strings.HasPrefix(url, "https://") || len(url) > 2048 {
 		return false
 	}

@@ -33,7 +33,7 @@ func TestSubscriptionsListed(t *testing.T) {
 		"/subscriptions?api-version=2022-12-01":               `{"value":[{"subscriptionId":"` + sub0 + `","displayName":"zeta"}],"nextLink":"https://management.azure.com/subscriptions?api-version=2022-12-01&$skiptoken=p2"}`,
 		"/subscriptions?api-version=2022-12-01&$skiptoken=p2": `{"value":[{"subscriptionId":"11111111-1111-1111-1111-111111111111","displayName":"alpha"}]}`,
 	}}
-	c, err := NewWith(staticCred{}, tr)
+	c, err := newWith(staticCred{}, tr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestResourceGroupsListed(t *testing.T) {
 	tr := &armPages{pages: map[string]string{
 		"/subscriptions/" + sub0 + "/resourcegroups?api-version=2021-04-01": `{"value":[{"name":"rg-web"},{"name":"rg-app"}]}`,
 	}}
-	c, _ := NewWith(staticCred{}, tr)
+	c, _ := newWith(staticCred{}, tr)
 	gs, err := c.Discovery.ResourceGroups(context.Background(), sub0)
 	if err != nil {
 		t.Fatal(err)

@@ -35,12 +35,6 @@ var Named = []Theme{
 	th("dusk", "#150f1b", "#5b6cff", "#d45fb0", "#f7c6e6"),
 }
 
-// Renamed maps the themes dropped in #111 to the nearest one kept (file
-// version 3's migration uses it).
-var Renamed = map[string]string{
-	"neon": "lagoon", "steel": "tide", "azure": "tide", "copper": "dusk", "orchid": "dusk",
-}
-
 // Default is the theme used when a dashboard doesn't name one.
 var Default = Named[0]
 
@@ -60,13 +54,4 @@ func ByName(name string) Theme {
 		return Named[i]
 	}
 	return Default
-}
-
-// Names lists the named themes.
-func Names() []string {
-	out := make([]string, len(Named))
-	for i, t := range Named {
-		out[i] = t.Name
-	}
-	return out
 }

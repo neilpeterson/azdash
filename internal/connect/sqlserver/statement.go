@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // refused are words that never run (#98): statements that write or change
@@ -42,6 +44,16 @@ func tokens(sql string) ([]token, error) {
 	var out []token
 	for i := 0; i < len(sql); {
 		c := sql[i]
+		if c >= utf8.RuneSelf { // outside ASCII: a letter or digit joins a word; anything else (NBSP and other spaces) separates (#262)
+			r, size := utf8.DecodeRuneInString(sql[i:])
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				if !unicode.IsSpace(r) {
+					out = append(out, token{sym: '?'})
+				}
+				i += size
+				continue
+			}
+		}
 		switch {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v':
 			i++
@@ -89,6 +101,14 @@ func tokens(sql string) ([]token, error) {
 		case isWordStart(c):
 			j := i + 1
 			for j < len(sql) && isWord(sql[j]) {
+				if sql[j] >= utf8.RuneSelf {
+					r, size := utf8.DecodeRuneInString(sql[j:])
+					if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+						break
+					}
+					j += size
+					continue
+				}
 				j++
 			}
 			if (c == 'N' || c == 'n') && j == i+1 && j < len(sql) && sql[j] == '\'' {
@@ -158,12 +178,15 @@ func Check(sql string) error {
 		}
 		return fmt.Errorf("%w: it starts with %s", ErrNotSelect, first)
 	}
-	for _, t := range ts {
+	for i, t := range ts {
 		switch {
 		case t.sym == ';':
 			return fmt.Errorf("%w: found a second statement after ;", ErrNotSelect)
 		case refused[t.word]:
 			return fmt.Errorf("%w: found %s", ErrNotSelect, t.word)
+		case t.word == "NEXT" && i+2 < len(ts) && ts[i+1].word == "VALUE" && ts[i+2].word == "FOR":
+			// NEXT VALUE FOR advances a sequence: a write (#262)
+			return fmt.Errorf("%w: found NEXT VALUE FOR", ErrNotSelect)
 		}
 	}
 	return nil

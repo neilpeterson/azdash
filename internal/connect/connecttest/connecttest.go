@@ -101,7 +101,7 @@ func Frames(t *testing.T, fs []frame.Frame, w data.Window, kind frame.Kind) {
 // names its command in its message.
 func Error(t *testing.T, err error) {
 	t.Helper()
-	if cmd := connect.SignInCommand(err); cmd != "" && !strings.Contains(err.Error(), cmd) {
+	if cmd := SignInCommand(err); cmd != "" && !strings.Contains(err.Error(), cmd) {
 		t.Errorf("%q asks for %q but doesn't say so", err, cmd)
 	}
 }
@@ -179,4 +179,15 @@ func (c *counter) RoundTrip(*http.Request) (*http.Response, error) {
 	c.sent++
 	c.mu.Unlock()
 	return &http.Response{StatusCode: 200, Body: http.NoBody, Header: http.Header{}}, nil
+}
+
+// SignInCommand is the command err asks the user to run ("az login", "gh
+// auth login"), or "": an error that means signing in with another tool
+// has a SignInCommand method, and its message names the command.
+func SignInCommand(err error) string {
+	var s interface{ SignInCommand() string }
+	if errors.As(err, &s) {
+		return s.SignInCommand()
+	}
+	return ""
 }

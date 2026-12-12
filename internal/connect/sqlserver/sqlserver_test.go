@@ -137,6 +137,9 @@ func TestSettings(t *testing.T) {
 		`{"server":"srv.database.windows.net","database":"orders"}`:                "",
 		`{"server":"<server>.database.windows.net","database":"<db>"}`:             "",
 		`{"server":"mi.public.abc.database.windows.net,3342","database":"orders"}`: "",
+		`{"server":"ws.sql.azuresynapse.net","database":"orders"}`:                 "",
+		`{"server":"evil.example.com","database":"d"}`:                             `server "evil.example.com": termetry signs in to SQL Server with your Azure token, so only to *.database.windows.net`,
+		`{"server":"database.windows.net.evil.example","database":"d"}`:            "termetry signs in to SQL Server with your Azure token",
 		`{"database":"orders"}`:                                        "server is required",
 		`{"server":"srv.database.windows.net"}`:                        "database is required",
 		`{"server":"srv","database":"d","password":"x"}`:               `unknown setting "password": a sqlserver connection takes type, server and database`,
@@ -326,9 +329,9 @@ func TestErrors(t *testing.T) {
 			return nil, nil
 		},
 	}
-	conn, _ := signedOut.Open("db", json.RawMessage(`{"server":"srv","database":"orders"}`), connect.Env{})
+	conn, _ := signedOut.Open("db", json.RawMessage(`{"server":"srv.database.windows.net","database":"orders"}`), connect.Env{})
 	_, err := conn.Query(ctx, sqlQuery("SELECT 1"), window)
-	if connect.SignInCommand(err) != "az login" || err.Error() != "not signed in to Azure: run az login" {
+	if connecttest.SignInCommand(err) != "az login" || err.Error() != "not signed in to Azure: run az login" {
 		t.Errorf("signed out: %v", err)
 	}
 	connecttest.Error(t, err)
@@ -370,7 +373,7 @@ func TestTokenCached(t *testing.T) {
 			return &fakeDB{answer: func(string) result { return result{cols: []string{"n"}, types: []string{"INT"}} }}, nil
 		},
 	}
-	conn, _ := c.Open("db", json.RawMessage(`{"server":"srv","database":"orders"}`), connect.Env{})
+	conn, _ := c.Open("db", json.RawMessage(`{"server":"srv.database.windows.net","database":"orders"}`), connect.Env{})
 	for range 3 {
 		if _, err := conn.Query(context.Background(), sqlQuery("SELECT 1 AS n"), window); err != nil {
 			t.Fatal(err)
@@ -380,7 +383,7 @@ func TestTokenCached(t *testing.T) {
 		t.Errorf("asked az for a token %d times, want 1", calls)
 	}
 	d := conn.(connect.Describer).Describe(sqlQuery("SELECT 1"))
-	if d.Name != "orders" || d.Caption != "sql · srv" || d.From != "SQL Server" {
+	if d.Name != "orders" || d.Caption != "sql · srv.database.windows.net" || d.From != "SQL Server" {
 		t.Errorf("describe = %+v", d)
 	}
 }

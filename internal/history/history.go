@@ -25,7 +25,6 @@ import (
 // Who made a version.
 const (
 	ByFile    = "file"    // edited by hand (or another tool)
-	ByAgent   = "agent"   // the built-in agent, before v0.3.0 (#161): older versions still carry it
 	ByRestore = "restore" // picked from the history list
 	ByStart   = "start"   // first seen when termetry opened it
 	ByEditor  = "editor"  // saved from the query editor (#181)
@@ -127,11 +126,7 @@ func (s *Store) putState(name string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
 	}
-	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, name)
+	return replaceFile(name, b, 0o600)
 }
 
 func (s *Store) removeState(name string) {
@@ -239,29 +234,43 @@ func (s *Store) SaveBytes(path string, raw []byte, who, summary string) (Version
 	return v, true, nil
 }
 
-// Save writes d to the file and records it as a version.
-func (s *Store) Save(path string, d *config.Dashboard, who, summary string) (Version, error) {
-	raw, err := config.Marshal(d)
-	if err != nil {
-		return Version{}, err
-	}
-	if err := s.WriteFile(path, raw); err != nil {
-		return Version{}, err
-	}
-	v, _, err := s.SaveBytes(path, raw, who, summary)
-	return v, err
-}
-
+// writeFile replaces the dashboard at path with raw, atomically and keeping
+// its mode. A symlinked dashboard is written through the link: the file it
+// points to changes and the link stays (#263).
 func writeFile(path string, raw []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp := path + ".termetry.tmp"
-	if err := os.WriteFile(tmp, raw, mode); err != nil {
+	return replaceFile(path, raw, mode)
+}
+
+// replaceFile writes b to a new temp file beside path (os.CreateTemp: a
+// fresh name, created exclusively, so it never follows a link planted
+// there) with mode, then renames it over path (#263).
+func replaceFile(path string, b []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp, mode)
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
 
 // upgraded parses a stored version. A version in the old file format comes
@@ -388,137 +397,6 @@ func (s *Store) Restore(path string, v Version) (*config.Dashboard, error) {
 }
 
 // ---------- diffs and summaries ----------
-
-// Diff returns a line diff of two dashboards as YAML: "- old", "+ new" and
-// "  context" lines around each change.
-func Diff(a, b *config.Dashboard) []string {
-	var x, y []byte
-	if a != nil {
-		x, _ = config.Marshal(a)
-	}
-	if b != nil {
-		y, _ = config.Marshal(b)
-	}
-	return DiffLines(strings.Split(strings.TrimRight(string(x), "\n"), "\n"), strings.Split(strings.TrimRight(string(y), "\n"), "\n"))
-}
-
-// maxDiffLines caps the lines the LCS compares on each side, after the
-// common start and end are trimmed: its table is n×m. Past it, the changed
-// middle shows as all removed, then all added.
-const maxDiffLines = 2000
-
-// diffOp is one line of a diff: ' ' kept, '-' removed, '+' added.
-type diffOp struct {
-	k byte
-	s string
-}
-
-// DiffLines diffs two line lists (LCS), keeping one line of context.
-func DiffLines(a, b []string) []string {
-	// Trim the common start and end: an edit usually touches a few lines.
-	p := 0
-	for p < len(a) && p < len(b) && a[p] == b[p] {
-		p++
-	}
-	q := 0
-	for q < len(a)-p && q < len(b)-p && a[len(a)-1-q] == b[len(b)-1-q] {
-		q++
-	}
-	var ops []diffOp
-	for _, l := range a[:p] {
-		ops = append(ops, diffOp{' ', l})
-	}
-	ops = append(ops, diffMiddle(a[p:len(a)-q], b[p:len(b)-q])...)
-	for _, l := range a[len(a)-q:] {
-		ops = append(ops, diffOp{' ', l})
-	}
-	return withContext(ops)
-}
-
-// diffMiddle diffs the changed middle by LCS, or, past maxDiffLines,
-// shows it all removed and then all added.
-func diffMiddle(a, b []string) []diffOp {
-	// Each length is checked on its own, so each is bounded before the
-	// n×m allocation below.
-	if len(a) > maxDiffLines {
-		return replaced(a, b)
-	}
-	if len(b) > maxDiffLines {
-		return replaced(a, b)
-	}
-	n, m := len(a), len(b)
-	var ops []diffOp
-	lcs := make([][]int, n+1)
-	for i := range lcs {
-		lcs[i] = make([]int, m+1)
-	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
-			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-			}
-		}
-	}
-	i, j := 0, 0
-	for i < n || j < m {
-		switch {
-		case i < n && j < m && a[i] == b[j]:
-			ops = append(ops, diffOp{' ', a[i]})
-			i++
-			j++
-		case j < m && (i == n || lcs[i][j+1] >= lcs[i+1][j]):
-			ops = append(ops, diffOp{'+', b[j]})
-			j++
-		default:
-			ops = append(ops, diffOp{'-', a[i]})
-			i++
-		}
-	}
-	return ops
-}
-
-// replaced shows a all removed, then b all added.
-func replaced(a, b []string) []diffOp {
-	var ops []diffOp
-	for _, l := range a {
-		ops = append(ops, diffOp{'-', l})
-	}
-	for _, l := range b {
-		ops = append(ops, diffOp{'+', l})
-	}
-	return ops
-}
-
-// withContext keeps the changed lines and one line around each, with "…" for
-// a gap.
-func withContext(ops []diffOp) []string {
-	keep := make([]bool, len(ops))
-	for k, o := range ops {
-		if o.k != ' ' {
-			for d := -1; d <= 1; d++ {
-				if k+d >= 0 && k+d < len(ops) {
-					keep[k+d] = true
-				}
-			}
-		}
-	}
-	var out []string
-	gap := false
-	for k, o := range ops {
-		if !keep[k] {
-			gap = true
-			continue
-		}
-		if gap && len(out) > 0 {
-			out = append(out, "  …")
-		}
-		gap = false
-		out = append(out, string(o.k)+" "+o.s)
-	}
-	return out
-}
 
 // Summarize describes a change in a few words for the history list.
 func Summarize(a, b *config.Dashboard) string {

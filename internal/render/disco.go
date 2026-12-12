@@ -61,7 +61,7 @@ func DiscoBall(c *Canvas, area Rect, t, hue float64) Rect {
 		case flash > 0.93 && lambert > 0.45:
 			col = Hex("#ffffff")
 		case flash > 0.75:
-			col = Lerp(col, HSL(hue+h*300, 1, 0.65), 0.7)
+			col = Lerp(col, hsl(hue+h*300, 1, 0.65), 0.7)
 		}
 		// soft rim so the sphere reads as round
 		if nz < 0.25 {
@@ -115,7 +115,7 @@ func beams(c *Canvas, in, skip Rect, o [2]float64, spin, hue float64) {
 		if dy < -0.05 {
 			continue // no beams into the ceiling
 		}
-		col := HSL(hue+float64(k)*60, 1, 0.6)
+		col := hsl(hue+float64(k)*60, 1, 0.6)
 		for s := 3.0; s < 400; s += 0.5 {
 			x, y := int(o[0]+dx*s), int(o[1]+dy*s)
 			if !in.Contains(x, y) {
@@ -149,7 +149,7 @@ func sparkles(c *Canvas, in, skip Rect, t, spin, hue float64) {
 			continue
 		}
 		tw := 0.5 + 0.5*math.Sin(t*4+float64(k)*1.7)
-		col := HSL(hue+h1*360, 1, 0.55+0.3*tw)
+		col := hsl(hue+h1*360, 1, 0.55+0.3*tw)
 		ch := '·'
 		switch {
 		case tw > 0.85:

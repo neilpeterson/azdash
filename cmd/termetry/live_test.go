@@ -42,7 +42,7 @@ func TestLiveSample(t *testing.T) {
 	if errs := config.Validate(d); len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	conn, err := connazure.OpenDefault()
+	conn, err := (&connazure.Connector{}).Open(connazure.Type, nil, connect.Env{}) // clients from az login; if they can't be built, each query says why
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,7 @@ panes:
 | Setting | Meaning |
 |---|---|
 | `repo` | The repository, `owner/name`. |
-| `host` | For GitHub Enterprise Server: its host, such as `github.example.com`. |
+| `host` | For GitHub Enterprise Server: its host, such as `github.example.com`. Sign in to it with `gh auth login --hostname <host>`: a `GH_ENTERPRISE_TOKEN` goes only to your own `$GH_HOST`. |
 
 Every query has a `kind`: `issues`, `prs` or `runs`. It lists items in a table, or counts them over time if you add `count`.
 

@@ -365,14 +365,31 @@ var topName = regexp.MustCompile(`(?m)^name: [^\r\n]*`)
 // newDashboard writes sample s as <name>.yaml in the current folder.
 func newDashboard(name string, s examples.Named, stdout, stderr io.Writer) int {
 	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(name), ".yaml"), ".yml")
+	if strings.Trim(base, ". ") == "" || base == string(filepath.Separator) {
+		fmt.Fprintf(stderr, "%q isn't a dashboard name: use letters, such as web-app\n", name)
+		return 2
+	}
 	path := base + ".yaml"
-	if _, err := os.Stat(path); err == nil {
+	// every save writes version: first (spec, Versions), before name:
+	nl := "\n"
+	if bytes.Contains(s.YAML, []byte("\r\n")) {
+		nl = "\r\n"
+	}
+	src := topName.ReplaceAll(s.YAML, []byte(fmt.Sprintf("version: %d%sname: %s", config.Version, nl, base)))
+	src = bytes.Replace(src, []byte("termetry examples/"+s.File), []byte("termetry "+base), 1)
+	// O_EXCL: never overwrite, and never follow a link at path (#263)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
 		fmt.Fprintf(stderr, "%s already exists\n", path)
 		return 1
 	}
-	src := topName.ReplaceAll(s.YAML, []byte("name: "+base))
-	src = bytes.Replace(src, []byte("termetry examples/"+s.File), []byte("termetry "+base), 1)
-	if err := os.WriteFile(path, src, 0o644); err != nil {
+	if err == nil {
+		_, err = f.Write(src)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

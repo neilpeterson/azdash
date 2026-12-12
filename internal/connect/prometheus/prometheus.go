@@ -10,7 +10,6 @@
 package prometheus
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +33,13 @@ var Kinds = []string{"range", "instant"}
 
 // AzureScope is the token scope for Azure Monitor managed Prometheus.
 const AzureScope = "https://prometheus.monitor.azure.com/.default"
+
+// placeholder is a value left to fill in, such as <workspace>.
+var placeholder = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9_-]*>`)
+
+// AzureHosts are where that token may go: Azure Monitor workspaces' query
+// endpoints, which keep this name behind a private endpoint too (#260).
+var AzureHosts = []string{".prometheus.monitor.azure.com"}
 
 // Connector opens prometheus connections.
 type Connector struct {
@@ -122,6 +128,10 @@ func readSettings(cfg json.RawMessage) (settings, *url.URL, auth.Config, error) 
 	if err != nil {
 		return s, nil, auth.Config{}, err
 	}
+	// a <placeholder> stands for a host label
+	if h := placeholder.ReplaceAllString(u.Hostname(), "x"); a.Type == "azure" && !auth.HostIn(h, AzureHosts) {
+		return s, nil, auth.Config{}, fmt.Errorf("url %q: auth: azure signs in only to an Azure Monitor workspace (%s); use auth: none, or leave auth out, for another server", s.URL, auth.Hosts(AzureHosts))
+	}
 	return s, u, a, nil
 }
 
@@ -203,17 +213,13 @@ func (c *Connector) Open(name string, cfg json.RawMessage, _ connect.Env) (conne
 		return nil, err
 	}
 	scrape, _ := scrapeOf(st)
-	s, err := a.Open(auth.Options{AzureScope: AzureScope})
+	s, err := a.Open(auth.Options{AzureScope: AzureScope, AzureHosts: AzureHosts})
 	if err != nil {
 		return nil, err
 	}
-	var b bytes.Buffer
-	if json.Compact(&b, cfg) != nil {
-		b.Write(cfg)
-	}
 	return &Connection{
 		name: name, base: u, auth: a.Type, signer: s,
-		key:    connect.SettingsKey(Type, b.Bytes()),
+		key:    connect.SettingsKey(Type, cfg), // it compacts
 		client: &http.Client{Transport: auth.Transport(Allowlist(u), s, c.Transport), Timeout: timeout},
 		now:    c.Now,
 		scrape: scrape,

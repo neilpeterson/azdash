@@ -1,7 +1,6 @@
 package history
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,10 +65,10 @@ func TestUndoRedoRestore(t *testing.T) {
 	}
 	d2 := d.Clone()
 	d2.Range = "1d"
-	s.Save(path, d2, ByAgent, Summarize(d, d2))
+	save(t, s, path, d2, Summarize(d, d2))
 	d3 := d2.Clone()
 	d3.Theme = "tide"
-	s.Save(path, d3, ByAgent, Summarize(d2, d3))
+	save(t, s, path, d3, Summarize(d2, d3))
 
 	got, _, err := s.Undo(path)
 	if err != nil || got.Theme != "" || got.Range != "1d" {
@@ -134,7 +133,7 @@ func TestUndoRedoRestoreOldFormat(t *testing.T) {
 
 	d2 := old.Clone()
 	d2.Range = "1d"
-	s.Save(path, d2, ByAgent, Summarize(old, d2))
+	save(t, s, path, d2, Summarize(old, d2))
 	isNew("agent change")
 
 	got, _, err := s.Undo(path)
@@ -177,15 +176,11 @@ func TestUndoRedoRestoreOldFormat(t *testing.T) {
 	}
 }
 
-func TestDiffAndSummary(t *testing.T) {
+func TestSummary(t *testing.T) {
 	a, _ := config.Parse([]byte(src))
 	b := a.Clone()
 	b.Panes[0].Query.Set("kql", "T | take 5")
 	b.Panes = append(b.Panes, config.Pane{Title: "b", Type: "table", Query: &config.Query{Kind: "logs", Params: []config.Param{{Key: "resource", Value: "/subscriptions/s/resourceGroups/g/providers/P.X/y/z"}, {Key: "kql", Value: "U"}}}})
-	diff := strings.Join(Diff(a, b), "\n")
-	if !strings.Contains(diff, "- ") || !strings.Contains(diff, "+       kql: T | take 5") || !strings.Contains(diff, "+   - title: b") {
-		t.Errorf("diff:\n%s", diff)
-	}
 	if s := Summarize(a, b); s != "changed a, added b" {
 		t.Errorf("summary %q", s)
 	}
@@ -235,9 +230,7 @@ func TestMemory(t *testing.T) {
 	s.SaveBytes(path, []byte(src), ByStart, "opened")
 	d, _ := config.Parse([]byte(src))
 	d.Range = "1d"
-	if _, err := s.Save(path, d, ByAgent, "range 1d"); err != nil {
-		t.Fatal(err)
-	}
+	save(t, s, path, d, "range 1d")
 	if raw, _ := s.ReadFile(path); !strings.Contains(string(raw), "range: 1d") {
 		t.Errorf("file after save:\n%s", raw)
 	}
@@ -265,34 +258,17 @@ func TestMemory(t *testing.T) {
 	}
 }
 
-// TestDiffLinesPastCap: a change bigger than maxDiffLines on each side
-// shows as all removed, then all added, keeping the common start and end
-// as context, without building the n×m table.
-func TestDiffLinesPastCap(t *testing.T) {
-	const n = 2500
-	var a, b []string
-	a = append(a, "name: x")
-	b = append(b, "name: x")
-	for i := 0; i < n; i++ {
-		a = append(a, fmt.Sprintf("old %d", i))
-		b = append(b, fmt.Sprintf("new %d", i))
+// save writes d to path and records it, as a change by hand would be.
+func save(t *testing.T, s *Store, path string, d *config.Dashboard, summary string) {
+	t.Helper()
+	raw, err := config.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
 	}
-	a = append(a, "end")
-	b = append(b, "end")
-	got := DiffLines(a, b)
-	if len(got) != 2*n+2 || got[0] != "  name: x" || got[1] != "- old 0" || got[n] != "- old 2499" || got[n+1] != "+ new 0" || got[2*n+1] != "  end" {
-		t.Fatalf("%d lines: %q … %q", len(got), got[:3], got[len(got)-2:])
+	if err := s.WriteFile(path, raw); err != nil {
+		t.Fatal(err)
 	}
-}
-
-// TestDiffLinesTrim: the common start and end are trimmed before the LCS,
-// and the result is the same small diff.
-func TestDiffLinesTrim(t *testing.T) {
-	got := strings.Join(DiffLines([]string{"a", "b", "c", "d", "e"}, []string{"a", "b", "x", "d", "e"}), "|")
-	if want := "  b|+ x|- c|  d"; got != want {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-	if got := DiffLines([]string{"a"}, []string{"a"}); len(got) != 0 {
-		t.Fatalf("no change: %q", got)
+	if _, _, err := s.SaveBytes(path, raw, ByFile, summary); err != nil {
+		t.Fatal(err)
 	}
 }

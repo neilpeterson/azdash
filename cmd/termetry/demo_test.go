@@ -214,7 +214,14 @@ func TestDemoWritesNothing(t *testing.T) {
 	// an edit (as the history panel or a reload would apply one)
 	d := dm.dash.Clone()
 	d.Theme = "dusk"
-	if _, err := dm.hist.Save(dm.path, d, history.ByFile, "theme"); err != nil {
+	raw, err := config.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dm.hist.WriteFile(dm.path, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := dm.hist.SaveBytes(dm.path, raw, history.ByFile, "theme"); err != nil {
 		t.Fatal(err)
 	}
 	_, cmd := m.Update(app.ApplyMsg{Dashboard: d})

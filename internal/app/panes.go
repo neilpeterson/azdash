@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -202,17 +201,13 @@ func (p *pane) took(k, id string, d time.Duration) {
 	}
 }
 
-// SlowFetch is how long a full fetch may take before the pane's caption
-// says it's slow (#112).
-const SlowFetch = 10 * time.Second
-
-// slow is the longest last full fetch of window k when over SlowFetch.
+// slow is the longest last full fetch of window k when over data.Slow.
 func (p *pane) slow(k string) time.Duration {
 	var d time.Duration
 	for _, t := range p.fetchTook[k] {
 		d = max(d, t)
 	}
-	if d <= SlowFetch {
+	if d <= data.Slow {
 		return 0
 	}
 	return d
@@ -278,24 +273,14 @@ func (m *Model) connection(d *config.Dashboard, name string) connect.Connection 
 	}
 	cfg, ok := d.Connection(name)
 	if !ok {
-		return failing{name, fmt.Errorf("no connection named %q (declare it under connections)", name)}
+		return connect.Open(d, m.o.Connectors, name)
 	}
 	b, _ := json.Marshal(cfg.Settings)
 	key := name + "\x00" + cfg.Type + "\x00" + string(b)
 	if c, ok := m.conns[key]; ok {
 		return c
 	}
-	var c connect.Connection = failing{name, fmt.Errorf("no connector for connection type %q", cfg.Type)}
-	for _, k := range m.o.Connectors {
-		if k.Type() != cfg.Type {
-			continue
-		}
-		if conn, err := k.Open(name, b, connect.Env{}); err == nil {
-			c = conn
-		} else {
-			c = failing{name, err}
-		}
-	}
+	c := connect.Open(d, m.o.Connectors, name)
 	m.conns[key] = c
 	return c
 }
@@ -322,15 +307,4 @@ func (m *Model) memoryOnly(d *config.Dashboard) []string {
 		}
 	}
 	return ids
-}
-
-// failing is a connection that couldn't open: every query fails with why.
-type failing struct {
-	name string
-	err  error
-}
-
-func (f failing) Name() string { return f.name }
-func (f failing) Query(context.Context, connect.Query, data.Window) ([]frame.Frame, error) {
-	return nil, f.err
 }

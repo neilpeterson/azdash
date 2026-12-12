@@ -51,7 +51,7 @@ func TestZoomWindow(t *testing.T) {
 	if w.Grain != 30*time.Minute || w.Start.Minute()%30 != 0 {
 		t.Errorf("3d zoom: %+v", w)
 	}
-	if n := w.End.Sub(w.Start) / w.Grain; n > MaxPoints+1 {
+	if n := w.End.Sub(w.Start) / w.Grain; n > maxPoints+1 {
 		t.Errorf("too many points: %d", n)
 	}
 }
@@ -83,7 +83,7 @@ func TestLoaderCacheAndBackoff(t *testing.T) {
 			{Name: "time", Type: frame.Time, Values: []any{at, at.Add(time.Minute)}},
 			{Name: "d", Type: frame.Number, Values: []any{12.0, nil}, Labels: map[string]string{"code": "2xx"}, Config: frame.FieldConfig{Unit: "Count"}},
 		},
-		Meta: frame.Meta{Fetched: at, Grain: time.Minute, Capped: 200},
+		Meta: frame.Meta{Type: frame.Series, Fetched: at, Grain: time.Minute, Capped: 200},
 	}}}
 	w := PresetWindow("1h", time.Now())
 	l := NewLoader(dir)

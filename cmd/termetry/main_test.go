@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,7 +153,23 @@ func TestNewFrom(t *testing.T) {
 		t.Fatal(errb.String())
 	}
 	got, _ := os.ReadFile("plain.yaml")
-	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", "name: plain", 1), "termetry examples/sample.yaml", "termetry plain", 1); string(got) != want {
-		t.Errorf("plain new isn't the edge sample:\n%s", got)
+	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", fmt.Sprintf("version: %d\nname: plain", config.Version), 1), "termetry examples/sample.yaml", "termetry plain", 1); string(got) != want {
+		t.Errorf("plain new isn't the edge sample, with version: first:\n%s", got)
+	}
+	if got, _ := os.ReadFile("crlf.yaml"); !bytes.Contains(got, []byte(fmt.Sprintf("\nversion: %d\r\nname: crlf\r\n", config.Version))) {
+		t.Errorf("version: in a CRLF file:\n%q", got)
+	}
+	// never through a link, never an empty name (#263)
+	os.Symlink("elsewhere.yaml", "linked.yaml")
+	if code := run([]string{"new", "linked"}, &out, &errb); code == 0 {
+		t.Error("new wrote through a dangling symlink")
+	}
+	if _, err := os.Stat("elsewhere.yaml"); err == nil {
+		t.Error("new created the symlink's target")
+	}
+	for _, bad := range []string{"", ".", ".yaml"} {
+		if code := run([]string{"new", bad}, &out, &errb); code != 2 {
+			t.Errorf("new %q: exit %d, want 2", bad, code)
+		}
 	}
 }

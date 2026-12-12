@@ -236,7 +236,7 @@ func Reduced(r Reduce, agg string, vals []float64) (float64, bool) {
 	}
 	if r == "" || r == "auto" {
 		r = "last"
-		if agg == "sum" || agg == "count" {
+		if widgets.Totals(agg) {
 			r = "total"
 		}
 	}
@@ -362,7 +362,10 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 		t, _ := tf.Time(i)
 		var parts []string
 		for _, sf := range strs {
-			s, _ := sf.Values[i].(string)
+			var s string
+			if i < len(sf.Values) { // frames are checked, but a short field never panics (#266)
+				s, _ = sf.Values[i].(string)
+			}
 			if strings.TrimSpace(s) == "" {
 				s = "None"
 			}
@@ -390,7 +393,11 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 				groups[k] = g
 				order = append(order, k)
 			}
-			x, ok := widgets.Number(fl.Values[i])
+			var x float64
+			ok := false
+			if i < len(fl.Values) {
+				x, ok = widgets.Number(fl.Values[i])
+			}
 			if !ok {
 				x = math.NaN()
 			}
@@ -535,7 +542,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	single := len(vals) == 1
 	top := in.Y
 	if e.Err != nil { // a failed refresh keeps the last value, marked
-		c.Text(in.X+2, in.Y, render.Clip(staleText(e.Err), in.W-4), render.Accent, false)
+		c.Text(in.X+2, in.Y, render.Clip(widgets.StaleText(e.Err), in.W-4), render.Accent, false)
 		top++
 	}
 	slot, slots := 0, spreadCount(vals)
@@ -565,7 +572,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 // theme's gradient.
 func (p *Pane) fillColor(v Value, slot float64, ctx widgets.DrawContext) render.RGB {
 	if v.OK {
-		if col, ok := widgets.LevelColor(widgets.LevelOf(v.Config, v.V), ctx.Theme); ok {
+		if col, ok := widgets.LevelColor(widgets.LevelOf(v.Config, v.V)); ok {
 			return col
 		}
 	}
@@ -723,7 +730,7 @@ func (p *Pane) drawTile(c *render.Canvas, t render.Rect, v Value, label string, 
 }
 
 func valueColor(ctx widgets.DrawContext, l widgets.Level) render.RGB {
-	if col, ok := widgets.LevelColor(l, ctx.Theme); ok {
+	if col, ok := widgets.LevelColor(l); ok {
 		return col
 	}
 	return ctx.Theme.G.At(0.85)
@@ -759,13 +766,6 @@ func spanLabel(w data.Window) string {
 		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
 	}
 	return fmt.Sprintf("%dm", int(d.Minutes()))
-}
-
-func staleText(err error) string {
-	if data.DelayOf(err) > 0 {
-		return "refresh delayed"
-	}
-	return "refresh failed: " + err.Error()
 }
 
 // ---------- delta ----------

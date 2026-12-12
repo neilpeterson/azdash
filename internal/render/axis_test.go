@@ -38,7 +38,7 @@ func decimalsOf(l string) int {
 }
 
 // readable checks what every y-axis must be (#251): distinct labels, none
-// wider than AxisWidth, and no more decimals than the step needs (each
+// wider than axisWidth, and no more decimals than the step needs (each
 // label drops trailing zeros, as Azure and Grafana write them).
 func readable(t *testing.T, name string, ls []string) {
 	t.Helper()
@@ -48,8 +48,8 @@ func readable(t *testing.T, name string, ls []string) {
 			t.Errorf("%s: %q repeats: %q", name, l, ls)
 		}
 		seen[l] = true
-		if Width(l) > AxisWidth {
-			t.Errorf("%s: %q is wider than %d: %q", name, l, AxisWidth, ls)
+		if Width(l) > axisWidth {
+			t.Errorf("%s: %q is wider than %d: %q", name, l, axisWidth, ls)
 		}
 		if d := decimalsOf(l); d > 0 && strings.Contains(l, ".") && strings.HasSuffix(strings.TrimRightFunc(l, func(r rune) bool { return r < '0' || r > '9' }), "0") {
 			t.Errorf("%s: %q keeps a trailing zero: %q", name, l, ls)
@@ -72,7 +72,7 @@ func TestAxisLabelsSmall(t *testing.T) {
 }
 
 // TestAxisLabelsWidth (#251): very small values and large ones with units
-// read well within AxisWidth, each label in the largest scale it reaches,
+// read well within axisWidth, each label in the largest scale it reaches,
 // as Azure and Grafana write them (0 500 1k 1.5k 2k).
 func TestAxisLabelsWidth(t *testing.T) {
 	bytes := func(mx float64) []float64 {

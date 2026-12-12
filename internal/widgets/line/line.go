@@ -473,7 +473,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		return
 	}
 	if e.Err != nil {
-		c.Text(in.X+side, legendY+1, render.Clip(staleText(e.Err), in.W-2*side), render.Accent, false)
+		c.Text(in.X+side, legendY+1, render.Clip(widgets.StaleText(e.Err), in.W-2*side), render.Accent, false)
 	}
 	p.graph = gr
 	p.tm = chart.Time{Start: s.Start, Grain: s.Grain, N: s.N()}
@@ -541,7 +541,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	var entries []chart.LegendEntry
 	for _, l := range legend {
 		v := val(l.Key, chart.Sum(l.Vals))
-		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
+		if !widgets.Totals(s.AggOf(l.Key)) {
 			v = val(l.Key, last(l.Vals))
 		}
 		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key], Error: l.Error}
@@ -618,7 +618,7 @@ func levelColor(s Series, l chart.Line, t theme.Theme) (render.RGB, bool) {
 	if !ok || len(l.Vals) == 0 {
 		return render.RGB{}, false
 	}
-	return widgets.LevelColor(widgets.LevelOf(c, last(l.Vals)), t)
+	return widgets.LevelColor(widgets.LevelOf(c, last(l.Vals)))
 }
 
 // thresholdRules are the warn and critical values of the drawn series'
@@ -647,30 +647,15 @@ func thresholdRules(s Series, lines []chart.Line, unit string, decimals int, t t
 	sort.Float64s(vals)
 	out := make([]chart.Rule, 0, len(vals))
 	for _, v := range vals {
-		col, _ := widgets.LevelColor(lvl[v], t)
+		col, _ := widgets.LevelColor(lvl[v])
 		out = append(out, chart.Rule{Value: v, Label: render.ValueDecimals(v, unit, decimals), Color: render.Lerp(render.Bg, col, 0.5)})
 	}
 	return out
 }
 
 // caption is the queries' captions, ending "(truncated)" when a query hit
-// its row cap (the series may be missing rows).
-func (p *Pane) caption(ctx widgets.DrawContext) string {
-	s := ctx.Caption()
-	key := ctx.Window.Key
-	if e, ok := p.results[key]; !ok || e.Frames == nil {
-		if ctx.Parent == nil {
-			return s
-		}
-		key = ctx.Parent.Key
-	}
-	for _, f := range p.results[key].Frames {
-		if f.Meta.Capped > 0 {
-			return widgets.Suffix(s, "(truncated)")
-		}
-	}
-	return s
-}
+// its row cap.
+func (p *Pane) caption(ctx widgets.DrawContext) string { return widgets.CappedCaption(ctx, p.results) }
 
 // scale picks the y-axis: 0-based for counts, sums and bytes; fitted to the
 // data for avg/min/max of time and percent metrics, and for "last" (a KQL
@@ -699,13 +684,6 @@ func last(v []float64) float64 {
 		return 0
 	}
 	return v[len(v)-1]
-}
-
-func staleText(err error) string {
-	if data.DelayOf(err) > 0 {
-		return "refresh delayed"
-	}
-	return "refresh failed: " + err.Error()
 }
 
 // Has reports whether the pane has data for window key k.

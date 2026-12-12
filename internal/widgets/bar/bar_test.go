@@ -312,7 +312,7 @@ func TestHover(t *testing.T) {
 	if strings.Contains(cv.Plain(), "% of total") {
 		t.Error("no tooltip off the bars")
 	}
-	if got := Exact(config.FieldConfig{Unit: "ms"}, 182.456); got != "182.46 ms" {
+	if got := widgets.Exact(config.FieldConfig{Unit: "ms"}, 182.456); got != "182.46 ms" {
 		t.Errorf("exact ms: %q", got)
 	}
 }

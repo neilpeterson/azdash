@@ -178,11 +178,6 @@ func TestThemes(t *testing.T) {
 		t.Error("ember keeps the original background")
 	}
 	if len(theme.Named) != 4 || theme.Default.Name != "ember" {
-		t.Errorf("themes: %v", theme.Names())
-	}
-	for from, to := range theme.Renamed {
-		if theme.Index(from) >= 0 || theme.Index(to) < 0 {
-			t.Errorf("%s → %s", from, to)
-		}
+		t.Errorf("themes: %v", theme.Named)
 	}
 }

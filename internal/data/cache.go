@@ -23,8 +23,8 @@ const CacheMaxAge = 30 * 24 * time.Hour
 // CacheMaxBytes is the most the entries may total after a prune.
 const CacheMaxBytes int64 = 200 << 20
 
-// PruneEvery is the least time between prunes while termetry stays open.
-const PruneEvery = time.Hour
+// pruneEvery is the least time between prunes while termetry stays open.
+const pruneEvery = time.Hour
 
 // tmpMaxAge is how old a leftover .tmp file must be to be deleted: younger
 // ones may be another termetry's write in progress.
@@ -135,7 +135,7 @@ func (l *Loader) readDisk(src Source, w Window) ([]frame.Frame, bool) {
 		return nil, false
 	}
 	fs, err := frame.Decode(b)
-	if err != nil {
+	if err != nil || frame.CheckAll(fs) != nil { // a frame that breaks the contract is never drawn (#266)
 		return nil, false
 	}
 	now := l.now()
@@ -143,11 +143,11 @@ func (l *Loader) readDisk(src Source, w Window) ([]frame.Frame, bool) {
 	return fs, true
 }
 
-// pruneDue reports whether the last prune was over PruneEvery ago.
+// pruneDue reports whether the last prune was over pruneEvery ago.
 func (l *Loader) pruneDue() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.pruned.IsZero() || l.now().Sub(l.pruned) >= PruneEvery
+	return l.pruned.IsZero() || l.now().Sub(l.pruned) >= pruneEvery
 }
 
 // Prune deletes the disk entries that are too old, then the least recently

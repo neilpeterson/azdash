@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -96,5 +97,28 @@ func TestVersionRules(t *testing.T) {
 	out, _ := Marshal(&Dashboard{Name: "x"})
 	if !strings.HasPrefix(string(out), "version: 4\n") {
 		t.Errorf("Marshal writes the version first:\n%s", out)
+	}
+}
+
+// TestDroppedThemes: every theme the v2 migration renames is gone, and
+// each maps to one that is kept.
+func TestDroppedThemes(t *testing.T) {
+	for from, to := range droppedThemes {
+		if slices.Contains(Themes, from) || !slices.Contains(Themes, to) {
+			t.Errorf("%s → %s", from, to)
+		}
+	}
+}
+
+// TestMigrateEmptyConnections (#266): a version 3 file with an empty
+// connections: key migrates to one connections mapping, not two keys.
+func TestMigrateEmptyConnections(t *testing.T) {
+	src := "version: 3\nname: x\nconnections:\npanes:\n  - title: a\n    type: line\n    query: {kind: metrics, resource: /subscriptions/s/resourceGroups/r/providers/Microsoft.Web/sites/w, metric: Requests}\n"
+	d, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.Connections["azure"]; !ok {
+		t.Errorf("connections: %v", d.Connections)
 	}
 }

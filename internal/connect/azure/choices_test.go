@@ -23,7 +23,7 @@ func TestChoices(t *testing.T) {
 	if err != nil || len(subs) != 1 || subs[0].Value != sub || subs[0].Label != "prod" {
 		t.Fatalf("subscriptions %+v %v", subs, err)
 	}
-	gs, err := c.Choices(ctx, connect.ChoiceQuery{Type: "resource-group", Subscription: sub})
+	gs, err := c.Choices(ctx, connect.ChoiceQuery{Type: "resource-group", Within: sub})
 	if err != nil || len(gs) != 1 || gs[0].Value != "rg-app" || gs[0].Label != "" {
 		t.Fatalf("groups %+v %v", gs, err)
 	}

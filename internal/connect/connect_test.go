@@ -3,8 +3,6 @@ package connect
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/neilpeterson/termetry/internal/config"
@@ -36,7 +34,7 @@ func TestDescribe(t *testing.T) {
 // TestSource: the ID is the connection and the compacted query (so the same
 // query in two panes is fetched once), and Fetch runs the query.
 func TestSource(t *testing.T) {
-	f := &Fake{Fn: func(q Query, w data.Window) ([]frame.Frame, error) {
+	f := &Fake{N: "azure", Fn: func(q Query, w data.Window) ([]frame.Frame, error) {
 		return []frame.Frame{{Name: "x", Meta: frame.Meta{Type: frame.Table}}}, nil
 	}}
 	a := Source{Conn: f, Q: Query{Fields: json.RawMessage(`{"kind": "logs",  "kql": "T"}`)}}
@@ -53,7 +51,7 @@ func TestSource(t *testing.T) {
 // TestSourceChecksFrames: a frame that breaks the contract comes back as
 // an error naming the connection, not as data.
 func TestSourceChecksFrames(t *testing.T) {
-	f := &Fake{Fn: func(q Query, w data.Window) ([]frame.Frame, error) {
+	f := &Fake{N: "azure", Fn: func(q Query, w data.Window) ([]frame.Frame, error) {
 		return []frame.Frame{{Fields: []frame.Field{{Name: "a", Type: frame.Number, Values: []any{1.0}}}}}, nil
 	}}
 	_, err := Source{Conn: f}.Fetch(context.Background(), data.Window{})
@@ -61,21 +59,6 @@ func TestSourceChecksFrames(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
-
-// TestSignInCommand: an error that needs a sign-in names its command.
-func TestSignInCommand(t *testing.T) {
-	if got := SignInCommand(fmt.Errorf("wrapped: %w", signIn{})); got != "gh auth login" {
-		t.Errorf("%q", got)
-	}
-	if got := SignInCommand(errors.New("other")); got != "" {
-		t.Errorf("%q", got)
-	}
-}
-
-type signIn struct{}
-
-func (signIn) Error() string         { return "not signed in to GitHub: run gh auth login" }
-func (signIn) SignInCommand() string { return "gh auth login" }
 
 // TestSourceKey: a connection's Key (its type and a hash of its settings)
 // is part of the ID, so two connections with the same name but different

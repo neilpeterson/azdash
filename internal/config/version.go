@@ -134,13 +134,26 @@ func migrate3to4(root *yaml.Node) error {
 	cs := get(root, "connections")
 	if cs == nil || cs.Kind != yaml.MappingNode {
 		cs = &yaml.Node{Kind: yaml.MappingNode}
-		insertBefore(root, "panes", "connections", cs)
+		if !setValue(root, "connections", cs) { // `connections:` left empty is null: fill it, never add a second key (#266)
+			insertBefore(root, "panes", "connections", cs)
+		}
 	}
 	if get(cs, "azure") == nil {
 		az := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("type"), scalar("azure")}}
 		cs.Content = append(cs.Content, scalar("azure"), az)
 	}
 	return nil
+}
+
+// setValue replaces key's value in mapping m, reporting whether m has key.
+func setValue(m *yaml.Node, key string, v *yaml.Node) bool {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = v
+			return true
+		}
+	}
+	return false
 }
 
 // insertBefore adds key: v in front of key before, or at the end.

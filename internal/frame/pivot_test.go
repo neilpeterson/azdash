@@ -50,7 +50,7 @@ func eq(a, b []float64) bool {
 func TestPivot(t *testing.T) {
 	cols := []Field{
 		{Name: "TimeGenerated", Type: Time}, {Name: "Region", Type: String}, {Name: "Api", Type: String},
-		{Name: "Ok", Type: Bool}, {Name: "count_", Type: Number}, {Name: "avg_DurationMs", Type: Number},
+		{Name: "Ok", Type: Bool}, {Name: "count_", Type: Number, Config: FieldConfig{Aggregation: "count"}}, {Name: "avg_DurationMs", Type: Number, Config: FieldConfig{Aggregation: "avg"}},
 	}
 	f := long(5*time.Minute, cols,
 		[]any{0, "east", "orders", true, 2.0, 100.0},
@@ -128,17 +128,6 @@ func TestShapeOf(t *testing.T) {
 	}
 	if _, err := Pivot(Frame{Fields: []Field{tm, n}}, t0); !errors.Is(err, ErrNoGrain) {
 		t.Errorf("pivot without a grain: %v", err)
-	}
-}
-
-func TestAggregationOf(t *testing.T) {
-	for name, want := range map[string]string{
-		"count_": "count", "sum_BytesSent": "sum", "avg_DurationMs": "avg", "min_x": "min", "max_x": "max",
-		"percentile_DurationMs_95": "avg", "percentiles_x": "avg", "rps": "last", "dcount_User": "last", "countif_": "last",
-	} {
-		if got := AggregationOf(name); got != want {
-			t.Errorf("%s: %s, want %s", name, got, want)
-		}
 	}
 }
 

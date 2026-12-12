@@ -142,24 +142,24 @@ var (
 	rightBits = [4]rune{0x08, 0x10, 0x20, 0x80}
 )
 
-func drawBraille(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
-	return drawSub(c, gr, lines, sc, 4, func(on [2][4]bool) rune {
-		var bits rune
-		for r := 0; r < 4; r++ {
-			if on[0][r] {
-				bits |= leftBits[r]
-			}
-			if on[1][r] {
-				bits |= rightBits[r]
-			}
+// braille turns a cell's dots (rows top to bottom) into its braille rune.
+func braille(on [2][4]bool) rune {
+	var bits rune
+	for r := 0; r < 4; r++ {
+		if on[0][r] {
+			bits |= leftBits[r]
 		}
-		return 0x2800 + bits
-	})
+		if on[1][r] {
+			bits |= rightBits[r]
+		}
+	}
+	return 0x2800 + bits
 }
 
-// drawSub is the dot-grid renderer: 2 dot columns and sub dot rows per
-// cell; glyph turns a cell's dots (rows top to bottom) into a rune.
-func drawSub(c *render.Canvas, gr render.Rect, lines []Line, sc Scale, sub int, glyph func([2][4]bool) rune) [][]int {
+// drawBraille is the dot-grid renderer: 2 dot columns and 4 dot rows per
+// cell.
+func drawBraille(c *render.Canvas, gr render.Rect, lines []Line, sc Scale) [][]int {
+	const sub = 4
 	n, dots := gr.W*2, gr.H*sub
 	owner := make([][]int8, n)
 	for x := range owner {
@@ -253,7 +253,7 @@ func drawSub(c *render.Canvas, gr render.Rect, lines []Line, sc Scale, sub int, 
 					best = li
 				}
 			}
-			c.Set(gr.X+cx, gr.Y+gr.H-1-row, glyph(on), lines[best].G.At((float64(row)+0.5)/float64(gr.H)), false)
+			c.Set(gr.X+cx, gr.Y+gr.H-1-row, braille(on), lines[best].G.At((float64(row)+0.5)/float64(gr.H)), false)
 		}
 	}
 	for li := range tops { // overlays work in braille dot rows

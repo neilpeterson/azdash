@@ -67,7 +67,6 @@ type Dashboard struct {
     Name        string
     Range       string // "15m" | "1h" | "4h" | "1d" | "7d" | "30d"
     Theme       string
-    Style       string
     Connections map[string]Connection // an "azure" connection exists even when not named
     Panes       []Pane
 }
@@ -83,7 +82,6 @@ type Pane struct {
     Type    string // a widget kind: "line" | "table"
     Width   string // "" | "full"
     Height  int    // 0 = share the screen; else rows (≥ 16)
-    Style   string // overrides the dashboard
     Theme   string // overrides the dashboard
     Query   *Query // or Queries: one or the other
     Queries []Query
@@ -163,25 +161,21 @@ func (c *Canvas) Box(r Rect, title, footer string) Rect
 func (c *Canvas) Meter(x, y, w int, frac float64, g Gradient)
 
 type Line struct { Key string; Vals []float64; Gradient Gradient; Fill bool }
-
-type Style interface {
-    Name() string
-    Draw(c *Canvas, gr Rect, lines []Line, top float64) (tops [][]int) // tops feed the hover markers
-}
+func Draw(c *Canvas, gr Rect, lines []Line, sc Scale) (tops [][]int) // chart.Draw, the text path; tops feed the hover markers
 ```
 
 Charts draw as `pixels` when the terminal supports Kitty graphics, else as text with `chart.Draw` (#154). The pixels path reserves the graph area and returns an image request; the `pixels.Compositor`, owned by `app`, rasterizes in the background, then transmits and places images on the header row after each frame (see spec, Chart styles, for why).
 
 ### Widgets (`internal/widgets`)
 
-See Widgets and data connections below for `Widget`, `Type` and the capability interfaces. `DrawContext` carries what the app knows and a widget needs to draw: the window (and the parent window for an instant zoom preview), theme, resolved style, the pixels compositor, selection, hover and drag, plus `Desc` (what the pane's connection says about each query: a short name for the title, a caption, where data comes from, what to say when it's empty), `Placeholder` (a `<placeholder>` left in the pane's queries) and `Rejected` (why the widget can't show its data). `widgets.Waiting` draws those states the same way in every widget.
+See Widgets and data connections below for `Widget`, `Type` and the capability interfaces. `DrawContext` carries what the app knows and a widget needs to draw: the window (and the parent window for an instant zoom preview), theme, the pixels compositor, selection, hover and drag, plus `Desc` (what the pane's connection says about each query: a short name for the title, a caption, where data comes from, what to say when it's empty), `Placeholder` (a `<placeholder>` left in the pane's queries) and `Rejected` (why the widget can't show its data). `widgets.Waiting` draws those states the same way in every widget.
 
 New pane types (stat, bar, heatmap…) are new packages under `internal/widgets/` that declare a `widgets.Type`, plus one line in `internal/catalog`; nothing else changes.
 
 ### History (`internal/history`)
 
 ```go
-func Save(path string, d *config.Dashboard, who, summary string) (Version, error)
+func SaveBytes(path string, raw []byte, who, summary string) (Version, bool, error)
 func Undo(path string) (*config.Dashboard, error)
 func Redo(path string) (*config.Dashboard, error)
 func List(path string) ([]Version, error)
