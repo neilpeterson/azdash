@@ -484,8 +484,9 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		bars[i] = bar{row: i * step, frac: [2]float64{math.Min(z, f), math.Max(z, f)}, g: looks[i]}
 	}
 	rows, neg := track.H, lo < 0
+	ui := render.CurrentUI() // taken now: the closure runs in the background (#266)
 	return func(W, H int, s float64) image.Image {
-		buf := pixels.NewBuffer(W, H, render.Bg)
+		buf := pixels.NewBuffer(W, H, ui.Bg)
 		cellH := float64(H) / float64(rows)
 		thick := math.Max(3, float64(0.58*cellH))
 		pad := math.Max(1, thick/2)
@@ -493,7 +494,7 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		for _, b := range bars {
 			cy := (float64(b.row) + 0.5) * cellH
 			buf.Fill(pixels.RoundRect{X0: x0, Y0: cy - 1.5*s, X1: x1, Y1: cy + 1.5*s, R: 1.5 * s},
-				func(int) render.RGB { return render.Grid }, 0, 0)
+				func(int) render.RGB { return ui.Grid }, 0, 0)
 			a, e := x0+b.frac[0]*(x1-x0), x0+b.frac[1]*(x1-x0)
 			if e-a < 0.5 {
 				continue
@@ -518,7 +519,7 @@ func Raster(track render.Rect, shown []widgets.Category, looks []render.Gradient
 		if neg {
 			zx := int(x0 + z*(x1-x0))
 			for y := 0; y < H; y++ {
-				buf.Blend(zx, y, render.Border, 1)
+				buf.Blend(zx, y, ui.Border, 1)
 			}
 		}
 		return buf.Image()

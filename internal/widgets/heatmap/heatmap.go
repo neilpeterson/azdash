@@ -528,8 +528,9 @@ func (p *Pane) image(c *render.Canvas, ctx widgets.DrawContext, gr render.Rect, 
 // Cells are crisp, with 1-pixel gaps and lightly rounded corners, no blur;
 // empty cells (the background color) are left out.
 func Raster(cols [][]render.RGB, half, rows int) pixels.Raster {
+	ui := render.CurrentUI() // taken now: the closure runs in the background (#266)
 	return func(W, H int, s float64) image.Image {
-		buf := pixels.NewBuffer(W, H, render.Bg)
+		buf := pixels.NewBuffer(W, H, ui.Bg)
 		if len(cols) == 0 || len(cols[0]) == 0 {
 			return buf.Image()
 		}
@@ -541,7 +542,7 @@ func Raster(cols [][]render.RGB, half, rows int) pixels.Raster {
 			y1 := float64(H) - float64(i)*bh
 			y0 := y1 - bh
 			for j, col := range row {
-				if col == render.Bg {
+				if col == ui.Bg {
 					continue
 				}
 				x0 := float64(j) * cw
