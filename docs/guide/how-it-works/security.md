@@ -22,6 +22,11 @@ termetry never asks for a password or key. It gets a token from the tool you've 
 | Azure, SQL Server | The Azure CLI (`az login`) |
 | GitHub | The GitHub CLI (`gh auth login`). For Enterprise Server, sign in to its host: `gh auth login --hostname <host>` |
 
+A token goes only to the hosts it's for, whatever a dashboard file says, so a file someone shares can't collect yours:
+
+- Azure tokens go only to Azure: `*.prometheus.monitor.azure.com` for Prometheus, and `*.database.windows.net`, `*.sql.azuresynapse.net` or `*.datawarehouse.fabric.microsoft.com` for SQL. A private endpoint keeps these names.
+- A token from `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` (and their `GITHUB_` forms) goes only to github.com and your own `$GH_HOST`. Any other host gets only the token `gh auth login --hostname <host>` stored for it.
+
 A Log Analytics Workspace ID in a file is an address, not a secret. Azure still checks your access.
 
 ## SQL queries

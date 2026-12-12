@@ -466,3 +466,19 @@ func TestDescribeAndIncremental(t *testing.T) {
 		t.Error("the host isn't in the cache key")
 	}
 }
+
+// TestGhEnv (#260): environment tokens go to gh only for github.com and the
+// user's own $GH_HOST; for any other host gh returns only its stored token.
+func TestGhEnv(t *testing.T) {
+	env := []string{"PATH=/bin", "GH_TOKEN=a", "GITHUB_TOKEN=b", "GH_ENTERPRISE_TOKEN=c", "GITHUB_ENTERPRISE_TOKEN=d", "GH_HOST=ghe.corp.example"}
+	if got := ghEnv("github.com", env); len(got) != len(env) {
+		t.Errorf("github.com: %v", got)
+	}
+	if got := ghEnv("GHE.corp.example", env); len(got) != len(env) {
+		t.Errorf("GH_HOST: %v", got)
+	}
+	got := ghEnv("evil.example", env)
+	if strings.Join(got, " ") != "PATH=/bin GH_HOST=ghe.corp.example" {
+		t.Errorf("another host: %v", got)
+	}
+}

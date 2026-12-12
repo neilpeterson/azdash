@@ -34,7 +34,7 @@ panes:
 
 | Setting | Meaning |
 |---|---|
-| `server` | The server's host name. Add `,port` if it isn't the usual one (a Managed Instance's public endpoint uses `,3342`). |
+| `server` | The server's host name, ending in `.database.windows.net` (or `.sql.azuresynapse.net`, `.datawarehouse.fabric.microsoft.com`): termetry sends your Azure token only there. Add `,port` if it isn't the usual one (a Managed Instance's public endpoint uses `,3342`). |
 | `database` | The database's name. |
 
 For a database's CPU, DTU or connections, use an [Azure metric](azure.md#metrics) instead.

@@ -31,6 +31,7 @@ import (
 	mssql "github.com/microsoft/go-mssqldb"
 
 	"github.com/neilpeterson/termetry/internal/connect"
+	"github.com/neilpeterson/termetry/internal/connect/auth"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 	"github.com/neilpeterson/termetry/internal/guard"
@@ -51,6 +52,18 @@ const (
 
 // Scope is the token's audience: Azure SQL.
 const Scope = "https://database.windows.net/.default"
+
+// Hosts are where that token may go: the endpoints that accept its
+// audience (Azure SQL Database and Managed Instance, Synapse, Fabric). They
+// keep these names behind a private endpoint too. A file someone shares
+// can't send the viewer's token anywhere else (#260).
+var Hosts = []string{".database.windows.net", ".sql.azuresynapse.net", ".datawarehouse.fabric.microsoft.com"}
+
+// serverHost is a server setting's host, without its ,port.
+func serverHost(server string) string {
+	h, _, _ := strings.Cut(server, ",")
+	return h
+}
 
 // prelude declares the window's variables from the query's parameters
 // (@p1…@p3), in front of the query and on its first line, so SQL Server's
@@ -128,6 +141,9 @@ func readSettings(cfg json.RawMessage) (settings, error) {
 		case "server":
 			if !hostRE.MatchString(v) && !placeholder.MatchString(v) {
 				return s, fmt.Errorf("server %q: use the host name, with an optional ,port (<server>.database.windows.net), without a scheme or a path", v)
+			}
+			if !auth.HostIn(serverHost(placeholder.ReplaceAllString(v, "x")), Hosts) {
+				return s, fmt.Errorf("server %q: termetry signs in to SQL Server with your Azure token, so only to %s", v, auth.Hosts(Hosts))
 			}
 			s.Server = strings.ToLower(v)
 		case "database":
@@ -233,6 +249,9 @@ func (c *Connection) token(ctx context.Context) (string, error) {
 	defer c.mu.Unlock()
 	if c.tok != "" && time.Until(c.expires) > 5*time.Minute {
 		return c.tok, nil
+	}
+	if h := serverHost(c.s.Server); !auth.HostIn(h, Hosts) { // checked on load too; never ask for a token for another host (#260)
+		return "", &Error{Msg: "termetry signs in to SQL Server with your Azure token, so only to " + auth.Hosts(Hosts) + ", and " + h + " isn't one"}
 	}
 	get := c.c.Token
 	if get == nil {

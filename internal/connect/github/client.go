@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -103,6 +105,7 @@ func ghToken(ctx context.Context, host string) (string, error) {
 	defer cancel()
 	var out, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", host)
+	cmd.Env = ghEnv(host, os.Environ())
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -118,6 +121,34 @@ func ghToken(ctx context.Context, host string) (string, error) {
 		return "", signIn(host)
 	}
 	return tok, nil
+}
+
+// tokenVars are the environment tokens gh hands out before its stored ones.
+var tokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+// ghEnv is the environment gh runs in to give host's token (#260). gh
+// returns GH_ENTERPRISE_TOKEN for any host but github.com, so a host a
+// dashboard file names could collect it: for a host other than github.com
+// and the user's own $GH_HOST, the token variables are left out, and only a
+// token stored by `gh auth login --hostname <host>` is returned.
+func ghEnv(host string, env []string) []string {
+	h := strings.ToLower(host)
+	if h == "" || h == "github.com" {
+		return env
+	}
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "GH_HOST="); ok && strings.EqualFold(v, h) {
+			return env
+		}
+	}
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if !slices.Contains(tokenVars, name) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // loginCommand is what to run to sign in to host.
