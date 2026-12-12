@@ -119,21 +119,24 @@ func sample(t *testing.T) *config.Dashboard {
 
 // run executes a command tree synchronously, feeding results back in (ticks
 // are skipped).
+// timerMsg is what a timer answers in tests: at once, and nothing reads it,
+// so run waits for every other command however slow, and drops timers by
+// what they are, not how long they take (#242).
+type timerMsg struct{}
+
+func init() {
+	tick = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd {
+		return func() tea.Msg { return timerMsg{} }
+	}
+}
+
+// run runs cmd to completion and feeds the messages the app reads back in,
+// with the commands they return; timers (timerMsg) are dropped.
 func run(m *Model, cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
-	// A timer (refresh, the loading count, animation) sleeps before it
-	// answers; tests don't wait for one.
-	got := make(chan tea.Msg, 1)
-	go func() { got <- cmd() }()
-	var msg tea.Msg
-	select {
-	case msg = <-got:
-	case <-time.After(100 * time.Millisecond):
-		return
-	}
-	switch msg := msg.(type) {
+	switch msg := cmd().(type) {
 	case tea.BatchMsg:
 		for _, c := range msg {
 			run(m, c)
