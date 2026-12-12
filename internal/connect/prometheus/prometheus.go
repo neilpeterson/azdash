@@ -51,17 +51,19 @@ func (*Connector) Type() string { return Type }
 
 // settings are a connection's settings.
 type settings struct {
-	URL  string          `json:"url"`
-	Auth json.RawMessage `json:"auth,omitempty"`
+	URL            string          `json:"url"`
+	Auth           json.RawMessage `json:"auth,omitempty"`
+	ScrapeInterval string          `json:"scrapeInterval,omitempty"`
 }
 
-// ConfigSchema: url and an auth block.
+// ConfigSchema: url, an auth block and the scrape interval.
 func (*Connector) ConfigSchema() json.RawMessage {
 	b, _ := json.Marshal(map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"url"},
 		"properties": map[string]any{
-			"url":    map[string]any{"type": "string", "description": "the server's root, where /api/v1/query is found: https://, or http:// to this machine only (a kubectl port-forward)"},
-			auth.Key: auth.Schema(),
+			"url":            map[string]any{"type": "string", "description": "the server's root, where /api/v1/query is found: https://, or http:// to this machine only (a kubectl port-forward)"},
+			auth.Key:         auth.Schema(),
+			"scrapeInterval": map[string]any{"type": "string", "description": "how often the server scrapes its targets, as Grafana's data source setting: 15s (the default), 30s, 1m. The step is never shorter, and $__rate_interval is computed from it"},
 		},
 	})
 	return b
@@ -82,15 +84,16 @@ func (*Connector) QuerySchema() json.RawMessage {
 
 // readSettings parses and checks a connection's settings.
 func readSettings(cfg json.RawMessage) (settings, *url.URL, auth.Config, error) {
+	const takes = "a prometheus connection takes url, auth and scrapeInterval"
 	var raw map[string]json.RawMessage
 	if len(cfg) > 0 {
 		if err := json.Unmarshal(cfg, &raw); err != nil {
-			return settings{}, nil, auth.Config{}, errors.New("a prometheus connection takes url and auth")
+			return settings{}, nil, auth.Config{}, errors.New(takes)
 		}
 	}
 	for k := range raw {
-		if k != "url" && k != auth.Key {
-			return settings{}, nil, auth.Config{}, fmt.Errorf("unknown setting %q: a prometheus connection takes url and auth", k)
+		if k != "url" && k != auth.Key && k != "scrapeInterval" {
+			return settings{}, nil, auth.Config{}, fmt.Errorf("unknown setting %q: %s", k, takes)
 		}
 	}
 	var s settings
@@ -112,11 +115,26 @@ func readSettings(cfg json.RawMessage) (settings, *url.URL, auth.Config, error) 
 	if strings.HasSuffix(u.Path, "/api/v1") {
 		return s, nil, auth.Config{}, fmt.Errorf("url %q: leave out /api/v1; termetry adds it", s.URL)
 	}
+	if _, err := scrapeOf(s); err != nil {
+		return s, nil, auth.Config{}, err
+	}
 	a, err := auth.Parse(s.Auth)
 	if err != nil {
 		return s, nil, auth.Config{}, err
 	}
 	return s, u, a, nil
+}
+
+// scrapeOf is a connection's scrape interval: scrapeInterval, else 15s.
+func scrapeOf(s settings) (time.Duration, error) {
+	if s.ScrapeInterval == "" {
+		return defaultScrape, nil
+	}
+	d, err := time.ParseDuration(s.ScrapeInterval)
+	if err != nil || d < time.Second {
+		return 0, fmt.Errorf("scrapeInterval %q: use a duration of a second or more, such as 15s, 30s or 1m", s.ScrapeInterval)
+	}
+	return d, nil
 }
 
 func (*Connector) CheckConfig(cfg json.RawMessage) error {
@@ -180,10 +198,11 @@ func Allowlist(u *url.URL) guard.List {
 // Open opens a connection. Settings were checked when the file loaded; a
 // bad one here fails each query with why.
 func (c *Connector) Open(name string, cfg json.RawMessage, _ connect.Env) (connect.Connection, error) {
-	_, u, a, err := readSettings(cfg)
+	st, u, a, err := readSettings(cfg)
 	if err != nil {
 		return nil, err
 	}
+	scrape, _ := scrapeOf(st)
 	s, err := a.Open(auth.Options{AzureScope: AzureScope})
 	if err != nil {
 		return nil, err
@@ -197,6 +216,7 @@ func (c *Connector) Open(name string, cfg json.RawMessage, _ connect.Env) (conne
 		key:    connect.SettingsKey(Type, b.Bytes()),
 		client: &http.Client{Transport: auth.Transport(Allowlist(u), s, c.Transport), Timeout: timeout},
 		now:    c.Now,
+		scrape: scrape,
 	}, nil
 }
 
@@ -212,6 +232,7 @@ type Connection struct {
 	key    string
 	client *http.Client
 	now    func() time.Time
+	scrape time.Duration // the scrape interval: the shortest step
 }
 
 var (

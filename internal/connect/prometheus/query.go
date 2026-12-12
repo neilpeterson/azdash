@@ -26,14 +26,16 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 	if err != nil {
 		return nil, err
 	}
-	p := url.Values{"query": {v.PromQL}}
 	path := "/api/v1/query"
 	var start, end time.Time
 	step := w.Grain
+	if step <= 0 {
+		step = time.Minute
+	}
+	// as Grafana's min interval, the scrape interval floors the step (#220)
+	step = max(step, c.scrape)
+	p := url.Values{"query": {expand(v.PromQL, step, c.scrape, w.End.Sub(w.Start))}}
 	if v.Kind == "range" {
-		if step <= 0 {
-			step = time.Minute
-		}
 		// every evaluation time is a multiple of the step, in the window
 		start, end = w.Start.Truncate(step), w.End.Add(-time.Nanosecond).Truncate(step)
 		if end.Before(start) {

@@ -235,7 +235,7 @@ panes:
     query:
       connection: my-prom
       kind: range
-      promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))
+      promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[$__rate_interval]))
       legend: "{{namespace}}"
 
   - title: memory by pod
