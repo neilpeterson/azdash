@@ -549,12 +549,14 @@ func (c *Connection) Incremental(q connect.Query) bool {
 func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time) frame.Frame {
 	size := max(1, int(math.Ceil(float64(w.End.Sub(w.Start))/float64(w.Grain))))
 	dims := map[string][]float64{}
+	has := map[string][]bool{} // buckets with a point: the rest are filled by frame.Fill
 	var keys []string
 	last := -1
 	for _, ts := range resp.Series {
 		vals := dims[ts.Dim]
 		if vals == nil {
 			vals = make([]float64, size)
+			has[ts.Dim] = make([]bool, size)
 			keys = append(keys, ts.Dim)
 		}
 		for _, p := range ts.Points {
@@ -563,6 +565,7 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 				continue
 			}
 			vals[i] += p.Value
+			has[ts.Dim][i] = true
 			last = max(last, i)
 		}
 		dims[ts.Dim] = vals
@@ -579,14 +582,19 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 		Meta:   frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain},
 	}
 	for _, k := range keys {
-		vals := make([]any, n)
-		for i := range vals {
-			vals[i] = dims[k][i]
-		}
 		agg := q.Aggregation
 		if agg == "" {
 			agg = "sum"
 		}
+		// a bucket with no point is 0 for sum and count, else carries the
+		// last value forward: an average's gap never dives to 0 (#264)
+		vals := make([]any, n)
+		for i := range vals {
+			if has[k][i] {
+				vals[i] = dims[k][i]
+			}
+		}
+		frame.Fill(vals, agg)
 		fl := frame.Field{Name: q.Metric, Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: resp.Unit, Aggregation: agg}}
 		if q.Split != "" {
 			fl.Labels = map[string]string{q.Split: k}
