@@ -11,11 +11,12 @@ import (
 )
 
 // TestOnlyConnectorsImportAzure: the core knows nothing about Azure. Only
-// the azure connector, the Azure clients themselves and the binary's
+// the azure connector, the Azure clients themselves, the shared sign-in
+// layer (its azure method is the Azure CLI sign-in, #217) and the binary's
 // wiring may import internal/azure (tests included).
 func TestOnlyConnectorsImportAzure(t *testing.T) {
 	const azure = "github.com/neilpeterson/termetry/internal/azure"
-	allowed := map[string]bool{"internal/azure": true, "internal/connect/azure": true, "cmd/termetry": true}
+	allowed := map[string]bool{"internal/azure": true, "internal/connect/azure": true, "internal/connect/auth": true, "cmd/termetry": true}
 	root := filepath.Join("..", "..")
 	checked := 0
 	for _, top := range []string{"internal", "cmd"} {

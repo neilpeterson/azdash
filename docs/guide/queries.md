@@ -1,6 +1,6 @@
 # Queries
 
-A query says what data to fetch, and its `connection` says [where from](connections/README.md). The rest depends on the source: [Azure](connections/azure.md), [GitHub](connections/github.md) or [SQL Server](connections/sqlserver.md).
+A query says what data to fetch, and its `connection` says [where from](connections/README.md). The rest depends on the source: [Azure](connections/azure.md), [GitHub](connections/github.md), [SQL Server](connections/sqlserver.md) or [Prometheus](connections/prometheus.md).
 
 ## Several queries
 

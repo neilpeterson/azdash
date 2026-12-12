@@ -4,7 +4,8 @@
 //
 // It answers azure-shaped queries (metrics and logs) and github ones
 // (issues, prs, runs: made-up items through the github connector's own
-// frames), and ignores keys it doesn't know. It doesn't run sqlserver
+// frames) and prometheus ones (range, instant: made-up series through the
+// prometheus connector's own frames), and ignores keys it doesn't know. It doesn't run sqlserver
 // queries (#98). Every value is a function of the query and the time bucket,
 // never of the clock or a random seed, so refreshes, zooms, a previous
 // window and tests all see the same numbers. Shapes are chosen from names:
@@ -20,6 +21,7 @@ import (
 
 	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/connect/github"
+	"github.com/neilpeterson/termetry/internal/connect/prometheus"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
@@ -109,6 +111,12 @@ func read(q connect.Query) query {
 // <placeholder> brackets, and says the data is demo data.
 func (c *Connection) Describe(q connect.Query) connect.Description {
 	v := read(q)
+	if prometheus.IsQuery(q.Fields) {
+		d := prometheus.Describe("", q.Fields)
+		d.Caption += " · " + Caption
+		d.From = Caption
+		return d
+	}
 	if github.IsKind(v.Kind) {
 		d := github.Describe(v.Kind, "", q.Fields)
 		d.Caption += " · " + Caption
@@ -163,6 +171,9 @@ func (c *Connection) Query(_ context.Context, q connect.Query, w data.Window) ([
 	now := c.now()
 	if v.Kind == "sql" {
 		return nil, errors.New("the demo doesn't run SQL queries")
+	}
+	if prometheus.IsQuery(q.Fields) {
+		return prometheus.DemoFrames(q.Fields, w, now)
 	}
 	if github.IsKind(v.Kind) {
 		return github.Frames(q.Fields, github.DemoItems(q.Fields, w), w, now), nil

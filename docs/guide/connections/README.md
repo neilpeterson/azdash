@@ -7,6 +7,7 @@ A connection is where data comes from. termetry signs in with tools you already 
 | [`azure`](azure.md) | Azure Monitor metrics, Log Analytics and Application Insights logs | `az login` |
 | [`github`](github.md) | Issues, pull requests and Actions runs | `gh auth login` |
 | [`sqlserver`](sqlserver.md) | SQL queries on Azure SQL and SQL Server | `az login` |
+| [`prometheus`](prometheus.md) | PromQL on Prometheus and Azure Monitor managed Prometheus | `az login`, or nothing for your own server |
 
 Declare a connection under `connections:`, with any name you like. Then use that name as each query's `connection`:
 
@@ -36,6 +37,7 @@ What else goes in the query depends on the connection's type:
 | `azure` | `metrics` or `logs` |
 | `github` | `issues`, `prs` or `runs` |
 | `sqlserver` | `sql` |
+| `prometheus` | `range` or `instant` |
 
 ## Share connections between dashboards
 

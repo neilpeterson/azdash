@@ -267,7 +267,7 @@ func TestDemoWritesNothing(t *testing.T) {
 func TestDemoCommand(t *testing.T) {
 	isolate(t)
 	var out, errb bytes.Buffer
-	if code := run([]string{"demo", "nope"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, demo`) {
+	if code := run([]string{"demo", "nope"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, kubernetes, demo`) {
 		t.Errorf("unknown sample: %d %s", code, errb.String())
 	}
 	if code := run([]string{"demo", "a", "b"}, &out, &errb); code != 2 {

@@ -203,6 +203,52 @@ panes:
 
 `count` turns a list into a chart over time, and `split` draws a line for each state. See [GitHub](connections/github.md).
 
+#### Prometheus
+
+You need a Prometheus server. On AKS, that's usually an Azure Monitor workspace with managed Prometheus. Sign in:
+
+```bash
+az login
+```
+
+Find the workspace's query endpoint:
+
+```bash
+az resource show --resource-group <resource-group> --name <workspace> --resource-type Microsoft.Monitor/accounts --query properties.metrics.prometheusQueryEndpoint --output tsv
+```
+
+Save this as `first.yaml`, with your own endpoint:
+
+```yaml
+name: first prometheus dashboard
+range: 1h
+connections:
+  my-prom:
+    type: prometheus
+    url: https://<workspace>.<region>.prometheus.monitor.azure.com
+    auth:
+      type: azure
+panes:
+  - title: CPU by namespace (cores)
+    type: line
+    width: full
+    query:
+      connection: my-prom
+      kind: range
+      promql: sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))
+      legend: "{{namespace}}"
+
+  - title: memory by pod
+    type: table
+    width: full
+    query:
+      connection: my-prom
+      kind: instant
+      promql: topk(10, sum by (namespace, pod) (container_memory_working_set_bytes{container!=""}))
+```
+
+`range` draws a query over time, and `instant` lists the latest value of each series. For your own Prometheus, set `url` to its address, such as `http://localhost:9090` with a `kubectl port-forward`, and remove `auth`. See [Prometheus](connections/prometheus.md).
+
 <!-- /tabs -->
 
 Now open it:
@@ -253,6 +299,18 @@ Leave the dashboard open, and open `first.yaml` in your editor beside it. Add th
       connection: my-repo
       kind: issues
       count: created
+```
+
+#### Prometheus
+
+```yaml
+  - title: running pods
+    type: stat
+    height: 11
+    query:
+      connection: my-prom
+      kind: instant
+      promql: sum(kube_pod_status_phase{phase="Running"})
 ```
 
 <!-- /tabs -->
@@ -311,6 +369,21 @@ In `open issues`, show `comments` as a meter that turns amber at 5 and red at 10
           thresholds:
             warn: 5
             critical: 10
+```
+
+#### Prometheus
+
+In `memory by pod`, show `value` in bytes as a meter that turns amber at 500 MB and red at 1 GB:
+
+```yaml
+    fields:
+      overrides:
+        - match: value
+          unit: bytes
+          display: meter
+          thresholds:
+            warn: 500000000
+            critical: 1000000000
 ```
 
 <!-- /tabs -->
@@ -393,6 +466,28 @@ connections:
   go-gh:
     type: github
     repo: cli/go-gh
+```
+
+#### Prometheus
+
+```yaml
+parameters:
+  - name: env
+    type: choice
+    choices:
+      - prod
+      - preprod
+connections:
+  prod:
+    type: prometheus
+    url: https://<prod-workspace>.<region>.prometheus.monitor.azure.com
+    auth:
+      type: azure
+  preprod:
+    type: prometheus
+    url: https://<preprod-workspace>.<region>.prometheus.monitor.azure.com
+    auth:
+      type: azure
 ```
 
 <!-- /tabs -->

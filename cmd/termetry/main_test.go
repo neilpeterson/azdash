@@ -128,7 +128,7 @@ func TestNewFrom(t *testing.T) {
 		}
 	}
 	errb.Reset()
-	if code := run([]string{"new", "-from", "nope", "x"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, demo`) {
+	if code := run([]string{"new", "-from", "nope", "x"}, &out, &errb); code != 1 || !strings.Contains(errb.String(), `no sample named "nope"; samples: edge, webapp-sql, aks, functions-servicebus, kubernetes, demo`) {
 		t.Errorf("unknown sample: %d %s", code, errb.String())
 	}
 	if _, err := os.Stat("x.yaml"); err == nil {

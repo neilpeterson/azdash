@@ -45,7 +45,7 @@ Replace each `<placeholder>` with your own value. Every example in these guides 
 ## The parts of a pane
 
 - **`type`** is how the data is drawn: [line](panes/line.md), [table](panes/table.md), [stat](panes/stat.md), [bar](panes/bar.md), [pie](panes/pie.md), [heatmap](panes/heatmap.md) or [text](panes/text.md).
-- **`query`** is the data to fetch. Its `connection` names the source, such as Azure, GitHub or SQL Server, and the rest depends on that source. See [Connections](connections/README.md) and [Queries](queries.md).
+- **`query`** is the data to fetch. Its `connection` names the source, such as Azure, GitHub, SQL Server or Prometheus, and the rest depends on that source. See [Connections](connections/README.md) and [Queries](queries.md).
 - **`fields`** is how values look: units, decimals, colors and names. See [Field settings](fields.md).
 
 Any pane type can draw any query whose data fits. If it doesn't fit, the pane says why.
