@@ -289,14 +289,14 @@ func TestParamsDiscovered(t *testing.T) {
 	ch := connect.FakeChooser{Fake: conn(5), ChoiceFn: func(q connect.ChoiceQuery) ([]connect.Choice, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		lists = append(lists, q.Type+":"+q.Subscription)
+		lists = append(lists, q.Type+":"+q.Within)
 		if fail {
 			return nil, errors.New("denied")
 		}
 		if q.Type == "subscription" {
 			return []connect.Choice{{Value: subA, Label: "alpha"}, {Value: subB, Label: "bravo"}, {Value: "bad value'", Label: "x"}}, nil
 		}
-		return []connect.Choice{{Value: "rg-" + q.Subscription[len(q.Subscription)-1:]}}, nil
+		return []connect.Choice{{Value: "rg-" + q.Within[len(q.Within)-1:]}}, nil
 	}}
 	d := parse(t, `name: disc
 parameters:

@@ -345,6 +345,7 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 	if err != nil {
 		return nil, c.explain(ctx, err)
 	}
+	connect.AggregationsFromNames(&f)
 	if series {
 		f.Meta.Type, f.Meta.Grain = frame.SeriesLong, w.Grain
 	}

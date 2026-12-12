@@ -279,7 +279,7 @@ func longRows(w data.Window, ok bool) []frame.Frame {
 	f := frame.Frame{Meta: frame.Meta{Type: frame.SeriesLong, Grain: w.Grain}, Fields: []frame.Field{
 		{Name: "TimeGenerated", Type: frame.Time, Values: ts},
 		{Name: "ResultCode", Type: frame.String, Values: codes},
-		{Name: "count_", Type: frame.Number, Values: counts},
+		{Name: "count_", Type: frame.Number, Values: counts, Config: frame.FieldConfig{Aggregation: "count"}}, // as the azure connector sets it
 	}}
 	if !ok { // make-series output: arrays in a column
 		nested := make([]any, len(ts))

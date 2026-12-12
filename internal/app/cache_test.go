@@ -29,7 +29,7 @@ panes:
 `)
 	}
 	prod, def := conn(5), conn(5)
-	prod.N, prod.K, def.K = "prod", "azure:1", "azure:2"
+	prod.N, def.N, prod.K, def.K = "prod", "azure", "azure:1", "azure:2"
 	dir := t.TempDir()
 	start := func(d *config.Dashboard) *Model {
 		// azure is opened up front, as cmd/termetry does: the file's
