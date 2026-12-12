@@ -153,7 +153,11 @@ func TestNewFrom(t *testing.T) {
 		t.Fatal(errb.String())
 	}
 	got, _ := os.ReadFile("plain.yaml")
-	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", fmt.Sprintf("version: %d\nname: plain", config.Version), 1), "termetry examples/sample.yaml", "termetry plain", 1); string(got) != want {
+	nl := "\n" // a Windows checkout has CRLF, and version: follows the file's line ending
+	if bytes.Contains(examples.Sample, []byte("\r\n")) {
+		nl = "\r\n"
+	}
+	if want := strings.Replace(strings.Replace(string(examples.Sample), "name: sample", fmt.Sprintf("version: %d%sname: plain", config.Version, nl), 1), "termetry examples/sample.yaml", "termetry plain", 1); string(got) != want {
 		t.Errorf("plain new isn't the edge sample, with version: first:\n%s", got)
 	}
 	if got, _ := os.ReadFile("crlf.yaml"); !bytes.Contains(got, []byte(fmt.Sprintf("\nversion: %d\r\nname: crlf\r\n", config.Version))) {
