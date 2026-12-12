@@ -101,7 +101,7 @@ termetry puts `let _start`, `let _end` (the range, UTC) and `let _grain` (the ra
 ## Craft
 
 - **Pick the aggregation for the question.** Counts and requests: `sum`. Latency: `avg`, or a percentile in KQL. Capacity, CPU, memory, queue depth, anything with a ceiling: `max` (an average hides the saturation you're looking for), or both `avg` and `max` as two queries.
-- **Units and thresholds** go in `fields:`: `unit: ms` under `defaults`, and `warn: 500` and `critical: 1000` under its `thresholds`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. Add `good: high` to `thresholds` for things where lower is worse (availability).
+- **Units and thresholds** go in `fields:`: `unit: ms` under `defaults`, and `warn: 500` and `critical: 1000` under its `thresholds`. Units: `count`, `ms`, `seconds`, `percent`, `ratio` (0–1 shown as %), `bytes`, `bytes/s`, `count/s`. Add `good: high` to `thresholds` for things where lower is worse (availability). `defaults` apply to every field; `overrides` is a list, each `match:` naming one field exactly (a column or series name) with its own settings, such as `- {match: code, mapping: http-status}` or `- {match: elapsed, display: meter}`.
 - **One y-axis per chart**: chart like with like. Requests and latency belong in two panes.
 - **Split for the dimension people ask about** (status class, region, instance). A split shows its five largest values and sums the rest into `other`; a status-class split (`2xx`, `4xx`, `5xx`) is colored by status.
 - **Several resources or metrics on one chart**: `queries:` with a `label:` on each.
