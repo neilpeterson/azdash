@@ -122,12 +122,12 @@ func TestConformance(t *testing.T) {
 	c := &Connector{Transport: &fake{}, Token: func(context.Context, string) (string, error) { return "", signIn("github.com") }}
 	conn, _ := c.Open("gh", json.RawMessage(`{"repo":"o/r"}`), connect.Env{})
 	_, err := conn.Query(context.Background(), q(`{"kind":"issues"}`), w)
-	if got := connect.SignInCommand(err); got != "gh auth login" {
+	if got := connecttest.SignInCommand(err); got != "gh auth login" {
 		t.Errorf("not signed in: %v asks for %q", err, got)
 	}
 	connecttest.Error(t, err)
 	_, err = open(t, &fake{status: 401}, `{"repo":"o/r"}`).Query(context.Background(), q(`{"kind":"issues"}`), w)
-	if got := connect.SignInCommand(err); got != "gh auth login" {
+	if got := connecttest.SignInCommand(err); got != "gh auth login" {
 		t.Errorf("401: %v asks for %q", err, got)
 	}
 	connecttest.Error(t, err)
@@ -375,7 +375,7 @@ func TestErrors(t *testing.T) {
 	conn, _ := c.Open("gh", json.RawMessage(`{"repo":"o/r","host":"github.example.com"}`), connect.Env{})
 	_, err = conn.Query(context.Background(), q(`{"kind":"issues"}`), w)
 	conn.Query(context.Background(), q(`{"kind":"issues"}`), w)
-	if asked != 2 || connect.SignInCommand(err) != "gh auth login --hostname github.example.com" || !strings.Contains(err.Error(), "github.example.com") {
+	if asked != 2 || connecttest.SignInCommand(err) != "gh auth login --hostname github.example.com" || !strings.Contains(err.Error(), "github.example.com") {
 		t.Errorf("asked %d times; %v", asked, err)
 	}
 	// Signed in: the token is asked for once.

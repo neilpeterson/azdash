@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neilpeterson/termetry/internal/connect/azure"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // defaultRows is how many rows a row-returning logs query gets, unless it
-// takes fewer; maxRows matches the azure connector's row cap.
-const defaultRows, maxRows = 50, 200
+// takes fewer; at most the azure connector's row cap.
+const defaultRows = 50
 
 // plan is what the demo reads from a KQL query: the table, the columns
 // (project and extend), a summarize, its order and a row limit.
@@ -585,7 +586,7 @@ func rows(q query, p plan, w data.Window) frame.Frame {
 	}
 	n := defaultRows
 	if p.take > 0 {
-		n = min(p.take, maxRows)
+		n = min(p.take, azure.RowCap)
 	}
 	base := seed(q.Resource, q.Workspace, p.table)
 	const step = 7

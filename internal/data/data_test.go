@@ -51,7 +51,7 @@ func TestZoomWindow(t *testing.T) {
 	if w.Grain != 30*time.Minute || w.Start.Minute()%30 != 0 {
 		t.Errorf("3d zoom: %+v", w)
 	}
-	if n := w.End.Sub(w.Start) / w.Grain; n > MaxPoints+1 {
+	if n := w.End.Sub(w.Start) / w.Grain; n > maxPoints+1 {
 		t.Errorf("too many points: %d", n)
 	}
 }

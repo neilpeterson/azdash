@@ -62,7 +62,7 @@ func init() { guard.SetAuditPath("") }
 
 func TestMetricsRecorded(t *testing.T) {
 	tr := &replay{file: "metrics_split.json"}
-	c, err := NewWith(staticCred{}, tr)
+	c, err := newWith(staticCred{}, tr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestMetricsRecorded(t *testing.T) {
 
 func TestLogsRecorded(t *testing.T) {
 	tr := &replay{file: "logs_apim.json"}
-	c, _ := NewWith(staticCred{}, tr)
+	c, _ := newWith(staticCred{}, tr)
 	r, err := c.Logs.QueryResource(context.Background(), res, "AzureDiagnostics | take 1", time.Now().Add(-time.Hour), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestErrorMapping(t *testing.T) {
 	}
 	for _, c := range cases {
 		tr := &replay{file: "metrics_split.json", status: c.status, header: c.header}
-		cl, _ := NewWith(staticCred{}, tr)
+		cl, _ := newWith(staticCred{}, tr)
 		_, err := cl.Metrics.List(context.Background(), res, MetricQuery{Name: "Requests", Start: time.Now().Add(-time.Hour), End: time.Now(), Grain: time.Minute})
 		var e *Error
 		if !errors.As(err, &e) || e.Kind != c.kind || e.Msg != c.msg {
@@ -133,7 +133,7 @@ func TestErrorMapping(t *testing.T) {
 
 func TestISOGrain(t *testing.T) {
 	for d, want := range map[time.Duration]string{time.Minute: "PT1M", 5 * time.Minute: "PT5M", time.Hour: "PT1H", 6 * time.Hour: "PT6H", 24 * time.Hour: "P1D"} {
-		if got := ISOGrain(d); got != want {
+		if got := isoGrain(d); got != want {
 			t.Errorf("%v: %s", d, got)
 		}
 	}
@@ -243,7 +243,7 @@ func unguardedClients(t *testing.T, root string) []string {
 // TestBlockedNeverSent drives a client whose request the guard refuses.
 func TestBlockedNeverSent(t *testing.T) {
 	tr := &replay{file: "metrics_split.json"}
-	c, _ := NewWith(staticCred{}, tr)
+	c, _ := newWith(staticCred{}, tr)
 	// A resource path that hits a secret-returning operation is refused.
 	_, err := c.Metrics.List(context.Background(), "/subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/a/listKeys", MetricQuery{Name: "x", Start: time.Now().Add(-time.Hour), End: time.Now(), Grain: time.Minute})
 	var e *Error
@@ -263,7 +263,7 @@ const (
 // workspace query, POST /v1/workspaces/{id}/query.
 func TestLogsWorkspaceRecorded(t *testing.T) {
 	tr := &replay{file: "logs_workspace.json"}
-	c, _ := NewWith(staticCred{}, tr)
+	c, _ := newWith(staticCred{}, tr)
 	r, err := c.Logs.QueryWorkspace(context.Background(), wsGUID, "union * | summarize count() by Type", time.Now().Add(-time.Hour), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestLogsWorkspaceRecorded(t *testing.T) {
 func TestLogsResourceCentricTargets(t *testing.T) {
 	for id, file := range map[string]string{wsARM: "logs_workspace.json", appInsights: "logs_appinsights.json"} {
 		tr := &replay{file: file}
-		c, _ := NewWith(staticCred{}, tr)
+		c, _ := newWith(staticCred{}, tr)
 		r, err := c.Logs.QueryResource(context.Background(), id, "AppRequests | take 2", time.Now().Add(-time.Hour), time.Now())
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
@@ -296,7 +296,7 @@ func TestLogsResourceCentricTargets(t *testing.T) {
 		}
 	}
 	tr := &replay{file: "logs_appinsights.json"}
-	c, _ := NewWith(staticCred{}, tr)
+	c, _ := newWith(staticCred{}, tr)
 	r, _ := c.Logs.QueryResource(context.Background(), appInsights, "AppRequests", time.Now().Add(-time.Hour), time.Now())
 	if r.Cols[4].Type != "bool" || r.Rows[1][2] != "500" {
 		t.Errorf("app insights rows: %+v", r)
@@ -318,7 +318,7 @@ func TestWorkspaceIDs(t *testing.T) {
 func TestBatchRecorded(t *testing.T) {
 	base := "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/<resource-group>/providers/Microsoft.ApiManagement/service/"
 	tr := &replay{file: "metrics_batch.json"}
-	c, err := NewWith(staticCred{}, tr)
+	c, err := newWith(staticCred{}, tr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestBatchRecorded(t *testing.T) {
 		t.Errorf("request %s %s", req.Method, u)
 	}
 	// the same data read on its own
-	single, err := NewWith(staticCred{}, &replay{file: "metrics_split.json"})
+	single, err := newWith(staticCred{}, &replay{file: "metrics_split.json"})
 	if err != nil {
 		t.Fatal(err)
 	}

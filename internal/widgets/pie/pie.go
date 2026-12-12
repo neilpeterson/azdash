@@ -23,7 +23,6 @@ import (
 	"github.com/neilpeterson/termetry/internal/render/pixels"
 	"github.com/neilpeterson/termetry/internal/theme"
 	"github.com/neilpeterson/termetry/internal/widgets"
-	"github.com/neilpeterson/termetry/internal/widgets/bar"
 )
 
 const (
@@ -191,7 +190,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	in := c.Box(r, widgets.Title(p.spec.Title, ctx.Name()), "")
 	widgets.Border(c, r, ctx)
 	caption := ctx.Caption()
-	defer func() { footer(c, r, caption) }()
+	defer func() { widgets.Footer(c, r, caption) }()
 	if widgets.Waiting(c, in, ctx, have, e.Err) {
 		return
 	}
@@ -217,7 +216,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 		top++ // a blank row under the title
 	}
 	if e.Err != nil {
-		c.Text(in.X+side, in.Y, render.Clip(staleText(e.Err), in.W-2*side), render.Accent, false)
+		c.Text(in.X+side, in.Y, render.Clip(widgets.StaleText(e.Err), in.W-2*side), render.Accent, false)
 		top = max(top, in.Y+1)
 	}
 	area := render.Rect{X: in.X + side, Y: top, W: in.W - 2*side, H: in.Y + in.H - top}
@@ -671,7 +670,7 @@ func Percent(v, total float64) string {
 // returns the box drawn.
 func (p *Pane) tooltip(c *render.Canvas, in render.Rect, i int) render.Rect {
 	s := p.slices[i]
-	val := bar.Exact(s.Settings, s.Value)
+	val := widgets.Exact(s.Settings, s.Value)
 	share := strconv.FormatFloat(s.Value/p.total*100, 'f', 1, 64) + "% of total"
 	w := min(max(render.Width(s.Name()), render.Width(val), render.Width(share))+4, in.W)
 	h := 5
@@ -690,22 +689,4 @@ func (p *Pane) tooltip(c *render.Canvas, in render.Rect, i int) render.Rect {
 	c.Text(x+2, y+2, render.Clip(val, w-4), render.Text, false)
 	c.Text(x+2, y+3, render.Clip(share, w-4), render.Dim, false)
 	return box
-}
-
-// footer writes the caption into the box's bottom border.
-func footer(c *render.Canvas, r render.Rect, caption string) {
-	if caption == "" || r.W < 8 {
-		return
-	}
-	y := r.Y + r.H - 1
-	c.Set(r.X+2, y, ' ', render.Border, false)
-	x := c.Text(r.X+3, y, render.Clip(caption, r.W-6), render.Dim, false)
-	c.Set(x, y, ' ', render.Border, false)
-}
-
-func staleText(err error) string {
-	if data.DelayOf(err) > 0 {
-		return "refresh delayed"
-	}
-	return "refresh failed: " + err.Error()
 }

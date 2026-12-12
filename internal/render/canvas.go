@@ -120,7 +120,7 @@ func Safe(s string) string {
 // text is drawn. The caller vets url (internal/widgets/text allows only
 // https); escapes and control characters are refused here too.
 func (c *Canvas) Link(x, y, w int, url string) {
-	if !SafeLink(url) {
+	if !safeLink(url) {
 		return
 	}
 	for i := 0; i < w; i++ {
@@ -130,9 +130,9 @@ func (c *Canvas) Link(x, y, w int, url string) {
 	}
 }
 
-// SafeLink reports whether url can go in an OSC 8 escape: an https URL of
+// safeLink reports whether url can go in an OSC 8 escape: an https URL of
 // printable ASCII with no spaces, so it can't end the escape early.
-func SafeLink(url string) bool {
+func safeLink(url string) bool {
 	if !strings.HasPrefix(url, "https://") || len(url) > 2048 {
 		return false
 	}

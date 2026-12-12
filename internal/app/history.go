@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/neilpeterson/termetry/internal/config"
 	"github.com/neilpeterson/termetry/internal/history"
 	"github.com/neilpeterson/termetry/internal/render"
 )
@@ -24,33 +25,29 @@ func (m *Model) undo() tea.Cmd {
 	if m.o.History == nil {
 		return nil
 	}
-	d, v, err := m.o.History.Undo(m.o.Path)
-	if err != nil {
-		if errors.Is(err, history.ErrNothing) {
-			m.setNote("nothing to undo")
-		} else {
-			m.setNote("undo failed: " + err.Error())
-		}
-		return nil
-	}
-	m.setNote("undid: " + v.Summary)
-	return m.apply(d)
+	return m.step("undo", "undid", history.ErrNothing, m.o.History.Undo)
 }
 
 func (m *Model) redo() tea.Cmd {
 	if m.o.History == nil {
 		return nil
 	}
-	d, v, err := m.o.History.Redo(m.o.Path)
+	return m.step("redo", "redid", history.ErrNothingRedo, m.o.History.Redo)
+}
+
+// step moves through the history with move (Undo or Redo) and says what
+// it did: "undid: …", or "nothing to undo" at the end.
+func (m *Model) step(verb, done string, end error, move func(string) (*config.Dashboard, history.Version, error)) tea.Cmd {
+	d, v, err := move(m.o.Path)
 	if err != nil {
-		if errors.Is(err, history.ErrNothingRedo) {
-			m.setNote("nothing to redo")
+		if errors.Is(err, end) {
+			m.setNote("nothing to " + verb)
 		} else {
-			m.setNote("redo failed: " + err.Error())
+			m.setNote(verb + " failed: " + err.Error())
 		}
 		return nil
 	}
-	m.setNote("redid: " + v.Summary)
+	m.setNote(done + ": " + v.Summary)
 	return m.apply(d)
 }
 

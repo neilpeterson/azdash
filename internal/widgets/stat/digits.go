@@ -74,7 +74,7 @@ func fits(v Value, w int) bool {
 // drawBig draws num in big digits from (x, y), three rows tall: a vertical
 // theme gradient, or flat in the warn or critical color at that level.
 func drawBig(c *render.Canvas, x, y int, num string, ctx widgets.DrawContext, l widgets.Level) {
-	flat, isFlat := widgets.LevelColor(l, ctx.Theme)
+	flat, isFlat := widgets.LevelColor(l)
 	drawBigIn(c, x, y, num, func(row int) render.RGB {
 		if isFlat {
 			return flat
@@ -158,7 +158,7 @@ func drawSpark(c *render.Canvas, x, y, w int, v Value, on *render.RGB, ctx widge
 			f = 0.5 // a flat series sits mid-height
 		}
 		col := ctx.Theme.G.At(float64(j) / float64(max(1, w-1)))
-		if lc, ok := widgets.LevelColor(widgets.LevelOf(v.Config, cv), ctx.Theme); ok {
+		if lc, ok := widgets.LevelColor(widgets.LevelOf(v.Config, cv)); ok {
 			col = lc
 		}
 		if on != nil {

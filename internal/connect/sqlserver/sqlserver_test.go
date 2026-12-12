@@ -331,7 +331,7 @@ func TestErrors(t *testing.T) {
 	}
 	conn, _ := signedOut.Open("db", json.RawMessage(`{"server":"srv.database.windows.net","database":"orders"}`), connect.Env{})
 	_, err := conn.Query(ctx, sqlQuery("SELECT 1"), window)
-	if connect.SignInCommand(err) != "az login" || err.Error() != "not signed in to Azure: run az login" {
+	if connecttest.SignInCommand(err) != "az login" || err.Error() != "not signed in to Azure: run az login" {
 		t.Errorf("signed out: %v", err)
 	}
 	connecttest.Error(t, err)

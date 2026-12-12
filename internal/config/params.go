@@ -84,9 +84,9 @@ func checkDefault(v string) error {
 	return CheckValue(v)
 }
 
-// Substitute replaces each ${name} in s with vals[name]; $${ writes a
+// substitute replaces each ${name} in s with vals[name]; $${ writes a
 // literal ${. An unknown name, or a ${ with no name, is an error.
-func Substitute(s string, vals map[string]string) (string, error) {
+func substitute(s string, vals map[string]string) (string, error) {
 	if !strings.Contains(s, "${") {
 		return s, nil
 	}
@@ -140,9 +140,9 @@ func refs(s string) []string {
 	return out
 }
 
-// SplitValue is the name that stands for a split value in a field's
+// splitValue is the name that stands for a split value in a field's
 // displayName (${value}, #209); a parameter of that name can't be used there.
-const SplitValue = "value"
+const splitValue = "value"
 
 func overrideNames(f *Fields) []*string {
 	var out []*string
@@ -157,7 +157,7 @@ func overrideNames(f *Fields) []*string {
 func substituteAny(v any, vals map[string]string) (any, error) {
 	switch x := v.(type) {
 	case string:
-		return Substitute(x, vals)
+		return substitute(x, vals)
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
@@ -259,7 +259,7 @@ func checkParameters(ps []Parameter) []error {
 					return ""
 				}
 			}
-			out, err := Substitute(s, vals)
+			out, err := substitute(s, vals)
 			if err != nil {
 				pe("%s: %v", key, err)
 				return ""
@@ -359,14 +359,14 @@ func (d *Dashboard) ResolveParams(sel map[string]string) ([]Resolved, error) {
 		r := Resolved{Parameter: p}
 		r.Choices = nil
 		for _, c := range p.Choices {
-			c, err = Substitute(c, vals)
+			c, err = substitute(c, vals)
 			if err != nil {
 				return nil, fmt.Errorf("parameter %s: %w", p.Name, err)
 			}
 			r.Choices = append(r.Choices, c)
 		}
 		for _, f := range []*string{&r.Default, &r.Subscription, &r.Label} {
-			if *f, err = Substitute(*f, vals); err != nil {
+			if *f, err = substitute(*f, vals); err != nil {
 				return nil, fmt.Errorf("parameter %s: %w", p.Name, err)
 			}
 		}
@@ -440,7 +440,7 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 	for i := range c.Panes {
 		p := &c.Panes[i]
 		w := where(i, d.Panes[i])
-		t, err := Substitute(p.Title, vals)
+		t, err := substitute(p.Title, vals)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: title: %w", w, err))
 		}
@@ -448,9 +448,9 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 		// field display names: ${value} is the split value, kept for the
 		// widget to fill in (#209)
 		if p.Fields != nil {
-			fv := map[string]string{SplitValue: "${" + SplitValue + "}"}
+			fv := map[string]string{splitValue: "${" + splitValue + "}"}
 			for k, v := range vals {
-				if k != SplitValue {
+				if k != splitValue {
 					fv[k] = v
 				}
 			}
@@ -458,7 +458,7 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 				if n == nil {
 					return
 				}
-				v, err := Substitute(*n, fv)
+				v, err := substitute(*n, fv)
 				if err != nil {
 					errs = append(errs, fmt.Errorf("%s: %s.displayName: %w", w, at, err))
 				}
@@ -474,7 +474,7 @@ func (d *Dashboard) resolveWith(vals map[string]string) (*Dashboard, error) {
 			qs = []Query{*p.Query}
 		}
 		for j := range qs {
-			v, err := Substitute(qs[j].Connection, vals)
+			v, err := substitute(qs[j].Connection, vals)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: query connection: %w", w, err))
 			}
@@ -599,7 +599,7 @@ func (d *Dashboard) Uses(name string) bool {
 		if has(refs(p.Title)) {
 			return true
 		}
-		if f := p.Fields; f != nil && name != SplitValue {
+		if f := p.Fields; f != nil && name != splitValue {
 			for _, n := range append([]*string{f.Defaults.DisplayName}, overrideNames(f)...) {
 				if n != nil && has(refs(*n)) {
 					return true
@@ -618,22 +618,4 @@ func (d *Dashboard) Uses(name string) bool {
 		}
 	}
 	return false
-}
-
-// UniqueTitles fails when two panes share a title (case-insensitively),
-// after parameters are substituted with their defaults.
-func UniqueTitles(d *Dashboard) error {
-	r, err := d.Resolve(nil)
-	if err != nil {
-		return err
-	}
-	seen := map[string]bool{}
-	for _, p := range r.Panes {
-		k := strings.ToLower(p.Title)
-		if seen[k] {
-			return fmt.Errorf("two panes are titled %q; titles must be unique", p.Title)
-		}
-		seen[k] = true
-	}
-	return nil
 }

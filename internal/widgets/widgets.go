@@ -241,9 +241,9 @@ func (ctx DrawContext) From() string {
 	return ctx.Desc[0].From
 }
 
-// Suffix adds a widget's note to a caption, after a space ("" caption: the
+// suffix adds a widget's note to a caption, after a space ("" caption: the
 // note alone).
-func Suffix(caption, note string) string {
+func suffix(caption, note string) string {
 	if caption == "" {
 		return note
 	}
@@ -339,4 +339,45 @@ func HTTPStatus(code float64) render.RGB {
 		return render.StatusOK
 	}
 	return render.Other
+}
+
+// StaleText is what a pane shows under data kept from an earlier fetch
+// when the latest one failed: "refresh delayed" while it backs off (a
+// throttle), else the failure.
+func StaleText(err error) string {
+	if data.DelayOf(err) > 0 {
+		return "refresh delayed"
+	}
+	return "refresh failed: " + err.Error()
+}
+
+// Footer writes caption into the bottom border of box r.
+func Footer(c *render.Canvas, r render.Rect, caption string) {
+	if caption == "" || r.W < 8 {
+		return
+	}
+	y := r.Y + r.H - 1
+	c.Set(r.X+2, y, ' ', render.Border, false)
+	x := c.Text(r.X+3, y, render.Clip(caption, r.W-6), render.Dim, false)
+	c.Set(x, y, ' ', render.Border, false)
+}
+
+// CappedCaption is the queries' captions, ending "(truncated)" when a
+// query in the window's results (else its parent's, while the window has
+// none) hit its row cap.
+func CappedCaption(ctx DrawContext, results Results) string {
+	s := ctx.Caption()
+	key := ctx.Window.Key
+	if e, ok := results[key]; !ok || e.Frames == nil {
+		if ctx.Parent == nil {
+			return s
+		}
+		key = ctx.Parent.Key
+	}
+	for _, f := range results[key].Frames {
+		if f.Meta.Capped > 0 {
+			return suffix(s, "(truncated)")
+		}
+	}
+	return s
 }

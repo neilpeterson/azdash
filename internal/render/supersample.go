@@ -1,12 +1,12 @@
 package render
 
-// SuperS is how many samples Supersample takes along each side of a pixel
+// superS is how many samples Supersample takes along each side of a pixel
 // (4×4 per pixel).
-const SuperS = 4
+const superS = 4
 
 // Supersample draws a shape into r as half-block pixels: every cell is one
 // pixel wide and two tall, drawn as ▀ with the top pixel as the foreground
-// and the bottom pixel as the background. Each pixel averages SuperS×SuperS
+// and the bottom pixel as the background. Each pixel averages superS×superS
 // samples of shade, called at points in pixel units (x across 0..r.W, y
 // down 0..2*r.H); shade gives the sample's color and coverage (0..1), and
 // what isn't covered shows bg. Cells no sample covers are left as they are,
@@ -15,13 +15,13 @@ const SuperS = 4
 // Pixels are square when cells are twice as tall as wide; a caller that
 // knows the real cell size scales y itself.
 func Supersample(c *Canvas, r Rect, bg RGB, shade func(x, y float64) (RGB, float64)) {
-	const n = SuperS * SuperS
+	const n = superS * superS
 	pixel := func(px, py int) (RGB, bool) {
 		var sr, sg, sb, sa float64
-		for j := 0; j < SuperS; j++ {
-			for i := 0; i < SuperS; i++ {
-				x := float64(px) + (float64(i)+0.5)/SuperS
-				y := float64(py) + (float64(j)+0.5)/SuperS
+		for j := 0; j < superS; j++ {
+			for i := 0; i < superS; i++ {
+				x := float64(px) + (float64(i)+0.5)/superS
+				y := float64(py) + (float64(j)+0.5)/superS
 				col, a := shade(x, y)
 				if a <= 0 {
 					continue

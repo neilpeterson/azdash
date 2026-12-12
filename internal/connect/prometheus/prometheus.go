@@ -10,7 +10,6 @@
 package prometheus
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,13 +217,9 @@ func (c *Connector) Open(name string, cfg json.RawMessage, _ connect.Env) (conne
 	if err != nil {
 		return nil, err
 	}
-	var b bytes.Buffer
-	if json.Compact(&b, cfg) != nil {
-		b.Write(cfg)
-	}
 	return &Connection{
 		name: name, base: u, auth: a.Type, signer: s,
-		key:    connect.SettingsKey(Type, b.Bytes()),
+		key:    connect.SettingsKey(Type, cfg), // it compacts
 		client: &http.Client{Transport: auth.Transport(Allowlist(u), s, c.Transport), Timeout: timeout},
 		now:    c.Now,
 		scrape: scrape,

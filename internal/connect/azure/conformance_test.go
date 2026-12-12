@@ -6,7 +6,6 @@ import (
 	"time"
 
 	az "github.com/neilpeterson/termetry/internal/azure"
-	"github.com/neilpeterson/termetry/internal/connect"
 	"github.com/neilpeterson/termetry/internal/connect/connecttest"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
@@ -38,7 +37,7 @@ func TestConformance(t *testing.T) {
 
 	signIn := &az.FakeMetrics{Err: &az.Error{Kind: az.KindAuth, Msg: "not signed in to Azure: run az login"}}
 	_, err := open(az.Clients{Metrics: signIn}).Query(context.Background(), metrics(res, "Requests", "", ""), w)
-	if got := connect.SignInCommand(err); got != "az login" {
+	if got := connecttest.SignInCommand(err); got != "az login" {
 		t.Errorf("sign-in: %v asks for %q", err, got)
 	}
 	connecttest.Error(t, err)

@@ -237,9 +237,9 @@ func LimitCategories(cs []Category, limit int) []Category {
 	return append(out, other)
 }
 
-// StatusClass reads a category label as an HTTP status class ("2xx",
+// statusClass reads a category label as an HTTP status class ("2xx",
 // "4XX", or a code such as "404"): the class, lower case, and true.
-func StatusClass(label string) (string, bool) {
+func statusClass(label string) (string, bool) {
 	v := strings.ToLower(strings.TrimSpace(label))
 	switch {
 	case len(v) == 3 && v[0] >= '1' && v[0] <= '5' && v[1:] == "xx":
@@ -279,7 +279,7 @@ func StatusCategories(cs []Category) bool {
 // ClassColor is a status category's color, the same in every theme (#111):
 // 2xx ok, 3xx info, 4xx warn, 5xx error, anything else slate.
 func ClassColor(label string) render.Gradient {
-	cl, _ := StatusClass(label)
+	cl, _ := statusClass(label)
 	switch cl {
 	case "2xx":
 		return render.Flat(render.StatusOK)

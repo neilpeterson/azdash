@@ -141,8 +141,8 @@ var (
 	StatusError = Hex("#ff3b4f")
 )
 
-// HSL converts hue (degrees), saturation and lightness (0..1) to RGB.
-func HSL(h, s, l float64) RGB {
+// hsl converts hue (degrees), saturation and lightness (0..1) to RGB.
+func hsl(h, s, l float64) RGB {
 	h = math.Mod(h+360, 360)
 	c := (1 - math.Abs(2*l-1)) * s
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))

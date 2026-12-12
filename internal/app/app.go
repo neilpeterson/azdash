@@ -37,7 +37,7 @@ type Options struct {
 	Now     func() time.Time
 	// Demo, when set, is demo mode: this connection stands in for every
 	// connection, <placeholders> don't block fetching, data refreshes every
-	// DemoRefresh and the header shows a demo badge.
+	// demoRefresh and the header shows a demo badge.
 	Demo connect.Connection
 	// Params are starting parameter values (-param), already checked.
 	Params map[string]string
@@ -54,8 +54,8 @@ type Options struct {
 	Folder string
 }
 
-// DemoRefresh is how often demo mode refreshes, so it looks alive.
-const DemoRefresh = 5 * time.Second
+// demoRefresh is how often demo mode refreshes, so it looks alive.
+const demoRefresh = 5 * time.Second
 
 // Model is the app state.
 type Model struct {
@@ -163,7 +163,7 @@ func New(o Options) *Model {
 		o.Pixels = pixels.New(false, 0, 0)
 	}
 	if o.Demo != nil {
-		o.Loader.Every = DemoRefresh // demo data changes every refresh
+		o.Loader.Every = demoRefresh // demo data changes every refresh
 	}
 	m := &Model{o: o, loading: map[string]time.Time{}, hover: -1, themeIdx: -1, flash: map[int]time.Time{}, conns: map[string]connect.Connection{}}
 	m.dash = o.Dashboard
@@ -229,10 +229,10 @@ type ApplyMsg struct {
 
 // RefreshEvery is how often the app asks the loader what's due (each
 // range refreshes at its own interval, data.Presets): every 60s, or
-// DemoRefresh in demo mode.
+// demoRefresh in demo mode.
 func (m *Model) RefreshEvery() time.Duration {
 	if m.o.Demo != nil {
-		return DemoRefresh
+		return demoRefresh
 	}
 	return data.RefreshEvery
 }

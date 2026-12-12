@@ -198,8 +198,8 @@ func bytesDecimals(v float64, f func(float64) string) string {
 	return f(v) + " " + units[i]
 }
 
-// AxisWidth is the most columns a y-axis label takes (the line pane's yw).
-const AxisWidth = 6
+// axisWidth is the most columns a y-axis label takes (the line pane's yw).
+const axisWidth = 6
 
 // AxisLabels labels the ticks of a y-axis, ascending (#251). Every label shares one scale and one number of decimals, so the
 // ticks read as distinct, evenly spaced values (0.04 0.08 0.12, never
@@ -212,7 +212,7 @@ const AxisWidth = 6
 //     largest of the unit's scales (a count's plain, k, M, B; bytes' B, KB,
 //     MB…; ms or s) its value reaches, and an automatic choice of decimals
 //     drops trailing zeros: 0 500 1k 1.5k 2k; 100% 95% 90%; 0.05 0.1 0.15.
-//     When that doesn't fit AxisWidth, one scale for every label: the
+//     When that doesn't fit axisWidth, one scale for every label: the
 //     largest the top reaches that fits, else the shortest; a count axis
 //     too small to fit plainly takes m, µ or n (50µ);
 //   - zero is 0 with its unit (0, 0ms, 0%), never 0.00 or 0k.
@@ -253,7 +253,7 @@ func AxisLabels(ticks []float64, unit string, decimals int) []string {
 			tiny = append(tiny, axisScale{mul: 1, div: p.div, suf: p.suf + suf})
 		}
 	}
-	if l := perLabel(ticks, step, decimals, cands); maxWidth(l) <= AxisWidth {
+	if l := perLabel(ticks, step, decimals, cands); maxWidth(l) <= axisWidth {
 		return l
 	}
 	var best []string
@@ -268,9 +268,9 @@ func AxisLabels(ticks []float64, unit string, decimals int) []string {
 		reached := m >= mag
 		switch {
 		case best == nil:
-		case w <= AxisWidth && bestW > AxisWidth: // fitting beats not fitting
-		case w > AxisWidth && bestW > AxisWidth && w < bestW: // neither fits: the shorter
-		case w <= AxisWidth && bestW <= AxisWidth && reached && mag > bestMag: // both fit: the larger the top reaches
+		case w <= axisWidth && bestW > axisWidth: // fitting beats not fitting
+		case w > axisWidth && bestW > axisWidth && w < bestW: // neither fits: the shorter
+		case w <= axisWidth && bestW <= axisWidth && reached && mag > bestMag: // both fit: the larger the top reaches
 		default:
 			return
 		}
@@ -279,7 +279,7 @@ func AxisLabels(ticks []float64, unit string, decimals int) []string {
 	for _, c := range cands {
 		try(c)
 	}
-	if bestW > AxisWidth && m > 0 && m < 1 {
+	if bestW > axisWidth && m > 0 && m < 1 {
 		best = nil
 		for _, c := range tiny {
 			if c.div <= m || c == tiny[len(tiny)-1] {
@@ -434,8 +434,8 @@ func Grain(d time.Duration) string {
 	}
 }
 
-// Dur formats a span: 12m, 3.5h, 2.0d.
-func Dur(d time.Duration) string {
+// dur formats a span: 12m, 3.5h, 2.0d.
+func dur(d time.Duration) string {
 	switch {
 	case d >= 48*time.Hour:
 		return fmt.Sprintf("%.1fd", d.Hours()/24)
@@ -453,7 +453,7 @@ func Window(a, b time.Time) string {
 	if b.Sub(a) > 20*time.Hour {
 		l = "Jan 2 3:04 PM"
 	}
-	return a.Format(l) + " → " + b.Format(l) + "  (" + Dur(b.Sub(a)) + ")"
+	return a.Format(l) + " → " + b.Format(l) + "  (" + dur(b.Sub(a)) + ")"
 }
 
 // NiceZero returns a 0-based axis with 4 round steps covering mx, like

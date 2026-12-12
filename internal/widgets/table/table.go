@@ -696,7 +696,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 
 	y0 := inner.Y + 2
 	if e.Err != nil && inner.H > 4 {
-		c.Text(inner.X, y0, render.Clip("refresh failed: "+e.Err.Error(), inner.W), render.Accent, false)
+		c.Text(inner.X, y0, render.Clip(widgets.StaleText(e.Err), inner.W), render.Accent, false)
 		y0++
 	}
 	page := max(1, in.Y+in.H-y0)
@@ -732,14 +732,14 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 			case Duration:
 				if f, ok := num(row[i]); ok && w < 1+meterW+render.Width(s) { // squeezed: the value alone
 					fg := render.Title
-					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i])); ok {
 						fg = lc
 					}
 					c.RightText(x+w, y, render.Clip(s, w), fg, false)
 				} else if ok { // blank when the log has no duration
 					vw := w - 1 - meterW
 					fg, g := render.Title, th.G
-					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+					if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i])); ok {
 						fg, g = lc, render.Gradient{lc, lc, lc} // flat warn or critical
 					}
 					c.RightText(x+vw, y, s, fg, false)
@@ -747,7 +747,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 				}
 			default:
 				fg := render.Title
-				if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i]), th); ok {
+				if lc, ok := widgets.LevelColor(widgets.LevelOf(col.Settings, row[i])); ok {
 					fg = lc
 				}
 				c.RightText(x+w, y, render.Clip(s, w), fg, false)

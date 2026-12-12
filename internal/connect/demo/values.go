@@ -1,49 +1,23 @@
 package demo
 
 import (
-	"hash/fnv"
 	"math"
 	"strings"
 	"time"
 
+	"github.com/neilpeterson/termetry/internal/connect/noise"
 	"github.com/neilpeterson/termetry/internal/data"
 	"github.com/neilpeterson/termetry/internal/frame"
 )
 
 // ---------- deterministic noise ----------
 
-// seed hashes text into a seed.
-func seed(parts ...string) uint64 {
-	h := fnv.New64a()
-	for _, p := range parts {
-		h.Write([]byte(p))
-		h.Write([]byte{0})
-	}
-	return h.Sum64()
-}
-
-// mix is splitmix64's finalizer.
-func mix(x uint64) uint64 {
-	x += 0x9e3779b97f4a7c15
-	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
-	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
-	return x ^ (x >> 31)
-}
-
-// u01 is a value in [0, 1) for seed s and slot k.
-func u01(s uint64, k int64) float64 {
-	return float64(mix(s^mix(uint64(k)))>>11) / (1 << 53)
-}
-
-// smooth is noise in [-1, 1] that drifts over about 20 minutes.
-func smooth(s uint64, t time.Time) float64 {
-	const lattice = 20 * 60
-	x := float64(t.Unix()) / lattice
-	i := math.Floor(x)
-	f := (1 - math.Cos((x-i)*math.Pi)) / 2
-	a, b := 2*u01(s, int64(i))-1, 2*u01(s, int64(i)+1)-1
-	return a + (b-a)*f
-}
+var (
+	seed   = noise.Seed
+	u01    = noise.U01
+	smooth = noise.Smooth
+	mix    = noise.Mix
+)
 
 // daily is a day's cycle around 1: low at night, high mid-afternoon (UTC).
 func daily(t time.Time) float64 {

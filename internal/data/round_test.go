@@ -140,7 +140,7 @@ func run(l *Loader, reqs ...Request) []Msg {
 
 // TestRoundIncremental: a timer round fetches only from one grain before
 // the cached last bucket, splices, and goes back to full fetches every
-// FullEvery; a forced round and a source that can't are always full.
+// fullEvery; a forced round and a source that can't are always full.
 func TestRoundIncremental(t *testing.T) {
 	l, now := newClockLoader()
 	src := &incSource{inc: true}
@@ -162,10 +162,10 @@ func TestRoundIncremental(t *testing.T) {
 	if ms := run(l, Request{Src: src, Window: w, Force: true}); !ms[0].Full {
 		t.Error("forced round was incremental")
 	}
-	// FullEvery after the last full fetch: full again
-	*now = now.Add(FullEvery)
+	// fullEvery after the last full fetch: full again
+	*now = now.Add(fullEvery)
 	if ms := run(l, Request{Src: src, Window: PresetWindow("1h", *now)}); len(ms) != 1 || !ms[0].Full {
-		t.Errorf("after FullEvery: %+v", ms)
+		t.Errorf("after fullEvery: %+v", ms)
 	}
 	// a source that can't: always full
 	off := &incSource{}
