@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
@@ -137,9 +138,14 @@ func readSettings(cfg json.RawMessage) (settings, error) {
 			return s, fmt.Errorf("%s must be text", k)
 		}
 		v = strings.TrimSpace(v)
+		if strings.IndexFunc(v, unicode.IsControl) >= 0 { // (#262)
+			return s, fmt.Errorf("%s has a control character", k)
+		}
 		switch k {
 		case "server":
-			if !hostRE.MatchString(v) && !placeholder.MatchString(v) {
+			// a placeholder stands for a host label: with each one swapped for
+			// a plain label, the rest must still be a host (#262)
+			if !hostRE.MatchString(placeholder.ReplaceAllString(v, "x")) {
 				return s, fmt.Errorf("server %q: use the host name, with an optional ,port (<server>.database.windows.net), without a scheme or a path", v)
 			}
 			if !auth.HostIn(serverHost(placeholder.ReplaceAllString(v, "x")), Hosts) {

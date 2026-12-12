@@ -57,6 +57,10 @@ At 10 MB it becomes `audit.log.1` and a new one starts, so it uses about 20 MB a
 
 A [parameter](../parameters.md)'s value can have only letters, digits and `.` `_` `(` `)` `-`. So it can't become part of a query or point somewhere else, wherever it came from.
 
+## Text from data
+
+Whatever termetry draws, from a log row, an issue title or a dashboard file, is drawn as text. Control characters, which a terminal could take as commands (to write your clipboard or change the window's title), are shown as `�` instead.
+
 ## Links
 
 termetry never opens links itself. Your terminal does, when you click one in a text pane. Only `https:` links work, and each shows where it goes.

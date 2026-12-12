@@ -83,7 +83,7 @@ func TestLoaderCacheAndBackoff(t *testing.T) {
 			{Name: "time", Type: frame.Time, Values: []any{at, at.Add(time.Minute)}},
 			{Name: "d", Type: frame.Number, Values: []any{12.0, nil}, Labels: map[string]string{"code": "2xx"}, Config: frame.FieldConfig{Unit: "Count"}},
 		},
-		Meta: frame.Meta{Fetched: at, Grain: time.Minute, Capped: 200},
+		Meta: frame.Meta{Type: frame.Series, Fetched: at, Grain: time.Minute, Capped: 200},
 	}}}
 	w := PresetWindow("1h", time.Now())
 	l := NewLoader(dir)

@@ -482,3 +482,37 @@ func TestGhEnv(t *testing.T) {
 		t.Errorf("another host: %v", got)
 	}
 }
+
+// failingTransport can't reach anything.
+type failingTransport struct{}
+
+func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
+}
+
+// TestHarden (#262): placeholders stand for name parts only, and a
+// transport error doesn't repeat the request URL.
+func TestHarden(t *testing.T) {
+	c := New()
+	for cfg, ok := range map[string]bool{
+		`{"repo":"<owner>/<repo>"}`:      true,
+		`{"repo":"<owner>/x/../<repo>"}`: false,
+		`{"host":"<host>.example.com"}`:  true,
+		`{"host":"evil.example/<x>"}`:    false,
+		`{"repo":"o/r?x=<y>"}`:           false,
+	} {
+		if err := c.CheckConfig(json.RawMessage(cfg)); (err == nil) != ok {
+			t.Errorf("%s: %v, want ok %v", cfg, err, ok)
+		}
+	}
+	conn := &Connector{Transport: failingTransport{}, Now: func() time.Time { return now },
+		Token: func(context.Context, string) (string, error) { return "test-token", nil }}
+	cn, err := conn.Open("gh", json.RawMessage(`{"repo":"o/r"}`), connect.Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = cn.Query(context.Background(), q(`{"kind":"issues"}`), data.Window{Start: now.Add(-time.Hour), End: now})
+	if err == nil || strings.Contains(err.Error(), "https://") || !strings.Contains(err.Error(), "connection refused") {
+		t.Errorf("error: %v", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -409,5 +410,32 @@ func TestDemo(t *testing.T) {
 	i, err := DemoFrames(json.RawMessage(`{"kind":"instant","promql":"sum(up)"}`), window, now)
 	if err != nil || i[0].Meta.Type != frame.Table || i[0].Len() != 1 {
 		t.Errorf("%+v %v", i, err)
+	}
+}
+
+// TestLimits (#262): more than MaxSeries series are cut and marked capped;
+// an answer over the body limit is an error that says so.
+func TestLimits(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i <= MaxSeries; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"metric":{"pod":"p%04d"},"values":[]}`, i)
+	}
+	body := ok(`{"resultType":"matrix","result":[` + b.String() + `]}`)
+	c, _ := open(t, `{"url":"`+base+`"}`, func(*http.Request) (int, string) { return 200, body })
+	fs, err := c.Query(context.Background(), q(`{"kind":"range","promql":"up"}`), window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(fs[0].Fields) - 1; n != MaxSeries || fs[0].Meta.Capped != MaxSeries {
+		t.Errorf("%d series, capped %d", n, fs[0].Meta.Capped)
+	}
+	old := maxBody
+	maxBody = 100
+	defer func() { maxBody = old }()
+	if _, err := c.Query(context.Background(), q(`{"kind":"range","promql":"up"}`), window); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("over the body limit: %v", err)
 	}
 }

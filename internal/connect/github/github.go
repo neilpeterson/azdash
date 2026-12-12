@@ -118,9 +118,11 @@ var (
 	placeholder = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9_-]*>`)
 )
 
-// checkRepo accepts owner/name, or a value with a <placeholder> in it.
+// checkRepo accepts owner/name, where a <placeholder> stands for a name
+// part: with each swapped for a plain name, the rest must be owner/name
+// (#262).
 func checkRepo(r string) error {
-	if repoRE.MatchString(r) || placeholder.MatchString(r) {
+	if repoRE.MatchString(placeholder.ReplaceAllString(r, "x")) {
 		return nil
 	}
 	return fmt.Errorf("repo %q: use owner/name", r)
@@ -158,7 +160,7 @@ func readSettings(cfg json.RawMessage) (settings, error) {
 			s.Repo = v
 		case "host":
 			v = strings.ToLower(v)
-			if !hostRE.MatchString(v) && !placeholder.MatchString(v) {
+			if !hostRE.MatchString(placeholder.ReplaceAllString(v, "x")) { // a placeholder is a host label (#262)
 				return s, fmt.Errorf("host %q: use a host name such as github.example.com, without https:// or a path", v)
 			}
 			if v == "github.com" || v == "api.github.com" {

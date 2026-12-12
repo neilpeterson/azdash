@@ -18,7 +18,7 @@ type connSource struct{ conn, q string }
 func (s connSource) ID() string           { return s.conn + "|" + s.q }
 func (s connSource) ConnectionID() string { return s.conn }
 func (s connSource) Fetch(context.Context, Window) ([]frame.Frame, error) {
-	return []frame.Frame{{Fields: []frame.Field{{Name: "n", Type: frame.Number, Values: []any{1.0}}}}}, nil
+	return []frame.Frame{{Meta: frame.Meta{Type: frame.Table}, Fields: []frame.Field{{Name: "n", Type: frame.Number, Values: []any{1.0}}}}}, nil
 }
 
 func names(t *testing.T, dir string) []string {
@@ -240,5 +240,28 @@ func TestCacheUsageAndClear(t *testing.T) {
 	}
 	if got := names(t, dir); len(got) != 1 || got[0] != "notes.txt" {
 		t.Errorf("left %v", got)
+	}
+}
+
+// TestCacheChecked (#266): a cache file whose frames break the contract (a
+// ragged frame) is ignored, never drawn.
+func TestCacheChecked(t *testing.T) {
+	dir := t.TempDir()
+	src, w := connSource{"a", "1"}, PresetWindow("1h", time.Now())
+	l := NewLoader(dir)
+	l.Fetch(src, w)()
+	bad := []frame.Frame{{Meta: frame.Meta{Type: frame.Series}, Fields: []frame.Field{
+		{Name: "time", Type: frame.Time, Values: []any{time.Now(), time.Now()}},
+		{Name: "n", Type: frame.Number, Values: []any{1.0}},
+	}}}
+	b, err := frame.Encode(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(l.path(src, w), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fs, ok := NewLoader(dir).Cached(src, w); ok {
+		t.Errorf("a ragged cached frame was read: %+v", fs)
 	}
 }
