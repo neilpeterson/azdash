@@ -239,8 +239,16 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 				s.Aggs[key] = a
 			}
 		}
+		// a missing value (nil: a gap in a source's wide frame) is filled by
+		// the field's aggregation, never left at 0 for an average (#264)
+		agg := fl.Config.Aggregation
+		if agg == "" {
+			agg = frame.AggregationOf(fl.Name)
+		}
+		filled := append([]any(nil), fl.Values...)
+		frame.Fill(filled, agg)
 		for i := range vals {
-			if v, ok := fl.Float(i); ok {
+			if v, ok := filled[i].(float64); ok {
 				vals[i] += v
 			}
 		}
