@@ -194,3 +194,16 @@ func TestCacheKeySeparatesWorkspaces(t *testing.T) {
 		t.Errorf("no settings and {} should be the same: %s %s", plain.ID(), empty.ID())
 	}
 }
+
+// TestResourceURLSyntax (#262): ? and # in a resource ID are refused.
+func TestResourceURLSyntax(t *testing.T) {
+	ok := "/subscriptions/<sub>/resourceGroups/rg/providers/Microsoft.Web/sites/w"
+	if err := checkTarget(ok, ""); err != nil {
+		t.Errorf("%s: %v", ok, err)
+	}
+	for _, r := range []string{ok + "?api-version=1", ok + "#x", "/subscriptions/s?x/resourceGroups/rg/providers/Microsoft.Web/sites/w"} {
+		if err := checkTarget(r, ""); err == nil {
+			t.Errorf("%s: accepted", r)
+		}
+	}
+}

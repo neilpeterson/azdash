@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,5 +97,15 @@ func TestCheck(t *testing.T) {
 	}
 	if files, _ := os.ReadDir(filepath.Join(dir, "cfg")); len(files) > 0 {
 		t.Errorf("check wrote to the config folder: %v", files)
+	}
+}
+
+// TestCheckSafe (#259): check's report for people replaces control
+// characters in what it prints, such as a server's error message.
+func TestCheckSafe(t *testing.T) {
+	var b strings.Builder
+	fmt.Fprint(safeWriter{&b}, "error: \x1b]52;c;eA==\x07 bad\n")
+	if strings.ContainsRune(b.String(), '\x1b') || !strings.HasSuffix(b.String(), "bad\n") {
+		t.Errorf("%q", b.String())
 	}
 }

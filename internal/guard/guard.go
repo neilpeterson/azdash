@@ -10,6 +10,7 @@ package guard
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -47,14 +48,16 @@ type List struct {
 	Loopback bool
 }
 
-// IsLoopback reports whether host is this machine: localhost, 127.0.0.0/8
-// or ::1.
+// IsLoopback reports whether host is this machine: the name localhost, or a
+// literal address in 127.0.0.0/8 or ::1. A DNS name that only looks like
+// one (127.0.0.1.example.com, 127.x.example.com) is not (#261).
 func IsLoopback(host string) bool {
-	host = strings.ToLower(host)
-	if host == "localhost" || host == "::1" {
+	host = strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(host), "["), "]")
+	if host == "localhost" {
 		return true
 	}
-	return strings.HasPrefix(host, "127.") && strings.Count(host, ".") == 3
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // dotSegment is a "." or ".." path segment, refused everywhere so a path

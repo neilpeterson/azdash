@@ -171,5 +171,7 @@ func (c *Connection) Query(_ context.Context, q connect.Query, w data.Window) ([
 	if v.Metric != "" || v.Kind == "metrics" {
 		return []frame.Frame{metrics(v, w, now)}, nil
 	}
-	return []frame.Frame{logs(v, w, now)}, nil
+	f := logs(v, w, now)
+	connect.AggregationsFromNames(&f) // as the azure connector does
+	return []frame.Frame{f}, nil
 }

@@ -236,7 +236,7 @@ func Reduced(r Reduce, agg string, vals []float64) (float64, bool) {
 	}
 	if r == "" || r == "auto" {
 		r = "last"
-		if agg == "sum" || agg == "count" {
+		if widgets.Totals(agg) {
 			r = "total"
 		}
 	}
@@ -362,7 +362,10 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 		t, _ := tf.Time(i)
 		var parts []string
 		for _, sf := range strs {
-			s, _ := sf.Values[i].(string)
+			var s string
+			if i < len(sf.Values) { // frames are checked, but a short field never panics (#266)
+				s, _ = sf.Values[i].(string)
+			}
 			if strings.TrimSpace(s) == "" {
 				s = "None"
 			}
@@ -390,7 +393,11 @@ func read(fi int, f frame.Frame, fields *config.Fields, from, to time.Time) []Va
 				groups[k] = g
 				order = append(order, k)
 			}
-			x, ok := widgets.Number(fl.Values[i])
+			var x float64
+			ok := false
+			if i < len(fl.Values) {
+				x, ok = widgets.Number(fl.Values[i])
+			}
 			if !ok {
 				x = math.NaN()
 			}

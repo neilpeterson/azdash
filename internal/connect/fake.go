@@ -11,7 +11,7 @@ import (
 // Fake is a Connection for tests: Fn answers each query, and calls are
 // counted.
 type Fake struct {
-	N  string // name; "" = azure
+	N  string // name
 	Fn func(q Query, w data.Window) ([]frame.Frame, error)
 	// Desc describes queries; nil = by kind, as for any connection.
 	Desc func(q Query) Description
@@ -23,12 +23,7 @@ type Fake struct {
 	calls int
 }
 
-func (f *Fake) Name() string {
-	if f.N == "" {
-		return "azure"
-	}
-	return f.N
-}
+func (f *Fake) Name() string { return f.N }
 
 // Key is K.
 func (f *Fake) Key() string { return f.K }

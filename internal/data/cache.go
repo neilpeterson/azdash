@@ -135,7 +135,7 @@ func (l *Loader) readDisk(src Source, w Window) ([]frame.Frame, bool) {
 		return nil, false
 	}
 	fs, err := frame.Decode(b)
-	if err != nil {
+	if err != nil || frame.CheckAll(fs) != nil { // a frame that breaks the contract is never drawn (#266)
 		return nil, false
 	}
 	now := l.now()

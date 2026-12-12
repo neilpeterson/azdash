@@ -109,8 +109,9 @@ func (c *Compositor) Draw(cv *render.Canvas, id int, gr render.Rect, lines []cha
 	}
 	ls := append([]chart.Line(nil), lines...)
 	rows := gr.H
+	ui := render.CurrentUI()
 	drawn := c.Image(cv, id, gr, h.Sum64(), func(W, H int, s float64) image.Image {
-		return Rasterize(ls, sc, W, H, rows, s)
+		return Rasterize(ls, sc, W, H, rows, s, ui)
 	}, onScreen)
 	return tops, drawn
 }
@@ -134,7 +135,8 @@ func (c *Compositor) Image(cv *render.Canvas, id int, gr render.Rect, key uint64
 	}
 	W, H := gr.W*c.CellW, gr.H*c.CellH
 	h := fnv.New64a()
-	fmt.Fprint(h, W, H, key)
+	// the palette is part of every image: a new theme redraws it (#266)
+	fmt.Fprint(h, W, H, key, render.CurrentUI())
 	key = h.Sum64()
 	iid := idBase + id
 	c.known[iid] = true
@@ -265,13 +267,14 @@ func transmit(id int, img image.Image) string {
 
 // Rasterize draws the chart body at W×H pixels. rows is the graph height in
 // cells: values map to pixel centers of cell rows, so the grid lines up with
-// the text axis labels. s scales strokes (1 at 16px-tall cells).
-func Rasterize(lines []chart.Line, sc chart.Scale, W, H, rows int, s float64) image.Image {
+// the text axis labels. s scales strokes (1 at 16px-tall cells). ui is the
+// palette when the image was asked for (render.CurrentUI).
+func Rasterize(lines []chart.Line, sc chart.Scale, W, H, rows int, s float64, ui render.UI) image.Image {
 	cellH := float32(H) / float32(rows)
 	yOf := func(v float64) float32 {
 		return (0.5 + float32(math.Max(0, sc.Frac(v)))*float32(rows-1)) * cellH
 	}
-	bg := render.Bg
+	bg := ui.Bg
 	buf := make([]float32, W*H*3)
 	for i := 0; i < W*H; i++ {
 		buf[i*3], buf[i*3+1], buf[i*3+2] = float32(bg.R), float32(bg.G), float32(bg.B)
@@ -296,9 +299,9 @@ func Rasterize(lines []chart.Line, sc chart.Scale, W, H, rows int, s float64) im
 
 	for k := 0; k <= 4; k++ { // hairlines at the text labels' levels
 		yc := float32(H) - (0.5+float32(math.Round(float64(k)/4*float64(rows-1))))*cellH
-		col, a, gw := render.Grid, float32(0.9), float32(math.Max(1, math.Round(0.75*s)))
+		col, a, gw := ui.Grid, float32(0.9), float32(math.Max(1, math.Round(0.75*s)))
 		if k == 0 {
-			col, a, gw = render.Lerp(render.Grid, render.Border, 0.7), 1, float32(math.Max(1, math.Round(1.25*s)))
+			col, a, gw = render.Lerp(ui.Grid, ui.Border, 0.7), 1, float32(math.Max(1, math.Round(1.25*s)))
 		}
 		for y := max(0, int(yc-gw/2)); y < min(H, int(yc+gw/2+0.5)); y++ {
 			for x := 0; x < W; x++ {
@@ -382,7 +385,7 @@ func Rasterize(lines []chart.Line, sc chart.Scale, W, H, rows int, s float64) im
 				blend(i, cols[i/W], glow[i]*strength)
 			}
 			if cov[i] > 0 {
-				blend(i, render.Lerp(cols[i/W], render.Title, 0.12), cov[i])
+				blend(i, render.Lerp(cols[i/W], ui.Title, 0.12), cov[i])
 			}
 		}
 	}

@@ -123,7 +123,8 @@ func (*Connector) QuerySchema() json.RawMessage {
 // Aggregations are a metrics query's aggregations; sum is the default.
 var Aggregations = []string{"sum", "avg", "min", "max", "count"}
 
-var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/[^/]+/[^/]+/[^/]+(/[^/]+/[^/]+)*$`)
+// No ? or #: either would change the request the ID goes into (#262).
+var resourceRE = regexp.MustCompile(`(?i)^/subscriptions/[^/?#]+/resourceGroups/[^/?#]+/providers/[^/?#]+/[^/?#]+/[^/?#]+(/[^/?#]+/[^/?#]+)*$`)
 
 // settings are an azure connection's settings.
 type settings struct {
@@ -294,6 +295,10 @@ func (c *Connector) Open(name string, cfg json.RawMessage, env connect.Env) (con
 	}
 	return &Connection{name: name, c: *c.Clients, workspace: s.Workspace, key: settingsKey(s), regions: c.regions}, nil
 }
+
+// CacheFiles is the connector's own file in the cache folder, for
+// `termetry cache clear` (connect.CacheFiler).
+func (*Connector) CacheFiles() []string { return []string{RegionsPath()} }
 
 // RegionsPath is the file in the cache folder that remembers resources'
 // regions.
@@ -507,6 +512,7 @@ func (c *Connection) Query(ctx context.Context, q connect.Query, w data.Window) 
 			return nil, az.Explain(err, id)
 		}
 		f := logsFrame(resp, time.Now())
+		connect.AggregationsFromNames(&f)
 		if UsesGrain(v.KQL) { // only a query that bins by _grain is a time series
 			f.Meta.Type, f.Meta.Grain = frame.SeriesLong, w.Grain
 		}
@@ -547,12 +553,14 @@ func (c *Connection) Incremental(q connect.Query) bool {
 func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time) frame.Frame {
 	size := max(1, int(math.Ceil(float64(w.End.Sub(w.Start))/float64(w.Grain))))
 	dims := map[string][]float64{}
+	has := map[string][]bool{} // buckets with a point: the rest are filled by frame.Fill
 	var keys []string
 	last := -1
 	for _, ts := range resp.Series {
 		vals := dims[ts.Dim]
 		if vals == nil {
 			vals = make([]float64, size)
+			has[ts.Dim] = make([]bool, size)
 			keys = append(keys, ts.Dim)
 		}
 		for _, p := range ts.Points {
@@ -561,6 +569,7 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 				continue
 			}
 			vals[i] += p.Value
+			has[ts.Dim][i] = true
 			last = max(last, i)
 		}
 		dims[ts.Dim] = vals
@@ -577,14 +586,19 @@ func metricsFrame(resp az.MetricResponse, q query, w data.Window, now time.Time)
 		Meta:   frame.Meta{Type: frame.Series, Fetched: now, Grain: w.Grain},
 	}
 	for _, k := range keys {
-		vals := make([]any, n)
-		for i := range vals {
-			vals[i] = dims[k][i]
-		}
 		agg := q.Aggregation
 		if agg == "" {
 			agg = "sum"
 		}
+		// a bucket with no point is 0 for sum and count, else carries the
+		// last value forward: an average's gap never dives to 0 (#264)
+		vals := make([]any, n)
+		for i := range vals {
+			if has[k][i] {
+				vals[i] = dims[k][i]
+			}
+		}
+		frame.Fill(vals, agg)
 		fl := frame.Field{Name: q.Metric, Type: frame.Number, Values: vals, Config: frame.FieldConfig{Unit: resp.Unit, Aggregation: agg}}
 		if q.Split != "" {
 			fl.Labels = map[string]string{q.Split: k}
@@ -635,10 +649,10 @@ func (c *Connection) Choices(ctx context.Context, q connect.ChoiceQuery) ([]conn
 	case "subscription":
 		ns, err = c.c.Discovery.Subscriptions(ctx)
 	case "resource-group":
-		if q.Subscription == "" {
+		if q.Within == "" {
 			return nil, errors.New("a resource-group parameter needs a subscription")
 		}
-		ns, err = c.c.Discovery.ResourceGroups(ctx, q.Subscription)
+		ns, err = c.c.Discovery.ResourceGroups(ctx, q.Within)
 	default:
 		return nil, fmt.Errorf("an azure connection doesn't list %s choices", q.Type)
 	}
@@ -655,3 +669,5 @@ func (c *Connection) Choices(ctx context.Context, q connect.ChoiceQuery) ([]conn
 	}
 	return out, nil
 }
+
+var _ connect.CacheFiler = (*Connector)(nil)

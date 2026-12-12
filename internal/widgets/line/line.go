@@ -541,7 +541,7 @@ func (p *Pane) Draw(c *render.Canvas, r render.Rect, ctx widgets.DrawContext) {
 	var entries []chart.LegendEntry
 	for _, l := range legend {
 		v := val(l.Key, chart.Sum(l.Vals))
-		if a := s.AggOf(l.Key); a != "sum" && a != "count" {
+		if !widgets.Totals(s.AggOf(l.Key)) {
 			v = val(l.Key, last(l.Vals))
 		}
 		e := chart.LegendEntry{Label: l.Label, Value: v, Color: l.G.At(0.15), Dim: p.hidden[l.Key], Error: l.Error}

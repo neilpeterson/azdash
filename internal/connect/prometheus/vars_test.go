@@ -57,3 +57,13 @@ func TestScrapeInterval(t *testing.T) {
 		}
 	}
 }
+
+// TestEpochFloor (#266): steps align to the Unix epoch, as Prometheus does.
+func TestEpochFloor(t *testing.T) {
+	at := time.Unix(1000003, 500)
+	for step, want := range map[time.Duration]int64{7 * time.Second: 999999, time.Minute: 999960, 15 * time.Second: 999990} {
+		if got := epochFloor(at, step); got.Unix() != want || got.UnixNano()%int64(time.Second) != 0 {
+			t.Errorf("step %v: %v, want %d", step, got.Unix(), want)
+		}
+	}
+}

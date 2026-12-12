@@ -513,8 +513,9 @@ func (p *Pane) image(c *render.Canvas, ctx widgets.DrawContext, cells render.Rec
 // Raster draws the circle as a real image: an anti-aliased disc or ring
 // with a 1-pixel gap between slices and a faint glow around it.
 func Raster(donut bool, turns []float64, looks []render.Gradient, hover int) pixels.Raster {
+	ui := render.CurrentUI() // taken now: the closure runs in the background (#266)
 	return func(W, H int, s float64) image.Image {
-		buf := pixels.NewBuffer(W, H, render.Bg)
+		buf := pixels.NewBuffer(W, H, ui.Bg)
 		glow := 6 * s
 		g := geometry{cx: float64(W) / 2, cy: float64(H) / 2, aspect: 1, turns: turns}
 		g.r = math.Min(float64(W), float64(H))/2 - glow

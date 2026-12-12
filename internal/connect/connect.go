@@ -31,6 +31,13 @@ type Connector interface {
 	Open(name string, cfg json.RawMessage, env Env) (Connection, error)
 }
 
+// CacheFiler is a connector that keeps files of its own in the cache folder
+// (azure: resources' regions). `termetry cache clear` removes them with
+// the data cache (#268).
+type CacheFiler interface {
+	CacheFiles() []string
+}
+
 // ConnectionQueryChecker is a connector whose query check also reads the
 // settings of the connection the query runs on (azure: a logs query may
 // take its workspace from its connection). Validation calls it in place of
@@ -241,12 +248,13 @@ type Choice struct {
 	Label string `json:"label,omitempty"` // "" = the value
 }
 
-// ChoiceQuery asks a connection for a discovered parameter's choices:
-// its type (subscription, resource-group) and, for resource-group, the
-// subscription to list.
+// ChoiceQuery asks a connection for a discovered parameter's choices: its
+// type, and the value the listing is within, if the type has one (azure:
+// a resource-group lists within a subscription). The connector gives both
+// their meaning (#268).
 type ChoiceQuery struct {
-	Type         string
-	Subscription string
+	Type   string
+	Within string
 }
 
 // Chooser is a connection that lists a parameter's choices (#39). Every

@@ -54,8 +54,8 @@ var (
 	tcol   = frame.Field{Name: "TimeGenerated", Type: frame.Time}
 	code   = frame.Field{Name: "ResultCode", Type: frame.String}
 	region = frame.Field{Name: "Region", Type: frame.String}
-	count  = frame.Field{Name: "count_", Type: frame.Number}
-	avgMs  = frame.Field{Name: "avg_DurationMs", Type: frame.Number}
+	count  = frame.Field{Name: "count_", Type: frame.Number, Config: frame.FieldConfig{Aggregation: "count"}} // as the azure connector sets them
+	avgMs  = frame.Field{Name: "avg_DurationMs", Type: frame.Number, Config: frame.FieldConfig{Aggregation: "avg"}}
 )
 
 // TestKQLSplit: one number column split by a string column draws one line
