@@ -180,7 +180,7 @@ func (m *Model) runEditor() tea.Cmd {
 }
 
 func (m *Model) editorTick(gen int) tea.Cmd {
-	return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return editorTickMsg{gen} })
+	return tick(250*time.Millisecond, func(time.Time) tea.Msg { return editorTickMsg{gen} })
 }
 
 // onEditorRun hands a run's results to the preview pane, the way the

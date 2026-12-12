@@ -238,8 +238,13 @@ func (m *Model) RefreshEvery() time.Duration {
 }
 
 // every schedules the next auto-refresh.
+// tick is tea.Tick: every timer the app starts (refresh, the loading
+// count, animation, the ball's beat, the editor's preview) goes through it,
+// so tests can tell a timer from a fetch by what it is (#242).
+var tick = tea.Tick
+
 func (m *Model) every() tea.Cmd {
-	return tea.Tick(m.RefreshEvery(), func(time.Time) tea.Msg { return refreshMsg{} })
+	return tick(m.RefreshEvery(), func(time.Time) tea.Msg { return refreshMsg{} })
 }
 
 // Init starts the refresh timer and the first load.
@@ -327,7 +332,7 @@ func (m *Model) ensureLoadTick() tea.Cmd {
 		return nil
 	}
 	m.loadTicking = true
-	return tea.Tick(time.Second, func(time.Time) tea.Msg { return loadTickMsg{} })
+	return tick(time.Second, func(time.Time) tea.Msg { return loadTickMsg{} })
 }
 
 // loadingFor is how long p's oldest running fetch for window k has run
@@ -440,7 +445,7 @@ func (m *Model) cycleTheme() {
 // ---------- disco ----------
 
 func discoTick(gen int) tea.Cmd {
-	return tea.Tick(625*time.Millisecond, func(time.Time) tea.Msg { return discoMsg{gen} })
+	return tick(625*time.Millisecond, func(time.Time) tea.Msg { return discoMsg{gen} })
 }
 
 // toggleBall handles b, the hidden disco ball and its light (#47). Disco
@@ -513,7 +518,7 @@ func (m *Model) ensureTick() tea.Cmd {
 		return nil
 	}
 	m.ticking = true
-	return tea.Tick(33*time.Millisecond, func(time.Time) tea.Msg { return animMsg{} })
+	return tick(33*time.Millisecond, func(time.Time) tea.Msg { return animMsg{} })
 }
 
 func (m *Model) onAnim() tea.Cmd {
