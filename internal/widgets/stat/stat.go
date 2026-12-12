@@ -236,7 +236,7 @@ func Reduced(r Reduce, agg string, vals []float64) (float64, bool) {
 	}
 	if r == "" || r == "auto" {
 		r = "last"
-		if agg == "sum" || agg == "count" {
+		if widgets.Totals(agg) {
 			r = "total"
 		}
 	}

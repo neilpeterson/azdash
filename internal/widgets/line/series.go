@@ -185,9 +185,6 @@ func toSeries(f frame.Frame, fields *config.Fields) Series {
 			split = true
 		}
 	}
-	if s.Agg == "" {
-		s.Agg = "sum"
-	}
 	// several value columns (KQL): one series per column, keyed and labeled
 	// by its name, or "<column> · <value>" with a split
 	multi := len(names) > 1
@@ -342,7 +339,7 @@ func pad(v []float64, from, start time.Time, grain time.Duration, n int, agg str
 		return out
 	}
 	off := int(math.Round(float64(from.Sub(start)) / float64(grain)))
-	zero := agg == "sum" || agg == "count"
+	zero := widgets.Totals(agg)
 	for j := range out {
 		switch i := j - off; {
 		case i >= 0 && i < len(v):
